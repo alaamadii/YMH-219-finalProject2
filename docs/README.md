@@ -3,6 +3,8 @@
 Documentation is a maintained part of the product, not a release-time afterthought.
 
 ## Product
+- [Complete MVP delivery master plan](mvp-delivery-plan.md)
+- [PR roadmap and delivery tracking](development/pr-roadmap.md)
 - [Approved MVP scope and acceptance criteria](product-scope-v1.md)
 - [Release acceptance matrix](acceptance-matrix.md)
 
