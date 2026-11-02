@@ -1,0 +1,135 @@
+using ProjectBrain.Domain.Planning;
+using Xunit;
+
+namespace ProjectBrain.Tests;
+
+public sealed class PlanningDomainTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+    private static readonly Guid ProjectId = Guid.Parse("b4e7a8a8-10ac-4f1d-b6a8-93d6d7484f1d");
+
+    [Fact]
+    public void Milestone_StoresProjectScopeAndNormalizedDetails()
+    {
+        var milestone = Milestone.Create(ProjectId, "  Release 1  ", "  First  ", now: T0);
+        Assert.Equal(ProjectId, milestone.ProjectId);
+        Assert.Equal("Release 1", milestone.Title);
+        Assert.Equal("First", milestone.Description);
+        Assert.Equal(MilestoneStatus.Planned, milestone.Status);
+        Assert.Equal(T0, milestone.CreatedAtUtc);
+    }
+
+    [Fact]
+    public void Milestone_InvalidEditDoesNotPartiallyChangeDetails()
+    {
+        var milestone = Milestone.Create(ProjectId, "Initial", now: T0);
+        Assert.Throws<ArgumentException>(() => milestone.UpdateDetails("New", new string('x', 2001), null, T0.AddMinutes(1)));
+        Assert.Equal("Initial", milestone.Title);
+        Assert.Equal(T0, milestone.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public void Task_MustBelongToRealProject()
+        => Assert.Throws<ArgumentException>(() => ProjectTask.Create(Guid.Empty, "Work"));
+
+    [Fact]
+    public void Task_RejectsBlankAndOverlongTitle()
+    {
+        Assert.Throws<ArgumentException>(() => ProjectTask.Create(ProjectId, "  "));
+        Assert.Throws<ArgumentException>(() => ProjectTask.Create(ProjectId, new string('x', 161)));
+    }
+
+    [Fact]
+    public void Task_RequiresBlockReasonAndCompletionBeforeVerification()
+    {
+        var task = ProjectTask.Create(ProjectId, "Implement", now: T0);
+        Assert.Throws<ArgumentException>(() => task.ChangeStatus(TaskStatus.Blocked, now: T0.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => task.ChangeStatus(TaskStatus.Verified, now: T0.AddMinutes(1)));
+        task.ChangeStatus(TaskStatus.Blocked, "Waiting for review", T0.AddMinutes(1));
+        Assert.Equal("Waiting for review", task.BlockReason);
+        task.ChangeStatus(TaskStatus.InProgress, now: T0.AddMinutes(2));
+        Assert.Null(task.BlockReason);
+        task.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(3));
+        task.ChangeStatus(TaskStatus.Verified, now: T0.AddMinutes(4));
+        Assert.Equal(TaskStatus.Verified, task.Status);
+    }
+
+    [Fact]
+    public void Task_CannotBeAssignedToAnotherProjectsMilestone()
+    {
+        var task = ProjectTask.Create(ProjectId, "Implement", now: T0);
+        var other = Milestone.Create(Guid.NewGuid(), "Other", now: T0);
+        Assert.Throws<InvalidOperationException>(() => task.AssignMilestone(other, T0.AddMinutes(1)));
+        Assert.Null(task.MilestoneId);
+    }
+
+    [Fact]
+    public void Task_RejectsBackdatedChangesWithoutPartialMutation()
+    {
+        var task = ProjectTask.Create(ProjectId, "Initial", now: T0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => task.UpdateDetails("New", null, TaskPriority.High, null, T0.AddSeconds(-1)));
+        Assert.Equal("Initial", task.Title);
+        Assert.Equal(TaskPriority.Medium, task.Priority);
+    }
+
+    [Fact]
+    public void Graph_RejectsSelfAndCyclicDependencies()
+    {
+        var a = ProjectTask.Create(ProjectId, "A", now: T0);
+        var b = ProjectTask.Create(ProjectId, "B", now: T0);
+        var c = ProjectTask.Create(ProjectId, "C", now: T0);
+        var graph = new ProjectTaskGraph(ProjectId, [a, b, c]);
+        Assert.Throws<InvalidOperationException>(() => graph.AddDependency(a.Id, a.Id));
+        graph.AddDependency(a.Id, b.Id);
+        graph.AddDependency(b.Id, c.Id);
+        Assert.Throws<InvalidOperationException>(() => graph.AddDependency(c.Id, a.Id));
+        Assert.Empty(graph.GetPrerequisites(c.Id));
+    }
+
+    [Fact]
+    public void Graph_RejectsCrossProjectOrUnknownTasks()
+    {
+        var a = ProjectTask.Create(ProjectId, "A", now: T0);
+        var other = ProjectTask.Create(Guid.NewGuid(), "Other", now: T0);
+        Assert.Throws<ArgumentException>(() => new ProjectTaskGraph(ProjectId, [a, other]));
+        var graph = new ProjectTaskGraph(ProjectId, [a]);
+        Assert.Throws<ArgumentException>(() => graph.AddDependency(a.Id, other.Id));
+    }
+
+    [Fact]
+    public void Graph_ReadinessRequiresSatisfiedPrerequisites()
+    {
+        var first = ProjectTask.Create(ProjectId, "First", now: T0);
+        var second = ProjectTask.Create(ProjectId, "Second", now: T0);
+        var graph = new ProjectTaskGraph(ProjectId, [first, second]);
+        graph.AddDependency(second.Id, first.Id);
+        Assert.False(graph.IsReady(second.Id));
+        first.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(1));
+        Assert.True(graph.IsReady(second.Id));
+        second.ChangeStatus(TaskStatus.Blocked, "External approval", T0.AddMinutes(1));
+        Assert.False(graph.IsReady(second.Id));
+        graph.RemoveDependency(second.Id, first.Id);
+        Assert.Empty(graph.GetPrerequisites(second.Id));
+    }
+
+    [Fact]
+    public void Graph_ExposesReadOnlyDependencySnapshot()
+    {
+        var a = ProjectTask.Create(ProjectId, "A", now: T0);
+        var b = ProjectTask.Create(ProjectId, "B", now: T0);
+        var graph = new ProjectTaskGraph(ProjectId, [a, b]);
+        graph.AddDependency(a.Id, b.Id);
+        var snapshot = graph.GetPrerequisites(a.Id);
+        Assert.Single(snapshot);
+        Assert.Throws<NotSupportedException>(() => ((ICollection<Guid>)snapshot).Clear());
+        Assert.Single(graph.GetPrerequisites(a.Id));
+    }
+
+    [Fact]
+    public void InvalidEnumValuesAreRejected()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProjectTask.Create(ProjectId, "A", priority: (TaskPriority)99));
+        var milestone = Milestone.Create(ProjectId, "M", now: T0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => milestone.ChangeStatus((MilestoneStatus)99, T0.AddMinutes(1)));
+    }
+}
