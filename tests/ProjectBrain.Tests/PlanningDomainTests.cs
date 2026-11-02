@@ -1,4 +1,5 @@
 using ProjectBrain.Domain.Planning;
+using TaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 using Xunit;
 
 namespace ProjectBrain.Tests;
