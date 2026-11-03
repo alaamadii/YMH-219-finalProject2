@@ -1,0 +1,91 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+
+namespace ProjectBrain.Infrastructure.Persistence;
+
+/// <summary>Creates a per-user local database; callers must await initialization before using it.</summary>
+public static class LocalDatabase
+{
+    public static string DefaultPath
+    {
+        get
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(local))
+                throw new InvalidOperationException("Local application data directory is unavailable.");
+            return Path.Combine(local, "ProjectBrainLite", "projectbrain.db");
+        }
+    }
+
+    public static DbContextOptions<ProjectBrainDbContext> Options(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        var fullPath = Path.GetFullPath(databasePath);
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = fullPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            ForeignKeys = true,
+            Pooling = true,
+            DefaultTimeout = 30
+        };
+        return new DbContextOptionsBuilder<ProjectBrainDbContext>()
+            .UseSqlite(builder.ToString(), sqlite => sqlite.CommandTimeout(30)).Options;
+    }
+
+    public static async Task InitializeAsync(string databasePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        var fullPath = Path.GetFullPath(databasePath);
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new ArgumentException("Database path must have a parent directory.", nameof(databasePath));
+        Directory.CreateDirectory(directory);
+        var existingDatabase = File.Exists(fullPath) && new FileInfo(fullPath).Length > 0;
+
+        // Never run EnsureCreated on production databases: migrations own the schema.
+        await using var db = new ProjectBrainDbContext(Options(fullPath));
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            // Avoid schema changes on an already corrupt database.
+            await using (var check = db.Database.GetDbConnection().CreateCommand())
+            {
+                check.CommandText = "PRAGMA quick_check";
+                var result = await check.ExecuteScalarAsync(cancellationToken);
+                if (!string.Equals(Convert.ToString(result), "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("SQLite integrity check failed; database was not migrated.");
+            }
+
+            var pending = await db.Database.GetPendingMigrationsAsync(cancellationToken);
+            if (existingDatabase && pending.Any())
+            {
+                // SQLite online backup captures committed state even when WAL is enabled.
+                // Fail closed: never migrate if the pre-migration backup cannot be created.
+                var backupPath = fullPath + ".pre-migration-" +
+                    DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) +
+                    "-" + Guid.NewGuid().ToString("N") + ".bak";
+                var source = (SqliteConnection)db.Database.GetDbConnection();
+                await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = backupPath,
+                    Mode = SqliteOpenMode.ReadWriteCreate,
+                    ForeignKeys = true,
+                    Pooling = false
+                }.ToString());
+                await backup.OpenAsync(cancellationToken);
+                source.BackupDatabase(backup);
+            }
+
+            // Versioned migrations; never use EnsureCreated on production data.
+            await db.Database.MigrateAsync(cancellationToken);
+
+            await using var journal = db.Database.GetDbConnection().CreateCommand();
+            journal.CommandText = "PRAGMA journal_mode=WAL";
+            await journal.ExecuteScalarAsync(cancellationToken);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+}
