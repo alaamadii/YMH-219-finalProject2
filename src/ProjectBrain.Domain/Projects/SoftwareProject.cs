@@ -25,6 +25,23 @@ public sealed class SoftwareProject
         Lifecycle = ProjectLifecycle.Planned;
     }
 
+    /// <summary>Restore an existing persisted aggregate without replacing identity or timestamps.</summary>
+    public static SoftwareProject Rehydrate(
+        Guid id, string name, string? description, ProjectLifecycle lifecycle,
+        DateTimeOffset createdAtUtc, DateTimeOffset updatedAtUtc)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("Project ID is required.", nameof(id));
+        if (!Enum.IsDefined(lifecycle)) throw new ArgumentOutOfRangeException(nameof(lifecycle));
+        if (createdAtUtc.Offset != TimeSpan.Zero || updatedAtUtc.Offset != TimeSpan.Zero)
+            throw new ArgumentException("Persisted project timestamps must be UTC.");
+        if (updatedAtUtc < createdAtUtc)
+            throw new ArgumentException("Updated timestamp cannot precede creation.");
+        var project = new SoftwareProject(id, name, description ?? string.Empty, createdAtUtc);
+        project.Lifecycle = lifecycle;
+        project.UpdatedAtUtc = updatedAtUtc;
+        return project;
+    }
+
     public static SoftwareProject Create(string name, string? description = null, DateTimeOffset? now = null)
         => new(Guid.NewGuid(), name, description ?? string.Empty, now ?? DateTimeOffset.UtcNow);
 
