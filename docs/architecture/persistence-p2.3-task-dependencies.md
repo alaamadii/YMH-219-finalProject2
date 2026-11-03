@@ -14,7 +14,7 @@
 
 ## Explicit limitations
 - This is not a multi-user server database; SQLite permits one writer at a time. Busy timeout is configured in P2.2.
-- `RemoveDependencyAsync` currently permits deletion on archived projects; enforce a unified archived-project mutation policy before UI exposure.
+- `RemoveDependencyAsync` also uses a single conditional SQL statement to avoid deleting links on archived projects. It returns false if an edge is missing or the project is archived; application-level error mapping remains pending.
 - Task updates, validated task rehydration, evidence links, milestone lifecycle, audit trail, and atomic multi-entity workflows remain future work.
 - Dependency operations return a generic rejection for multiple invalid cases; user-friendly error mapping belongs in Application.
 - Performance and lock contention under very large graphs need measured benchmarks, not assumed scalability.
