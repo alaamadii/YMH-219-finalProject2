@@ -37,7 +37,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
         if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId)
-            .OrderBy(t => t.CreatedAtUtc).ThenBy(t => t.Id)
+            .OrderBy(t => t.Id)
             .Skip(offset).Take(limit)
             .Select(t => new TaskSnapshot(t.Id, t.ProjectId, t.MilestoneId, t.Title, t.Description,
                 t.Status, t.Priority, t.BlockReason, t.DueAtUtc, t.CreatedAtUtc, t.UpdatedAtUtc))
