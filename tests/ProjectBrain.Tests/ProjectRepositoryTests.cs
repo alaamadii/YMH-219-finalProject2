@@ -40,8 +40,8 @@ public sealed class ProjectRepositoryTests
             Assert.Single(page);
             Assert.Equal("Alpha", page[0].Name);
             Assert.Single(await repo.ListAsync(1, 1));
-            Assert.Throws<ArgumentOutOfRangeException>(() => repo.ListAsync(201));
-            Assert.Throws<ArgumentOutOfRangeException>(() => repo.ListAsync(1, -1));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => repo.ListAsync(201));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => repo.ListAsync(1, -1));
         }
         finally { Cleanup(directory); }
     }
