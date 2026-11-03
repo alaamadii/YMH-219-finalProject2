@@ -25,6 +25,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.HasKey(x => x.Id);
             b.Property(x => x.Name).HasMaxLength(120).IsRequired();
             b.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            b.Property(x => x.UpdatedAtUtc).IsConcurrencyToken();
             b.HasIndex(x => x.UpdatedAtUtc);
         });
         model.Entity<MilestoneRow>(b =>
