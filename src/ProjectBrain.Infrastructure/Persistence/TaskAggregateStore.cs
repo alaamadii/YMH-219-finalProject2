@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Domain.Planning;
+using TaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Infrastructure.Persistence;
