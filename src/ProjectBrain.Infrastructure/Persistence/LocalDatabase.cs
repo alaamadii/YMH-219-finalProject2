@@ -40,6 +40,7 @@ public static class LocalDatabase
         var directory = Path.GetDirectoryName(fullPath)
             ?? throw new ArgumentException("Database path must have a parent directory.", nameof(databasePath));
         Directory.CreateDirectory(directory);
+        var existingDatabase = File.Exists(fullPath) && new FileInfo(fullPath).Length > 0;
 
         // Never run EnsureCreated on production databases: migrations own the schema.
         await using var db = new ProjectBrainDbContext(Options(fullPath));
@@ -55,7 +56,27 @@ public static class LocalDatabase
                     throw new InvalidOperationException("SQLite integrity check failed; database was not migrated.");
             }
 
-            // MigrateAsync is versioned and transactional; backup/restore policy is separate P2.2 work.
+            var pending = await db.Database.GetPendingMigrationsAsync(cancellationToken);
+            if (existingDatabase && pending.Any())
+            {
+                // SQLite online backup captures committed state even when WAL is enabled.
+                // Fail closed: never migrate if the pre-migration backup cannot be created.
+                var backupPath = fullPath + ".pre-migration-" +
+                    DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) +
+                    "-" + Guid.NewGuid().ToString("N") + ".bak";
+                var source = (SqliteConnection)db.Database.GetDbConnection();
+                await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+                {
+                    DataSource = backupPath,
+                    Mode = SqliteOpenMode.ReadWriteCreate,
+                    ForeignKeys = true,
+                    Pooling = false
+                }.ToString());
+                await backup.OpenAsync(cancellationToken);
+                source.BackupDatabase(backup);
+            }
+
+            // Versioned migrations; never use EnsureCreated on production data.
             await db.Database.MigrateAsync(cancellationToken);
 
             await using var journal = db.Database.GetDbConnection().CreateCommand();
