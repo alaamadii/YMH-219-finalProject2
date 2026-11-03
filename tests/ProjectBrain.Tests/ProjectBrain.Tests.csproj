@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/ProjectBrain.Domain/ProjectBrain.Domain.csproj" />
     <ProjectReference Include="../../src/ProjectBrain.Application/ProjectBrain.Application.csproj" />
+    <ProjectReference Include="../../src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
