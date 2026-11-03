@@ -97,9 +97,11 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
         if (projectId == Guid.Empty || taskId == Guid.Empty || prerequisiteId == Guid.Empty)
             throw new ArgumentException("Project and task IDs must be nonempty.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var deleted = await db.TaskDependencies
-            .Where(d => d.ProjectId == projectId && d.TaskId == taskId && d.PrerequisiteId == prerequisiteId)
-            .ExecuteDeleteAsync(cancellationToken);
+        var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM task_dependencies
+            WHERE ProjectId = {projectId} AND TaskId = {taskId} AND PrerequisiteId = {prerequisiteId}
+              AND EXISTS (SELECT 1 FROM projects WHERE Id = {projectId} AND Lifecycle <> {(int)ProjectLifecycle.Archived});
+            """, cancellationToken);
         return deleted > 0;
     }
 }
