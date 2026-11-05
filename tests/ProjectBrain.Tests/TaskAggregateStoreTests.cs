@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using ProjectBrain.Domain.Planning;
+using TaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 using ProjectBrain.Domain.Projects;
 using ProjectBrain.Infrastructure.Persistence;
 using Xunit;
