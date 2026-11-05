@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,11 +41,13 @@ public static class LocalDatabase
         var directory = Path.GetDirectoryName(fullPath)
             ?? throw new ArgumentException("Database path must have a parent directory.", nameof(databasePath));
         Directory.CreateDirectory(directory);
+        await using var initializationLock = await AcquireInitializationLockAsync(fullPath, cancellationToken);
         var existingDatabase = File.Exists(fullPath) && new FileInfo(fullPath).Length > 0;
 
         // Never run EnsureCreated on production databases: migrations own the schema.
         await using var db = new ProjectBrainDbContext(Options(fullPath));
         await db.Database.OpenConnectionAsync(cancellationToken);
+        var failed = false;
         try
         {
             // Avoid schema changes on an already corrupt database.
@@ -52,7 +55,10 @@ public static class LocalDatabase
             {
                 check.CommandText = "PRAGMA quick_check";
                 var result = await check.ExecuteScalarAsync(cancellationToken);
-                if (!string.Equals(Convert.ToString(result), "ok", StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(
+                    Convert.ToString(result, System.Globalization.CultureInfo.InvariantCulture),
+                    "ok",
+                    StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("SQLite integrity check failed; database was not migrated.");
             }
 
@@ -83,9 +89,48 @@ public static class LocalDatabase
             journal.CommandText = "PRAGMA journal_mode=WAL";
             await journal.ExecuteScalarAsync(cancellationToken);
         }
+        catch
+        {
+            failed = true;
+            throw;
+        }
         finally
         {
             await db.Database.CloseConnectionAsync();
+            if (failed && db.Database.GetDbConnection() is SqliteConnection connection)
+                SqliteConnection.ClearPool(connection);
+        }
+    }
+
+    private static async Task<FileStream> AcquireInitializationLockAsync(
+        string databasePath,
+        CancellationToken cancellationToken)
+    {
+        var lockPath = databasePath + ".initialize.lock";
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(
+                    lockPath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.Asynchronous);
+            }
+            catch (IOException) when (elapsed.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+            }
+            catch (IOException exception)
+            {
+                throw new TimeoutException(
+                    "Timed out waiting for another database initialization to finish.",
+                    exception);
+            }
         }
     }
 }

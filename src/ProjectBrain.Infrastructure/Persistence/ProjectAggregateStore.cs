@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Domain.Projects;
 
@@ -7,45 +8,48 @@ namespace ProjectBrain.Infrastructure.Persistence;
 /// <summary>Validated project rehydration and optimistic-concurrency updates.</summary>
 public sealed class ProjectAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory)
 {
-    public async Task<SoftwareProject?> LoadAsync(Guid projectId, CancellationToken cancellationToken = default)
+    public async Task<VersionedAggregate<SoftwareProject>?> LoadAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default)
     {
         if (projectId == Guid.Empty) throw new ArgumentException("Project ID is required.", nameof(projectId));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, cancellationToken);
-        return row is null ? null : SoftwareProject.Rehydrate(
-            row.Id, row.Name, row.Description, (ProjectLifecycle)row.Lifecycle, row.CreatedAtUtc, row.UpdatedAtUtc);
+        return row is null
+            ? null
+            : new VersionedAggregate<SoftwareProject>(
+                SoftwareProject.Rehydrate(
+                    row.Id,
+                    row.Name,
+                    row.Description,
+                    (ProjectLifecycle)row.Lifecycle,
+                    row.CreatedAtUtc,
+                    row.UpdatedAtUtc),
+                row.Revision);
     }
 
-    /// <summary>Save a domain aggregate against the timestamp observed when it was loaded.</summary>
-    public async Task SaveAsync(
+    /// <summary>Atomically save against the revision observed when the aggregate was loaded.</summary>
+    public async Task<long> SaveAsync(
         SoftwareProject project,
-        DateTimeOffset expectedUpdatedAtUtc,
+        long expectedRevision,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
-        if (expectedUpdatedAtUtc.Offset != TimeSpan.Zero)
-            throw new ArgumentException("Expected timestamp must be UTC.", nameof(expectedUpdatedAtUtc));
-        if (project.UpdatedAtUtc <= expectedUpdatedAtUtc)
-            throw new InvalidOperationException("Project must have a newer update timestamp before saving.");
+        if (expectedRevision <= 0 || expectedRevision == long.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(expectedRevision));
+        var nextRevision = expectedRevision + 1;
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var row = await db.Projects.SingleOrDefaultAsync(p => p.Id == project.Id, cancellationToken);
-        if (row is null) throw new ProjectConcurrencyException("Project no longer exists.");
-        if (row.UpdatedAtUtc != expectedUpdatedAtUtc)
-            throw new ProjectConcurrencyException("Project was modified since it was loaded. Reload before retrying.");
-
-        // EF checks original UpdatedAtUtc in UPDATE WHERE; protects against concurrent writers.
-        row.Name = project.Name;
-        row.Description = project.Description;
-        row.Lifecycle = (int)project.Lifecycle;
-        row.UpdatedAtUtc = project.UpdatedAtUtc;
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
+        var affected = await db.Projects
+            .Where(p => p.Id == project.Id && p.Revision == expectedRevision)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(p => p.Name, project.Name)
+                .SetProperty(p => p.Description, project.Description)
+                .SetProperty(p => p.Lifecycle, (int)project.Lifecycle)
+                .SetProperty(p => p.UpdatedAtUtc, project.UpdatedAtUtc)
+                .SetProperty(p => p.Revision, nextRevision), cancellationToken);
+        if (affected != 1)
             throw new ProjectConcurrencyException("Concurrent project update detected. Reload before retrying.");
-        }
+        return nextRevision;
     }
 }

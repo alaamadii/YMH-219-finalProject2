@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using ProjectBrain.Application.Planning;
 using ProjectBrain.Domain.Planning;
 using TaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 using ProjectBrain.Domain.Projects;
@@ -29,7 +31,7 @@ public sealed class TaskAggregateStoreTests
     }
 
     [Fact]
-    public async Task Update_PreservesIdentityAndRejectsStaleChanges()
+    public async Task Update_PreservesIdentityAndRejectsSameTimestampStaleChanges()
     {
         var root = Path.Combine(Path.GetTempPath(), "projectbrain-task-update-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -43,20 +45,74 @@ public sealed class TaskAggregateStoreTests
             var task = ProjectTask.Create(project.Id, "Original", now: T0);
             await new SqliteTaskStore(factory).AddAsync(task);
             var store = new TaskAggregateStore(factory);
-            var first = await store.LoadAsync(project.Id, task.Id);
-            var stale = await store.LoadAsync(project.Id, task.Id);
-            Assert.NotNull(first);
-            Assert.NotNull(stale);
-            first.UpdateDetails("Updated", "", TaskPriority.High, null, T0.AddMinutes(1));
-            await store.SaveAsync(first, T0);
-            stale.UpdateDetails("Stale", "", TaskPriority.Low, null, T0.AddMinutes(2));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(stale, T0));
+            var firstSnapshot = await store.LoadAsync(project.Id, task.Id);
+            var staleSnapshot = await store.LoadAsync(project.Id, task.Id);
+            Assert.NotNull(firstSnapshot);
+            Assert.NotNull(staleSnapshot);
+            Assert.Equal(1, firstSnapshot.Revision);
+
+            firstSnapshot.Aggregate.UpdateDetails("Updated", "", TaskPriority.High, null, T0);
+            var nextRevision = await store.SaveAsync(firstSnapshot.Aggregate, firstSnapshot.Revision);
+            Assert.Equal(2, nextRevision);
+
+            staleSnapshot.Aggregate.UpdateDetails("Stale", "", TaskPriority.Low, null, T0);
+            await Assert.ThrowsAsync<TaskConcurrencyException>(
+                () => store.SaveAsync(staleSnapshot.Aggregate, staleSnapshot.Revision));
+
             var persisted = await store.LoadAsync(project.Id, task.Id);
             Assert.NotNull(persisted);
-            Assert.Equal(task.Id, persisted.Id);
-            Assert.Equal("Updated", persisted.Title);
-            Assert.Equal(TaskPriority.High, persisted.Priority);
-            Assert.Equal(T0.AddMinutes(1), persisted.UpdatedAtUtc);
+            Assert.Equal(task.Id, persisted.Aggregate.Id);
+            Assert.Equal("Updated", persisted.Aggregate.Title);
+            Assert.Equal(TaskPriority.High, persisted.Aggregate.Priority);
+            Assert.Equal(T0, persisted.Aggregate.UpdatedAtUtc);
+            Assert.Equal(2, persisted.Revision);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task Update_RejectsArchivedParentAndMissingTask()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "projectbrain-task-guards-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "app.db");
+        try
+        {
+            await LocalDatabase.InitializeAsync(path);
+            var factory = new ProjectBrainContextFactory(path);
+            var project = SoftwareProject.Create("Test", now: T0);
+            await new SqliteProjectRepository(factory).AddAsync(project);
+            var task = ProjectTask.Create(project.Id, "Original", now: T0);
+            await new SqliteTaskStore(factory).AddAsync(task);
+            var store = new TaskAggregateStore(factory);
+            var snapshot = await store.LoadAsync(project.Id, task.Id);
+            Assert.NotNull(snapshot);
+            snapshot.Aggregate.UpdateDetails("Changed", "", TaskPriority.High, null, T0.AddMinutes(1));
+
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Projects.Where(p => p.Id == project.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(
+                        p => p.Lifecycle,
+                        (int)ProjectLifecycle.Archived));
+            }
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => store.SaveAsync(snapshot.Aggregate, snapshot.Revision));
+
+            await using (var db = factory.CreateDbContext())
+            {
+                await db.Projects.Where(p => p.Id == project.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(
+                        p => p.Lifecycle,
+                        (int)ProjectLifecycle.Active));
+                await db.Tasks.Where(t => t.Id == task.Id).ExecuteDeleteAsync();
+            }
+            await Assert.ThrowsAsync<TaskConcurrencyException>(
+                () => store.SaveAsync(snapshot.Aggregate, snapshot.Revision));
         }
         finally
         {

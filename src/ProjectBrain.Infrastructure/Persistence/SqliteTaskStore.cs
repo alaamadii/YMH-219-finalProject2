@@ -20,10 +20,17 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             throw new InvalidOperationException("Archived projects cannot accept new tasks.");
         db.Tasks.Add(new TaskRow
         {
-            Id = task.Id, ProjectId = task.ProjectId, MilestoneId = task.MilestoneId,
-            Title = task.Title, Description = task.Description, Status = (int)task.Status,
-            Priority = (int)task.Priority, BlockReason = task.BlockReason,
-            DueAtUtc = task.DueAtUtc, CreatedAtUtc = task.CreatedAtUtc, UpdatedAtUtc = task.UpdatedAtUtc
+            Id = task.Id,
+            ProjectId = task.ProjectId,
+            MilestoneId = task.MilestoneId,
+            Title = task.Title,
+            Description = task.Description,
+            Status = (int)task.Status,
+            Priority = (int)task.Priority,
+            BlockReason = task.BlockReason,
+            DueAtUtc = task.DueAtUtc,
+            CreatedAtUtc = task.CreatedAtUtc,
+            UpdatedAtUtc = task.UpdatedAtUtc
         });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -34,7 +41,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
     {
         if (projectId == Guid.Empty) throw new ArgumentException("Project ID is required.", nameof(projectId));
         if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
-        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId)
             .OrderBy(t => t.Id)
