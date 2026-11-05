@@ -3,7 +3,7 @@ namespace ProjectBrain.Domain.Planning;
 /// <summary>One project-owned work item. Dependency graph is managed by ProjectTaskGraph.</summary>
 public sealed class ProjectTask
 {
-    public Guid Id { get; }
+    public Guid Id { get; private set; }
     public Guid ProjectId { get; }
     public Guid? MilestoneId { get; private set; }
     public string Title { get; private set; }
@@ -25,6 +25,38 @@ public sealed class ProjectTask
         CreatedAtUtc = now.ToUniversalTime();
         UpdatedAtUtc = CreatedAtUtc;
         Status = TaskStatus.Planned;
+    }
+
+    /// <summary>Restore persisted task state without generating a new identity.</summary>
+    public static ProjectTask Rehydrate(
+        Guid id, Guid projectId, Guid? milestoneId, string title, string? description,
+        TaskStatus status, TaskPriority priority, string? blockReason, DateTimeOffset? dueAtUtc,
+        DateTimeOffset createdAtUtc, DateTimeOffset updatedAtUtc)
+    {
+        if (id == Guid.Empty) throw new ArgumentException("Task ID is required.", nameof(id));
+        PlanningValidation.ProjectId(projectId);
+        PlanningValidation.EnumValue(status);
+        PlanningValidation.EnumValue(priority);
+        if (milestoneId == Guid.Empty) throw new ArgumentException("Milestone ID cannot be empty.", nameof(milestoneId));
+        if (createdAtUtc.Offset != TimeSpan.Zero || updatedAtUtc.Offset != TimeSpan.Zero ||
+            (dueAtUtc.HasValue && dueAtUtc.Value.Offset != TimeSpan.Zero))
+            throw new ArgumentException("Persisted timestamps must be UTC.");
+        if (updatedAtUtc < createdAtUtc) throw new ArgumentException("Task update predates creation.");
+        var reason = PlanningValidation.Optional(blockReason, nameof(blockReason), 1000);
+        if (status == TaskStatus.Blocked && reason.Length == 0)
+            throw new ArgumentException("Blocked tasks require a reason.", nameof(blockReason));
+        if (status != TaskStatus.Blocked && reason.Length != 0)
+            throw new ArgumentException("Non-blocked tasks cannot have a block reason.", nameof(blockReason));
+        var task = new ProjectTask(projectId, title, description ?? string.Empty, priority, createdAtUtc)
+        {
+            Id = id,
+            MilestoneId = milestoneId,
+            Status = status,
+            BlockReason = status == TaskStatus.Blocked ? reason : null,
+            DueAtUtc = dueAtUtc,
+            UpdatedAtUtc = updatedAtUtc
+        };
+        return task;
     }
 
     public static ProjectTask Create(Guid projectId, string title, string? description = null, TaskPriority priority = TaskPriority.Medium, DateTimeOffset? now = null)
