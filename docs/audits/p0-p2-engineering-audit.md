@@ -14,7 +14,7 @@ The repository has a sound layered backend foundation and truthful domain semant
 
 The audit branch upgrades the vulnerable EF dependency graph, adds enforced quality/security gates, introduces an incremental hardening migration and model snapshot, replaces timestamp concurrency with integer revisions, strengthens database constraints, serializes initialization across processes, preserves/unlocks corrupt databases on failure, changes bulk graph reconstruction from quadratic to linear validation, and expands realistic SQLite/domain regression coverage.
 
-Latest local evidence on the branch: Release build succeeds with zero warnings/errors; 71/71 tests pass; migration model parity reports no pending changes; NuGet audit reports no vulnerable direct or transitive packages. GitHub Actions remains unverified until the branch is pushed and the draft PR runs.
+Latest evidence on the branch: Release build succeeds with zero warnings/errors; 71/71 tests pass; migration model parity reports no pending changes; NuGet audit reports no vulnerable direct or transitive packages. Draft PR #15 CI run 41981761524 passed every workflow step.
 
 ## Audit method and history review
 
@@ -105,7 +105,7 @@ Initialization uses a unique per-database lock file with a bounded wait, quick i
 | Formatting | `dotnet format --verify-no-changes` passes after standard formatting |
 | Migration parity | No model changes since the last migration |
 | NuGet audit | No vulnerable packages in any project |
-| GitHub Actions | Pending branch push/draft PR |
+| GitHub Actions | Draft PR #15 run 41981761524 passed in 2m02s |
 
 The suite now covers domain validation/transitions/progress, large and corrupt graphs, schema constraints, ownership FKs, v1 migration upgrade, backup contents, malformed migration rollback, corrupt database preservation, concurrent initialization, revision conflicts, archived/missing records, concurrent dependency writes and long recursive CTE traversal.
 

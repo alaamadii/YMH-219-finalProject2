@@ -8,7 +8,7 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P0.4 | Approved scope and documentation | P0.2 | Merged [PR #2](https://github.com/alaamadii/theProbrain/pull/2), reconciled by [PR #3](https://github.com/alaamadii/theProbrain/pull/3) |
 | P1.1 | Project aggregate and tests | P0 | Merged [PR #4](https://github.com/alaamadii/theProbrain/pull/4) |
 | P0.1 | Environment/DevExpress verification | P0 | Pending |
-| P0.3 | PR template, formatting and CI hardening | P0 | Implemented on `audit/p0-p2-engineering-hardening`; owner/CI review pending |
+| P0.3 | PR template, formatting and CI hardening | P0 | Draft [PR #15](https://github.com/alaamadii/theProbrain/pull/15); CI passed, owner review pending |
 | P1.2 | Milestones/tasks/dependencies | P1.1 | Merged [PR #6](https://github.com/alaamadii/theProbrain/pull/6); audited with added graph regressions |
 | P1.3 | Knowledge/decisions/evidence domain | P1.2 | Merged [PR #7](https://github.com/alaamadii/theProbrain/pull/7); persistence remains pending |
 | P1.4 | Domain rules, progress, UML review | P1.3 | Merged [PR #8](https://github.com/alaamadii/theProbrain/pull/8); development phase remains deferred |

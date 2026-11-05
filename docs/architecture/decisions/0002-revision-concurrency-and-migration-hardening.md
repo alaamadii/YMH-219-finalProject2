@@ -1,6 +1,6 @@
 # ADR 0002: Integer revisions and incremental migration hardening
 
-- **Status:** Proposed on `audit/p0-p2-engineering-hardening`; pending CI and owner acceptance
+- **Status:** Proposed in draft PR #15; CI passed, owner acceptance pending
 - **Date:** 2026-11-05
 
 ## Context

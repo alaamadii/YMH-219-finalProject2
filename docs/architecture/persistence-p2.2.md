@@ -1,6 +1,6 @@
 # P2.2 — Versioned SQLite initialization
 
-**Status:** Initial implementation merged in PR #10; audit hardening is pending PR CI/owner review.
+**Status:** Initial implementation merged in PR #10; draft PR #15 hardening CI passed, owner review pending.
 
 ## Startup sequence
 1. Resolve a per-user location under `LocalApplicationData/ProjectBrainLite/projectbrain.db`. Callers may pass an explicit path for isolated testing.

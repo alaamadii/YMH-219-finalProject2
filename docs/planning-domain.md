@@ -71,4 +71,4 @@ classDiagram
 - Verify timestamp monotonicity and no partial update after invalid input.
 
 ## Verification evidence
-GitHub Actions result and actual test counts must be recorded before this PR is marked complete.
+Merged PR #6 supplied the initial CI evidence. Draft audit PR #15 passed CI with 71 total tests across the solution; owner review remains required.

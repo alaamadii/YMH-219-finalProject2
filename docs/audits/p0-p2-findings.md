@@ -15,7 +15,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Baseline `dotnet list ... --vulnerable --include-transitive`; `dotnet nuget why` traced SQLite to `Microsoft.EntityFrameworkCore.Sqlite` and cryptography packages to `Microsoft.EntityFrameworkCore.Design`.
 - **Root cause:** Direct EF packages were pinned to the initial 10.0.0 release and CI did not enforce NuGet audit results.
 - **Solution:** Upgrade Sqlite/Design to 10.0.14; fail NU1901–NU1904; run explicit transitive audit in CI.
-- **Status:** Implemented locally; current audit reports zero vulnerable packages. PR CI/owner review pending.
+- **Status:** Implemented in draft PR #15; CI run 41981761524 passed. Owner review pending.
 - **Tests / docs:** Full build/test suite; `Directory.Build.props`; CI workflow; audit report security section.
 
 ## PBL-AUD-002 — Timestamp-based optimistic concurrency
@@ -25,7 +25,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** PR #12/#14 limitations; original `ProjectAggregateStore` and `TaskAggregateStore`; no same-timestamp conflict test.
 - **Root cause:** A provisional timestamp strategy was merged without the planned revision migration.
 - **Solution:** Add positive integer `Revision` columns; load `VersionedAggregate<T>`; perform atomic conditional updates and revision increments; add explicit task/project conflict tests.
-- **Status:** Implemented locally through `HardenPersistenceModel`; PR CI/owner review pending.
+- **Status:** Implemented in draft PR #15 through `HardenPersistenceModel`; CI passed. Owner review pending.
 - **Tests / docs:** Same-timestamp stale-writer, missing-record, archived-parent and revision-constraint tests; ADR 0002.
 
 ## PBL-AUD-003 — Missing EF model snapshot and unsafe migration evolution
@@ -35,7 +35,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Only `202611030001_InitialSchema.cs` existed; P2.2 documentation explicitly warned that future migration generation was unsafe.
 - **Root cause:** Initial migration was authored manually without completing EF migration metadata.
 - **Solution:** Pin local `dotnet-ef` 10.0.14, establish the current baseline snapshot without replacing the applied migration, generate and review an incremental hardening migration, and gate `has-pending-model-changes` in CI.
-- **Status:** Implemented locally. The original nonstandard migration ID remains as a documented compatibility limitation (PBL-AUD-011).
+- **Status:** Implemented in draft PR #15; CI passed. The original nonstandard migration ID remains as a documented compatibility limitation (PBL-AUD-011).
 - **Tests / docs:** Fresh/upgrade migration tests, runtime model-parity assertion, CI parity command, P2.2 docs and ADR 0002.
 
 ## PBL-AUD-004 — Database constraints did not fully reinforce domain bounds
@@ -45,7 +45,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Initial SQL and EF model; P2.1 documentation acknowledged missing CHECK coverage.
 - **Root cause:** The first schema focused on relationship/status constraints and deferred complete bounded-text enforcement.
 - **Solution:** Add CHECK constraints for project/milestone/task descriptions, knowledge content, decision fields, evidence label/URL, exact blocked-state consistency, and positive revisions. Invalid legacy rows roll back migration after backup; they are not silently altered.
-- **Status:** Implemented locally; PR CI/owner review pending.
+- **Status:** Implemented in draft PR #15; CI passed. Owner review pending.
 - **Tests / docs:** Malformed text/task-state/revision tests; invalid legacy migration rollback/preservation test; P2.1/P2.2 docs.
 
 ## PBL-AUD-005 — Initialization race and failed-open recovery gaps
@@ -55,7 +55,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Original initialization had no startup lock; new corruption regression reproduced the pooled file lock.
 - **Root cause:** SQLite write serialization was relied upon without serializing the multi-step integrity/backup/migration startup sequence; failed connections were closed but not cleared from the pool.
 - **Solution:** Add a bounded cross-process file lock, clear a failed SQLite connection from its pool, and retain fail-closed quick-check/backup/migration behavior.
-- **Status:** Implemented locally; disk-full and permission-denied fault injection remain open under PBL-AUD-010.
+- **Status:** Implemented in draft PR #15; CI passed. Disk-full and permission-denied fault injection remain open under PBL-AUD-010.
 - **Tests / docs:** Eight concurrent initializers, corrupt-file preservation/unlock, WAL/timeouts, idempotency and upgrade tests.
 
 ## PBL-AUD-006 — Quadratic dependency-graph rehydration
@@ -65,7 +65,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Original constructor loop called `AddDependency` for every persisted edge.
 - **Root cause:** The interactive edge-add algorithm was reused for bulk snapshot validation.
 - **Solution:** Load validated edges once and apply Kahn whole-graph cycle detection in O(V+E). Keep iterative O(V+E) reachability for individual additions.
-- **Status:** Implemented locally.
+- **Status:** Implemented in draft PR #15; CI passed. Owner review pending.
 - **Tests / docs:** 10,000-node domain chain and cyclic persisted snapshot tests; 2,000-edge SQLite recursive-CTE test.
 
 ## PBL-AUD-007 — CI quality and supply-chain gates were incomplete
@@ -75,7 +75,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Baseline `.github/workflows/dotnet.yml`.
 - **Root cause:** The foundation workflow was not updated as persistence complexity grew.
 - **Solution:** Add warnings/analyzers as errors, NuGet audit enforcement, formatter verification, migration parity, explicit dependency audit, least-privilege permissions, concurrency cancellation, pinned official action SHAs, local tool restore and PR template.
-- **Status:** Implemented locally; GitHub Actions result pending branch publication.
+- **Status:** Implemented in draft PR #15; CI run 41981761524 passed. Owner review pending.
 - **Tests / docs:** Local equivalents run; workflow and README commands updated.
 
 ## PBL-AUD-008 — Repository documentation materially lagged implementation
@@ -85,7 +85,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Baseline documentation compared with merged PRs #6–#14 and source tree.
 - **Root cause:** Phase-level documents were added per PR but top-level status documents were not reconciled.
 - **Solution:** Update current inventory, phase status, limitations, verification commands and persistence decisions; add audit documents.
-- **Status:** Implemented locally; PR review pending.
+- **Status:** Implemented in draft PR #15; CI passed. Owner review pending.
 - **Tests / docs:** Documentation diff and link review; no runtime test applies.
 
 ## PBL-AUD-009 — P2.3 is only a project/task subset

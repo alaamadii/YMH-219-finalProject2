@@ -1,6 +1,6 @@
 # P2.3 slice 4 — task rehydration and optimistic updates
 
-**Status:** Timestamp implementation merged in PR #14; revision hardening is pending audit PR CI/owner review.
+**Status:** Timestamp implementation merged in PR #14; draft PR #15 revision hardening passed CI. Owner review pending.
 
 - Domain `ProjectTask.Rehydrate` validates persisted IDs, enums, required fields, block reasons and UTC timestamp order while preserving original identity.
 - `TaskAggregateStore.LoadAsync` is project-scoped, no-tracking, and returns the aggregate with its positive database revision.

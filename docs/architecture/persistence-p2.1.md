@@ -1,6 +1,6 @@
 # P2.1 — SQLite relational schema and EF Core mapping
 
-**Status:** Merged in PR #9 and hardened by the P0–P2 audit branch; audit PR CI/owner review pending.
+**Status:** Merged in PR #9 and hardened in draft PR #15; CI passed, owner review pending.
 
 ## Decisions
 - SQLite + EF Core 10, .NET 10. Local-first single-user app; **not** a multi-user server database.

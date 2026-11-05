@@ -218,5 +218,5 @@ Suggested immediate sequence:
 - PRs #6–#8: P1.2–P1.4 domain models and deterministic progress — merged.
 - PRs #9–#10: P2.1 schema and P2.2 versioned initialization — merged.
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
-- `audit/p0-p2-engineering-hardening`: dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — awaiting draft PR/CI/owner review.
+- Draft PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — CI passed; owner review/merge pending.
 - No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete P2.3 repository set is claimed.
