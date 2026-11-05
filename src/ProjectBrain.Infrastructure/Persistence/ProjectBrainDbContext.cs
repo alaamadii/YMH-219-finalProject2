@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ProjectBrain.Infrastructure.Persistence;
 
-/// <summary>Local relational schema. Domain rehydration and migrations are separate deliverables.</summary>
+/// <summary>Local relational schema; aggregate mapping remains in focused persistence stores.</summary>
 public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext> options) : DbContext(options)
 {
     public DbSet<ProjectRow> Projects => Set<ProjectRow>();
@@ -13,27 +13,30 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
     public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
     public DbSet<EvidenceRow> Evidence => Set<EvidenceRow>();
 
-    protected override void OnModelCreating(ModelBuilder model)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        model.Entity<ProjectRow>(b =>
+        modelBuilder.Entity<ProjectRow>(b =>
         {
             b.ToTable("projects", t =>
             {
                 t.HasCheckConstraint("ck_project_lifecycle", "Lifecycle BETWEEN 0 AND 4");
                 t.HasCheckConstraint("ck_project_name", "length(trim(Name)) BETWEEN 1 AND 120");
+                t.HasCheckConstraint("ck_project_description", "length(Description) <= 2000");
+                t.HasCheckConstraint("ck_project_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Name).HasMaxLength(120).IsRequired();
             b.Property(x => x.Description).HasMaxLength(2000).IsRequired();
-            b.Property(x => x.UpdatedAtUtc).IsConcurrencyToken();
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasIndex(x => x.UpdatedAtUtc);
         });
-        model.Entity<MilestoneRow>(b =>
+        modelBuilder.Entity<MilestoneRow>(b =>
         {
             b.ToTable("milestones", t =>
             {
                 t.HasCheckConstraint("ck_milestone_status", "Status BETWEEN 0 AND 2");
                 t.HasCheckConstraint("ck_milestone_title", "length(trim(Title)) BETWEEN 1 AND 120");
+                t.HasCheckConstraint("ck_milestone_description", "length(Description) <= 2000");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
@@ -42,27 +45,30 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.HasOne(x => x.Project).WithMany(x => x.Milestones).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
         });
-        model.Entity<TaskRow>(b =>
+        modelBuilder.Entity<TaskRow>(b =>
         {
             b.ToTable("tasks", t =>
             {
                 t.HasCheckConstraint("ck_task_status", "Status BETWEEN 0 AND 4");
                 t.HasCheckConstraint("ck_task_priority", "Priority BETWEEN 0 AND 3");
                 t.HasCheckConstraint("ck_task_title", "length(trim(Title)) BETWEEN 1 AND 160");
-                t.HasCheckConstraint("ck_task_block", "Status <> 2 OR (BlockReason IS NOT NULL AND length(trim(BlockReason)) > 0)");
+                t.HasCheckConstraint("ck_task_description", "length(Description) <= 4000");
+                t.HasCheckConstraint("ck_task_block", "(Status = 2 AND BlockReason IS NOT NULL AND length(trim(BlockReason)) BETWEEN 1 AND 1000) OR (Status <> 2 AND BlockReason IS NULL)");
+                t.HasCheckConstraint("ck_task_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
             b.Property(x => x.Description).HasMaxLength(4000).IsRequired();
             b.Property(x => x.BlockReason).HasMaxLength(1000);
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne(x => x.Project).WithMany(x => x.Tasks).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne(x => x.Milestone).WithMany().HasForeignKey(x => new { x.ProjectId, x.MilestoneId })
                 .HasPrincipalKey(x => new { x.ProjectId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.Status, x.Priority });
             b.HasIndex(x => new { x.ProjectId, x.DueAtUtc });
         });
-        model.Entity<TaskDependencyRow>(b =>
+        modelBuilder.Entity<TaskDependencyRow>(b =>
         {
             b.ToTable("task_dependencies", t => t.HasCheckConstraint("ck_no_self_dependency", "TaskId <> PrerequisiteId"));
             b.HasKey(x => new { x.ProjectId, x.TaskId, x.PrerequisiteId });
@@ -72,18 +78,30 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 .HasPrincipalKey(x => new { x.ProjectId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.PrerequisiteId });
         });
-        model.Entity<KnowledgeRow>(b =>
+        modelBuilder.Entity<KnowledgeRow>(b =>
         {
-            b.ToTable("knowledge", t => t.HasCheckConstraint("ck_knowledge_title", "length(trim(Title)) BETWEEN 1 AND 160"));
+            b.ToTable("knowledge", t =>
+            {
+                t.HasCheckConstraint("ck_knowledge_title", "length(trim(Title)) BETWEEN 1 AND 160");
+                t.HasCheckConstraint("ck_knowledge_content", "length(trim(Content)) BETWEEN 1 AND 12000");
+            });
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
             b.Property(x => x.Content).HasMaxLength(12000).IsRequired();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.UpdatedAtUtc });
         });
-        model.Entity<DecisionRow>(b =>
+        modelBuilder.Entity<DecisionRow>(b =>
         {
-            b.ToTable("decisions", t => t.HasCheckConstraint("ck_decision_status", "Status BETWEEN 0 AND 3"));
+            b.ToTable("decisions", t =>
+            {
+                t.HasCheckConstraint("ck_decision_status", "Status BETWEEN 0 AND 3");
+                t.HasCheckConstraint("ck_decision_title", "length(trim(Title)) BETWEEN 1 AND 160");
+                t.HasCheckConstraint("ck_decision_context", "length(trim(Context)) BETWEEN 1 AND 4000");
+                t.HasCheckConstraint("ck_decision_rationale", "length(trim(Rationale)) BETWEEN 1 AND 4000");
+                t.HasCheckConstraint("ck_decision_alternatives", "length(Alternatives) <= 4000");
+                t.HasCheckConstraint("ck_decision_consequences", "length(Consequences) <= 4000");
+            });
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
             b.Property(x => x.Context).HasMaxLength(4000).IsRequired();
@@ -93,9 +111,14 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
         });
-        model.Entity<EvidenceRow>(b =>
+        modelBuilder.Entity<EvidenceRow>(b =>
         {
-            b.ToTable("evidence", t => t.HasCheckConstraint("ck_evidence_kind", "Kind BETWEEN 0 AND 4"));
+            b.ToTable("evidence", t =>
+            {
+                t.HasCheckConstraint("ck_evidence_kind", "Kind BETWEEN 0 AND 4");
+                t.HasCheckConstraint("ck_evidence_label", "length(trim(Label)) BETWEEN 1 AND 160");
+                t.HasCheckConstraint("ck_evidence_url", "length(Url) BETWEEN 1 AND 2048");
+            });
             b.HasKey(x => x.Id);
             b.Property(x => x.Label).HasMaxLength(160).IsRequired();
             b.Property(x => x.Url).HasMaxLength(2048).IsRequired();

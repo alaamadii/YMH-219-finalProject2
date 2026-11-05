@@ -4,6 +4,7 @@ ADRs preserve the context and trade-offs behind significant technical decisions.
 
 ## Index
 - [ADR-0001: Local-first single-user MVP](0001-local-first-mvp.md) — Accepted
+- [ADR-0002: Integer revisions and incremental migration hardening](0002-revision-concurrency-and-migration-hardening.md) — Proposed
 
 ## Template for new ADRs
 ```markdown

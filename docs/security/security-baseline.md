@@ -1,6 +1,18 @@
 # Security and privacy baseline
 
-**Status:** Requirements baseline; controls must be verified as implemented in future PRs.
+**Status:** Requirements baseline. P0–P2 controls are partially verified by the engineering audit; future UI, import/export and AI controls remain unimplemented.
+
+## Verified P0–P2 controls
+
+- Project-owned task, dependency and evidence relationships use project-scoped composite foreign keys; implemented repository queries are project-scoped.
+- Raw dependency SQL uses EF interpolation/parameters; SQL identifiers are static.
+- Domain text/enums/URLs are bounded and validated, with additional SQLite CHECK constraints for persisted text/state.
+- Local initialization uses a per-user default path, foreign keys, WAL, bounded connection/command timeouts, a cross-process initialization lock, integrity checks, pre-migration online backup and fail-closed migration behavior.
+- Project/task updates use integer optimistic-concurrency revisions; stale writers do not overwrite current state.
+- Local database/backup patterns and local secret configuration files are ignored by Git; the audit found no committed credentials.
+- NuGet audit currently reports no known vulnerable direct or transitive packages, and advisory warnings fail the build.
+
+These controls do not provide authorization against another Windows user who can access the database file, database encryption, a restore workflow, safe imports/exports, protected API-key storage, or AI disclosure consent. Those remain release work.
 
 ## Assets and trust boundaries
 - Local project records, decisions, evidence, personal settings and onboarding exports.

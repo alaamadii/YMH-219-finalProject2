@@ -1,7 +1,7 @@
 namespace ProjectBrain.Infrastructure.Persistence;
 
-// Internal persistence models deliberately separate EF materialization from domain invariants.
-// Application-layer mapping and validated rehydration will be introduced in P2.2/P2.3.
+// Persistence records deliberately separate EF materialization from domain invariants.
+// Aggregate stores validate project/task rehydration; remaining record types are not yet exposed.
 public sealed class ProjectRow
 {
     public Guid Id { get; set; }
@@ -10,6 +10,7 @@ public sealed class ProjectRow
     public int Lifecycle { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
     public List<MilestoneRow> Milestones { get; set; } = [];
     public List<TaskRow> Tasks { get; set; } = [];
 }
@@ -40,6 +41,7 @@ public sealed class TaskRow
     public DateTimeOffset? DueAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
     public ProjectRow Project { get; set; } = null!;
     public MilestoneRow? Milestone { get; set; }
 }

@@ -98,6 +98,33 @@ public sealed class PlanningDomainTests
     }
 
     [Fact]
+    public void Graph_RejectsCyclicPersistedSnapshot()
+    {
+        var a = ProjectTask.Create(ProjectId, "A", now: T0);
+        var b = ProjectTask.Create(ProjectId, "B", now: T0);
+        Assert.Throws<InvalidOperationException>(() => new ProjectTaskGraph(
+            ProjectId,
+            [a, b],
+            [(a.Id, b.Id), (b.Id, a.Id)]));
+    }
+
+    [Fact]
+    public void Graph_RehydratesLongDependencyChainWithoutRecursiveTraversal()
+    {
+        const int taskCount = 10_000;
+        var tasks = Enumerable.Range(0, taskCount)
+            .Select(index => ProjectTask.Create(ProjectId, $"Task {index}", now: T0))
+            .ToArray();
+        var dependencies = Enumerable.Range(1, taskCount - 1)
+            .Select(index => (tasks[index].Id, tasks[index - 1].Id));
+
+        var graph = new ProjectTaskGraph(ProjectId, tasks, dependencies);
+
+        Assert.Single(graph.GetPrerequisites(tasks[^1].Id));
+        Assert.False(graph.IsReady(tasks[^1].Id));
+    }
+
+    [Fact]
     public void Graph_ReadinessRequiresSatisfiedPrerequisites()
     {
         var first = ProjectTask.Create(ProjectId, "First", now: T0);

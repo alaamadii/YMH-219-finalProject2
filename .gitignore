@@ -11,6 +11,8 @@ TestResults/
 *.db-wal
 *.sqlite
 *.sqlite3
+*.bak
+*.initialize.lock
 .env
 .env.*
 !.env.example

@@ -77,6 +77,88 @@ public sealed class TaskStoreTests
         finally { Cleanup(root); }
     }
 
+    [Fact]
+    public async Task ConcurrentOpposingDependencies_CannotCreateCycle()
+    {
+        var (root, path) = await SetupAsync();
+        try
+        {
+            var factory = new ProjectBrainContextFactory(path);
+            var repository = new SqliteProjectRepository(factory);
+            var store = new SqliteTaskStore(factory);
+            var project = SoftwareProject.Create("Concurrent", now: T0);
+            await repository.AddAsync(project);
+            var a = ProjectTask.Create(project.Id, "A", now: T0);
+            var b = ProjectTask.Create(project.Id, "B", now: T0);
+            await store.AddAsync(a);
+            await store.AddAsync(b);
+
+            async Task<bool> TryAddAsync(Guid taskId, Guid prerequisiteId)
+            {
+                try
+                {
+                    return await store.AddDependencyAsync(project.Id, taskId, prerequisiteId);
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
+            var results = await Task.WhenAll(
+                TryAddAsync(a.Id, b.Id),
+                TryAddAsync(b.Id, a.Id));
+
+            Assert.Single(results, result => result);
+            await using var db = factory.CreateDbContext();
+            Assert.Equal(1, await db.TaskDependencies.CountAsync());
+        }
+        finally { Cleanup(root); }
+    }
+
+    [Fact]
+    public async Task DependencyCycleCheck_HandlesLongPersistedChain()
+    {
+        const int taskCount = 2_000;
+        var (root, path) = await SetupAsync();
+        try
+        {
+            var factory = new ProjectBrainContextFactory(path);
+            var project = SoftwareProject.Create("Large graph", now: T0);
+            await new SqliteProjectRepository(factory).AddAsync(project);
+            var tasks = Enumerable.Range(0, taskCount)
+                .Select(index => ProjectTask.Create(project.Id, $"Task {index}", now: T0))
+                .ToArray();
+            await using (var db = factory.CreateDbContext())
+            {
+                db.Tasks.AddRange(tasks.Select(task => new TaskRow
+                {
+                    Id = task.Id,
+                    ProjectId = project.Id,
+                    Title = task.Title,
+                    Description = task.Description,
+                    Status = (int)task.Status,
+                    Priority = (int)task.Priority,
+                    CreatedAtUtc = task.CreatedAtUtc,
+                    UpdatedAtUtc = task.UpdatedAtUtc
+                }));
+                db.TaskDependencies.AddRange(Enumerable.Range(1, taskCount - 1)
+                    .Select(index => new TaskDependencyRow
+                    {
+                        ProjectId = project.Id,
+                        TaskId = tasks[index].Id,
+                        PrerequisiteId = tasks[index - 1].Id
+                    }));
+                await db.SaveChangesAsync();
+            }
+
+            var store = new SqliteTaskStore(factory);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                store.AddDependencyAsync(project.Id, tasks[0].Id, tasks[^1].Id));
+        }
+        finally { Cleanup(root); }
+    }
+
     private static async Task<(string Root, string Path)> SetupAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "projectbrain-task-" + Guid.NewGuid().ToString("N"));

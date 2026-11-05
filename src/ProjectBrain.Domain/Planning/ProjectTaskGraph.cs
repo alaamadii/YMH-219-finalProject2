@@ -3,7 +3,7 @@ namespace ProjectBrain.Domain.Planning;
 /// <summary>
 /// In-memory project-scoped task dependency graph.
 /// An edge (task, prerequisite) means task requires prerequisite.
-/// Persistence and orchestration are deferred to later phases.
+/// Persistence is handled by Infrastructure; application orchestration remains separate.
 /// </summary>
 public sealed class ProjectTaskGraph
 {
@@ -24,8 +24,17 @@ public sealed class ProjectTaskGraph
         _tasks = list.ToDictionary(t => t.Id);
         _dependencies = list.ToDictionary(t => t.Id, _ => new HashSet<Guid>());
         if (dependencies is not null)
+        {
             foreach (var (taskId, prerequisiteId) in dependencies)
-                AddDependency(taskId, prerequisiteId);
+            {
+                RequireTask(taskId);
+                RequireTask(prerequisiteId);
+                if (taskId == prerequisiteId)
+                    throw new InvalidOperationException("A task cannot depend on itself.");
+                _dependencies[taskId].Add(prerequisiteId);
+            }
+            ValidateAcyclic();
+        }
     }
 
     public void AddDependency(Guid taskId, Guid prerequisiteId)
@@ -77,5 +86,29 @@ public sealed class ProjectTaskGraph
                 pending.Push(prerequisite);
         }
         return false;
+    }
+
+    private void ValidateAcyclic()
+    {
+        var incomingEdges = _tasks.Keys.ToDictionary(id => id, _ => 0);
+        foreach (var prerequisites in _dependencies.Values)
+            foreach (var prerequisiteId in prerequisites)
+                incomingEdges[prerequisiteId]++;
+
+        var ready = new Queue<Guid>(incomingEdges.Where(pair => pair.Value == 0).Select(pair => pair.Key));
+        var visited = 0;
+        while (ready.TryDequeue(out var taskId))
+        {
+            visited++;
+            foreach (var prerequisiteId in _dependencies[taskId])
+            {
+                incomingEdges[prerequisiteId]--;
+                if (incomingEdges[prerequisiteId] == 0)
+                    ready.Enqueue(prerequisiteId);
+            }
+        }
+
+        if (visited != _tasks.Count)
+            throw new InvalidOperationException("Persisted dependency graph contains a cycle.");
     }
 }

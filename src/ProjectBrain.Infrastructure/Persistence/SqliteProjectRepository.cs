@@ -36,7 +36,7 @@ public sealed class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbCont
     public async Task<IReadOnlyList<ProjectRecord>> ListAsync(int limit = 100, int offset = 0, CancellationToken cancellationToken = default)
     {
         if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
-        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Projects.AsNoTracking()
             .OrderBy(p => p.Name).ThenBy(p => p.Id)
