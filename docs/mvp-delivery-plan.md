@@ -54,7 +54,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P0.3 GitHub Actions restore/build/test, PR template, branch policy, code formatting and baseline dependency audit.
 - P0.4 Product scope, architecture overview, security baseline, ADR process, acceptance matrix.
 **Exit:** reproducible build/test, clean CI, documented environment, PR review workflow. **Evidence:** merged PRs and CI runs.
-**Current:** foundation and product documentation PRs merged; remaining environment/quality gates need separate verification.
+**Current:** foundation and product documentation merged. The P0–P2 audit branch adds a PR template, analyzers-as-errors, formatting, migration-parity and dependency-audit gates. DevExpress environment verification remains pending.
 
 ### P1 — Domain modeling and OOP rules
 **Goal:** stable business language independent of database/UI.
@@ -64,7 +64,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P1.3 KnowledgeEntry, TechnicalDecision, EvidenceReference and activity event vocabulary.
 - P1.4 Define project development phase separately from project lifecycle; deterministic progress rules; ownership invariants; UML diagrams and domain test matrix.
 **Exit:** documented entities and invariants, unit tests for transitions, invalid inputs, cycles and cross-project relationships. **Do not** implement EF Core here.
-**Current:** P1.1 merged; rest pending.
+**Current:** P1.1–P1.4 domain slices merged in PRs #4, #6, #7 and #8. Development-phase representation and final workflow transition policy remain intentionally deferred.
 
 ### P2 — SQLite and EF Core persistence
 **Goal:** durable project-scoped records.
@@ -73,6 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
+**Current:** P2.1/P2.2 and four P2.3 slices merged in PRs #9–#14. Project/task persistence is implemented; milestone/knowledge/decision/evidence repositories and complete multi-entity workflows remain pending. The audit branch hardens migrations, constraints, initialization and concurrency.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -213,8 +214,9 @@ Suggested immediate sequence:
 
 ## 11. Current factual status
 
-- PR #1: backend solution foundation — merged.
-- PR #2: scope and criteria — merged into its feature-branch base, which required follow-up.
-- PR #3: documentation reconciliation — merged into main.
-- PR #4: project aggregate and domain unit tests — merged into main.
-- **Next planned implementation:** P1.2, milestones/tasks/dependencies. No database, UI or AI feature is claimed implemented.
+- PRs #1–#5: foundation, approved scope, project aggregate, and delivery planning — merged.
+- PRs #6–#8: P1.2–P1.4 domain models and deterministic progress — merged.
+- PRs #9–#10: P2.1 schema and P2.2 versioned initialization — merged.
+- PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
+- `audit/p0-p2-engineering-hardening`: dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — awaiting draft PR/CI/owner review.
+- No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete P2.3 repository set is claimed.

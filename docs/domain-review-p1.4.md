@@ -1,6 +1,6 @@
 # P1.4 — Domain review and deterministic progress
 
-**Status:** Proposed on feature branch; CI and owner review required.
+**Status:** Merged in PR #8 and re-audited locally on the P0–P2 hardening branch.
 
 ## Review of existing domain
 - `SoftwareProject` is the lifecycle boundary (Planned/Active/OnHold/Completed/Archived); it does **not** describe the software delivery phase.

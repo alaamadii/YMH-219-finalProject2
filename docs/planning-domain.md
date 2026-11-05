@@ -1,6 +1,6 @@
 # P1.2 — Milestones, tasks and dependencies
 
-**Status:** Implemented on feature branch, awaiting CI and owner acceptance. This is a pure domain model, not a database/UI feature.
+**Status:** Domain model merged in PR #6; task persistence later merged through PR #14. No database/UI completeness is implied.
 
 ## Purpose
 Represent delivery goals and project work with explicit project ownership, task priority, completion vs verification, blockers and dependency validation.
@@ -56,7 +56,7 @@ classDiagram
 - Invalid updates validate before modifying fields to avoid partial mutation.
 
 ## Intentional limitations and deferred work
-- Dependency graph is in-memory only. It must be reconstructed and persisted transactionally in P2/P4.
+- The domain graph is in-memory and validates persisted snapshots in O(V+E). Task dependency rows are persisted transactionally by the P2.3 SQLite store; application orchestration/UI remain future work.
 - There is no project aggregate collection or enforced check that the referenced project exists in storage yet. `ProjectId` is a domain boundary identifier; database foreign keys will be added in P2.
 - `Completed` and `Verified` represent explicit user transitions, not independent proof of tests. Evidence linkage and verification policy are deferred to P1.3/P4/P5.
 - Task lifecycle is intentionally permissive for reopening; full transition matrix and archive policy will be reviewed with workflows in P1.4.

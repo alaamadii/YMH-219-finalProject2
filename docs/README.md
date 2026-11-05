@@ -13,12 +13,17 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [Architecture decisions](architecture/decisions/README.md)
 - [Local-first architecture decision](architecture/decisions/0001-local-first-mvp.md)
 - [Security and privacy baseline](security/security-baseline.md)
+- [P0–P2 engineering audit](audits/p0-p2-engineering-audit.md)
+- [P0–P2 findings register](audits/p0-p2-findings.md)
 
-## Existing foundation
+## Implemented backend foundation
 - [Architecture foundation](architecture.md)
+- [P2.1 SQLite model](architecture/persistence-p2.1.md)
+- [P2.2 initialization and migrations](architecture/persistence-p2.2.md)
+- [P2.3 repository slices](architecture/persistence-p2.3.md)
 
 ## Planned, not yet implemented
-Domain model and UML, database ERD/schema/migrations, OpenAI integration contract, UI guide, backup/restore guide, final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, complete application services and repositories, activity timeline, offline prompt generation, OpenAI integration contract, onboarding import/export, user-facing backup/restore guide, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

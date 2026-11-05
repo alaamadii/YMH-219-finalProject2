@@ -1,6 +1,6 @@
 # P2.3 slice 3 — task persistence and atomic dependency writes
 
-**Status:** Draft; CI and owner review required.
+**Status:** Merged in PR #13; audit regressions and documentation are pending audit PR CI/owner review.
 
 ## Design
 - Tasks are inserted from validated `ProjectTask` aggregates and read as immutable `TaskSnapshot` DTOs; no fabricated domain rehydration.
@@ -17,5 +17,5 @@
 - `RemoveDependencyAsync` also uses a single conditional SQL statement to avoid deleting links on archived projects. It returns false if an edge is missing or the project is archived; application-level error mapping remains pending.
 - Task updates, validated task rehydration, evidence links, milestone lifecycle, audit trail, and atomic multi-entity workflows remain future work.
 - Dependency operations return a generic rejection for multiple invalid cases; user-friendly error mapping belongs in Application.
-- Performance and lock contention under very large graphs need measured benchmarks, not assumed scalability.
-- Tests must verify cycle rejection, cross-project isolation, duplicate idempotency, persistence and archived-project restrictions.
+- A 2,000-edge persisted chain and concurrent opposing writes are covered by regression tests. This is correctness evidence, not a production benchmark; broader contention profiling remains pending.
+- Tests verify cycle rejection, cross-project isolation, duplicate idempotency, persistence, archived-project restrictions, long chains, and concurrent opposing writes.

@@ -1,37 +1,48 @@
 # Project Brain Lite
 
-**Turkish title:** Yapay Zekâ Destekli Yazılım Projesi Bilgi ve Geliştirici Oryantasyon Sistemi
+**Official Turkish title:** Yapay Zekâ Destekli Yazılım Projesi Bilgi ve Geliştirici Oryantasyon Sistemi
 
-A local-first C# desktop application (planned Windows Forms with DevExpress) to organize software-project knowledge, track progress, record technical decisions, prepare developer onboarding, and generate context-aware AI prompts.
+Project Brain Lite is a local-first Windows desktop product under active development for organizing software-project knowledge, progress, technical decisions, onboarding context, and optional user-controlled AI assistance.
 
-## Scope of this branch
+## Current implementation
 
-Backend **foundation only**: .NET 10 solution, layered projects, starter unit tests, and architecture documentation. No user interface, database, business entities, or AI integrations have been built yet.
+The repository currently contains the backend foundation through the reviewed P2 persistence slices:
+
+- Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
+- Application-layer repository/read-model contracts.
+- SQLite and EF Core 10 mappings, constraints, indexes, versioned migrations, initialization, pre-migration backups, and WAL configuration.
+- Project and task persistence with bounded no-tracking reads, validated rehydration, revision-based optimistic concurrency, and atomic cycle-safe dependency writes.
+- xUnit domain and real-SQLite integration tests.
+
+The DevExpress WinForms application, complete application services, milestone/knowledge/decision/evidence repositories, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md) for the verified phase inventory and remaining risks.
 
 ## Requirements
 
 - .NET SDK 10
 - Git
-- Visual Studio 2026 recommended
-- DevExpress WinForms integration required later for the university UI
+- Visual Studio 2026 recommended for future WinForms development
+- DevExpress WinForms installation and license verification before P3 UI work
 
-## Build and test
+## Build, test, and audit
 
 ```powershell
+dotnet tool restore
 dotnet restore ProjectBrainLite.slnx
-dotnet build ProjectBrainLite.slnx --no-restore
-dotnet test ProjectBrainLite.slnx --no-build
+dotnet build ProjectBrainLite.slnx --configuration Release --no-restore
+dotnet test ProjectBrainLite.slnx --configuration Release --no-build
+dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
+dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
+dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
 ```
 
 ## Structure
 
-- `src/ProjectBrain.Domain`: dependency-free domain contracts and rules (future).
-- `src/ProjectBrain.Application`: use cases, abstractions and orchestration (future).
-- `src/ProjectBrain.Infrastructure`: persistence and AI implementations (future).
-- `tests/ProjectBrain.Tests`: xUnit tests.
-
-See [architecture](docs/architecture.md).
+- `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
+- `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
+- `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
+- `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests.
+- `docs`: product scope, architecture, security, delivery tracking, and audit evidence.
 
 ## Development workflow
 
-Use a dedicated feature branch and pull request for each increment. Do not commit secrets, database files, or generated build artifacts. No API keys are required for this phase.
+Use a dedicated branch and draft pull request for each coherent change. Never push implementation directly to `main`, rewrite shared history, commit secrets/local databases, or claim verification without actual command and CI evidence.

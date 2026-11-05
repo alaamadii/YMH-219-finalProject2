@@ -1,9 +1,9 @@
-# Architecture — Foundation
+# Architecture — Backend foundation through P2
 
 ## Project boundaries
 
 ```text
-WinForms + DevExpress (future)
+WinForms + DevExpress (not yet implemented)
            |
            v
      Application ---> Domain
@@ -21,18 +21,23 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 - Infrastructure -> Application and Domain.
 - Tests -> Domain and Application.
 
+## Implemented
+
+1. Domain models for projects, milestones, tasks, dependencies, knowledge, decisions, evidence references, and progress.
+2. Initial Application repository/read-model boundaries for projects and task snapshots.
+3. SQLite/EF Core schema, migrations, initialization, pre-migration backup, project/task stores, and dependency transactions.
+4. Revision-based optimistic concurrency for project and task aggregates.
+
 ## Later phases (not implemented)
 
-1. Model project context, milestones, tasks and technical decisions with invariant-focused C# domain objects.
-2. Define application use cases and repository abstractions.
-3. Implement SQLite persistence via EF Core migrations and safe path handling.
-4. Implement project briefs, developer onboarding and prompt templates, optionally improved through an AI provider.
-5. Add DevExpress WinForms UI, validation, useful empty/error states, and realistic acceptance tests.
+1. Complete application services and persistence ports for milestones, knowledge, decisions, and evidence.
+2. Implement project briefs, developer onboarding and prompt templates, optionally improved through an AI provider.
+3. Add DevExpress WinForms UI, validation, useful empty/error states, and realistic acceptance tests.
 
 ## Security and validation
 
 Never store API tokens in source control. Treat imported project files and repository text as untrusted input. Do not infer verified completion from written claims alone. Test behavior at each phase.
 
-## Definition of done for foundation
+## Verification boundary
 
-Solution manifests and references exist, documentation is present, and restore/build/tests have been executed successfully in an environment with .NET 10. Remote generation alone does not prove these commands pass.
+The P0–P2 backend audit records local and CI evidence separately. Passing backend tests does not establish end-to-end desktop acceptance, backup restoration, or future AI/import/export security.

@@ -1,6 +1,6 @@
 # Domain model — B1.1 Project aggregate
 
-**Status:** Proposed implementation in PR; requires CI and owner review. This document describes only the project aggregate added by B1.1.
+**Status:** Project aggregate merged in PR #4 and rehydration in PR #12; audited locally on the P0–P2 hardening branch.
 
 ## Intent
 Represent one software project independently of Windows Forms, DevExpress, EF Core, network services or AI. A project is the ownership boundary for future tasks, knowledge, evidence, and exports.

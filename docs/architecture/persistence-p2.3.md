@@ -1,6 +1,6 @@
 # P2.3 — Repository boundary, first vertical slice
 
-**Status:** Draft PR, CI and owner review required.
+**Status:** Project repository slice merged in PR #11; later project/task slices merged through PR #14. P2.3 remains partial.
 
 ## Delivered slice
 - `IProjectRepository` in Application is a persistence port, independent of EF Core.
@@ -11,7 +11,7 @@
 - Database uniqueness and foreign key constraints remain enforced. Repository methods accept cancellation tokens.
 
 ## Boundaries and risks
-- This is **the first P2.3 slice**, not full P2.3 completion. Task/milestone/knowledge/decision/evidence repositories, update operations, transactions and domain rehydration remain outstanding.
+- This document began as the first P2.3 slice. Project/task rehydration, revision updates and dependency transactions now exist, but milestone/knowledge/decision/evidence repositories and complete multi-entity workflows remain outstanding.
 - Domain constructors currently generate IDs and do not expose rehydration factories. Never fake rehydration by calling `Create` (it would change identity and timestamps). Plan explicit validated reconstruction APIs before adding mutable aggregates.
 - Reads do not mutate or validate stored domain lifecycle; DTOs are read-only snapshots. Application services must enforce archived-project restrictions on future child writes.
 - SQLite is single-writer; context-per-operation is not a substitute for optimistic concurrency, transaction handling or cross-process locks.
@@ -19,4 +19,4 @@
 - Do not expose direct file paths, raw SQL or database entities to UI. Do not claim user-facing CRUD is ready.
 
 ## Next slice
-Validated domain rehydration, version/concurrency strategy, project updates, and project-scoped task repositories with atomic dependency graph changes.
+Complete milestone persistence and then knowledge/decision/evidence ports with validated rehydration, project ownership, archived-project rules and transactional application services. Do not present P2.3 as complete until those paths are implemented and tested.
