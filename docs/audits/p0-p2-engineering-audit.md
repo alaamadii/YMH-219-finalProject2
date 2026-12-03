@@ -8,6 +8,8 @@ Baseline merge: PR #14, `feat/persistence-task-rehydration-updates`
 
 Audit branch: `audit/p0-p2-engineering-hardening`
 
+**Post-audit status:** PR #15 was subsequently merged into `main` as `53a6589`. The inventory below remains the dated P0–P2 audit snapshot; later project-content persistence is documented separately.
+
 ## Executive summary
 
 The repository has a sound layered backend foundation and truthful domain semantics, but the baseline was not production-ready. It built and all 58 baseline tests passed, while the same build emitted 16 warnings: 15 known-vulnerability warnings and one compiler warning. Persistence was intentionally partial, optimistic concurrency still used timestamps, the initial migration had no model snapshot, several SQLite text/state bounds were unenforced, startup was not serialized, and top-level documentation materially understated the merged implementation.
@@ -111,7 +113,7 @@ The suite now covers domain validation/transitions/progress, large and corrupt g
 
 ## Resolved issues
 
-- PBL-AUD-001 through PBL-AUD-008 are implemented on the audit branch, subject to CI and owner review.
+- PBL-AUD-001 through PBL-AUD-008 were implemented by PR #15, passed CI, and are merged.
 - The compiler warning in `ProjectAggregateStore` was eliminated by the atomic revision update design.
 - Documentation now distinguishes merged backend slices from complete user-facing product capabilities.
 

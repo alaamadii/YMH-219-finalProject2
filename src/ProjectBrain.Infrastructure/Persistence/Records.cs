@@ -25,6 +25,7 @@ public sealed class MilestoneRow
     public DateTimeOffset? DueAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
     public ProjectRow Project { get; set; } = null!;
 }
 
@@ -61,6 +62,7 @@ public sealed class KnowledgeRow
     public string Content { get; set; } = "";
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
 }
 
 public sealed class DecisionRow
@@ -75,6 +77,7 @@ public sealed class DecisionRow
     public int Status { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
 }
 
 public sealed class EvidenceRow

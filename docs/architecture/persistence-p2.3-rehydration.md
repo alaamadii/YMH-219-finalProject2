@@ -1,6 +1,6 @@
 # P2.3 slice 2 — validated rehydration and project concurrency
 
-**Status:** Timestamp implementation merged in PR #12; replaced by revision concurrency in draft PR #15, whose CI passed. Owner review pending.
+**Status:** Timestamp implementation merged in PR #12; replaced by revision concurrency in merged PR #15.
 
 ## Design
 - `SoftwareProject.Rehydrate` is an explicit, validated domain factory. It preserves persisted ID, lifecycle, created and updated UTC timestamps; it rejects invalid IDs, enums, and reversed timestamps.

@@ -37,11 +37,13 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_milestone_status", "Status BETWEEN 0 AND 2");
                 t.HasCheckConstraint("ck_milestone_title", "length(trim(Title)) BETWEEN 1 AND 120");
                 t.HasCheckConstraint("ck_milestone_description", "length(Description) <= 2000");
+                t.HasCheckConstraint("ck_milestone_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
             b.Property(x => x.Title).HasMaxLength(120).IsRequired();
             b.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne(x => x.Project).WithMany(x => x.Milestones).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
         });
@@ -84,10 +86,12 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             {
                 t.HasCheckConstraint("ck_knowledge_title", "length(trim(Title)) BETWEEN 1 AND 160");
                 t.HasCheckConstraint("ck_knowledge_content", "length(trim(Content)) BETWEEN 1 AND 12000");
+                t.HasCheckConstraint("ck_knowledge_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
             b.Property(x => x.Content).HasMaxLength(12000).IsRequired();
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.UpdatedAtUtc });
         });
@@ -101,6 +105,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_decision_rationale", "length(trim(Rationale)) BETWEEN 1 AND 4000");
                 t.HasCheckConstraint("ck_decision_alternatives", "length(Alternatives) <= 4000");
                 t.HasCheckConstraint("ck_decision_consequences", "length(Consequences) <= 4000");
+                t.HasCheckConstraint("ck_decision_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
@@ -108,6 +113,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.Property(x => x.Rationale).HasMaxLength(4000).IsRequired();
             b.Property(x => x.Alternatives).HasMaxLength(4000).IsRequired();
             b.Property(x => x.Consequences).HasMaxLength(4000).IsRequired();
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
         });

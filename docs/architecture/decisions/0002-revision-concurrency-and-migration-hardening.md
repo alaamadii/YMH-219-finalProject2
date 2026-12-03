@@ -1,6 +1,6 @@
 # ADR 0002: Integer revisions and incremental migration hardening
 
-- **Status:** Proposed in draft PR #15; CI passed, owner acceptance pending
+- **Status:** Accepted and merged in PR #15
 - **Date:** 2026-11-05
 
 ## Context

@@ -54,7 +54,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P0.3 GitHub Actions restore/build/test, PR template, branch policy, code formatting and baseline dependency audit.
 - P0.4 Product scope, architecture overview, security baseline, ADR process, acceptance matrix.
 **Exit:** reproducible build/test, clean CI, documented environment, PR review workflow. **Evidence:** merged PRs and CI runs.
-**Current:** foundation and product documentation merged. The P0–P2 audit branch adds a PR template, analyzers-as-errors, formatting, migration-parity and dependency-audit gates. DevExpress environment verification remains pending.
+**Current:** foundation, product documentation, and PR #15 quality hardening are merged. DevExpress was not found on the development machine on 2026-12-03; installation and licence verification remain a P3 blocker.
 
 ### P1 — Domain modeling and OOP rules
 **Goal:** stable business language independent of database/UI.
@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and four P2.3 slices merged in PRs #9–#14. Project/task persistence is implemented; milestone/knowledge/decision/evidence repositories and complete multi-entity workflows remain pending. The audit branch hardens migrations, constraints, initialization and concurrency.
+**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Milestone, knowledge, decision, and evidence stores are implemented and locally verified on `feat/complete-persistence-services`; PR review remains pending. Complete use-case services, delete/archive policy, activity transactions, and user-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -218,5 +218,6 @@ Suggested immediate sequence:
 - PRs #6–#8: P1.2–P1.4 domain models and deterministic progress — merged.
 - PRs #9–#10: P2.1 schema and P2.2 versioned initialization — merged.
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
-- Draft PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — CI passed; owner review/merge pending.
-- No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete P2.3 repository set is claimed.
+- PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
+- Local branch `feat/complete-persistence-services`: remaining original-schema content stores and third migration — 76 local tests passed; PR/CI review pending.
+- No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete application-service layer is claimed.

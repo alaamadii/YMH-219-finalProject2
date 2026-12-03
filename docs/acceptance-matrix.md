@@ -2,7 +2,7 @@
 
 Status: **Not implemented / not verified** unless supported by a merged implementation PR and recorded test evidence.
 
-No F01–F11 capability is complete end to end because the desktop UI/application-service layer does not yet exist. Merged backend evidence is narrower: PRs #4/#6–#8 implement P1 domain rules; PRs #9–#14 implement the P2 schema and project/task persistence subset. The P0–P2 audit branch hardens that subset but does not change any capability to fully accepted until its PR is merged and the user-facing journey exists.
+No F01–F11 capability is complete end to end because the desktop UI/application-service layer does not yet exist. Merged backend evidence includes P1 domain rules and the hardened project/task P2 foundation through PR #15. The locally verified project-content follow-up adds milestone/knowledge/decision/evidence stores, but it does not make a capability accepted until its PR is merged and the user-facing journey exists.
 
 | ID | Capability | Observable acceptance evidence | Planned phase |
 | --- | --- | --- | --- |

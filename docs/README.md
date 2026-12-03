@@ -21,9 +21,10 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P2.1 SQLite model](architecture/persistence-p2.1.md)
 - [P2.2 initialization and migrations](architecture/persistence-p2.2.md)
 - [P2.3 repository slices](architecture/persistence-p2.3.md)
+- [P2.3 project-content persistence follow-up](architecture/persistence-p2.3-project-content.md)
 
 ## Planned, not yet implemented
-DevExpress WinForms UI, complete application services and repositories, activity timeline, offline prompt generation, OpenAI integration contract, onboarding import/export, user-facing backup/restore guide, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, complete use-case services, workflow deletion/archive decisions, activity timeline, offline prompt generation, OpenAI integration contract, onboarding import/export, user-facing backup/restore guide, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

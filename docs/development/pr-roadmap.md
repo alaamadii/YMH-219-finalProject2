@@ -7,14 +7,14 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P0.2 | Solution and tests | none | Merged [PR #1](https://github.com/alaamadii/theProbrain/pull/1) |
 | P0.4 | Approved scope and documentation | P0.2 | Merged [PR #2](https://github.com/alaamadii/theProbrain/pull/2), reconciled by [PR #3](https://github.com/alaamadii/theProbrain/pull/3) |
 | P1.1 | Project aggregate and tests | P0 | Merged [PR #4](https://github.com/alaamadii/theProbrain/pull/4) |
-| P0.1 | Environment/DevExpress verification | P0 | Pending |
-| P0.3 | PR template, formatting and CI hardening | P0 | Draft [PR #15](https://github.com/alaamadii/theProbrain/pull/15); CI passed, owner review pending |
+| P0.1 | Environment/DevExpress verification | P0 | Blocked: no installation/licence evidence found on the development machine on 2026-12-03 |
+| P0.3 | PR template, formatting and CI hardening | P0 | Merged [PR #15](https://github.com/alaamadii/theProbrain/pull/15); verification check passed |
 | P1.2 | Milestones/tasks/dependencies | P1.1 | Merged [PR #6](https://github.com/alaamadii/theProbrain/pull/6); audited with added graph regressions |
 | P1.3 | Knowledge/decisions/evidence domain | P1.2 | Merged [PR #7](https://github.com/alaamadii/theProbrain/pull/7); persistence remains pending |
 | P1.4 | Domain rules, progress, UML review | P1.3 | Merged [PR #8](https://github.com/alaamadii/theProbrain/pull/8); development phase remains deferred |
-| P2.1 | Database schema and mappings | P1 | Merged [PR #9](https://github.com/alaamadii/theProbrain/pull/9); hardened on audit branch |
-| P2.2 | Migrations and initialization | P2.1 | Merged [PR #10](https://github.com/alaamadii/theProbrain/pull/10); snapshot/upgrade/recovery hardening pending audit PR review |
-| P2.3 | Repository and transaction slices | P2.2 | PRs [#11](https://github.com/alaamadii/theProbrain/pull/11)–[#14](https://github.com/alaamadii/theProbrain/pull/14) merged; project/task subset only |
+| P2.1 | Database schema and mappings | P1 | Merged [PR #9](https://github.com/alaamadii/theProbrain/pull/9); hardened in merged PR #15 |
+| P2.2 | Migrations and initialization | P2.1 | Merged [PR #10](https://github.com/alaamadii/theProbrain/pull/10); snapshot/upgrade/recovery hardening merged in PR #15 |
+| P2.3 | Repository and transaction slices | P2.2 | PRs [#11](https://github.com/alaamadii/theProbrain/pull/11)–[#15](https://github.com/alaamadii/theProbrain/pull/15) merged for project/task; remaining content stores implemented locally with 76 passing tests, PR pending |
 | P3.1–P3.3 | Project services and desktop shell | P2 | Planned |
 | P4.1–P4.4 | Tasks/progress/What's Next | P3 | Planned |
 | P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Planned |

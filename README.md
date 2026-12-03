@@ -6,15 +6,16 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 
 ## Current implementation
 
-The repository currently contains the backend foundation through the reviewed P2 persistence slices:
+The repository currently contains the reviewed backend foundation plus a locally verified P2.3 project-content persistence follow-up:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
-- Application-layer repository/read-model contracts.
-- SQLite and EF Core 10 mappings, constraints, indexes, versioned migrations, initialization, pre-migration backups, and WAL configuration.
-- Project and task persistence with bounded no-tracking reads, validated rehydration, revision-based optimistic concurrency, and atomic cycle-safe dependency writes.
+- Application-layer persistence contracts and immutable read models.
+- SQLite and EF Core 10 mappings, constraints, indexes, three versioned migrations, initialization, pre-migration backups, and WAL configuration.
+- Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
+- Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, complete application services, milestone/knowledge/decision/evidence repositories, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md) for the verified phase inventory and remaining risks.
+The DevExpress WinForms application, complete use-case services, delete/archive workflow decisions, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md) and [project-content persistence note](docs/architecture/persistence-p2.3-project-content.md) for verified scope and remaining risks.
 
 ## Requirements
 

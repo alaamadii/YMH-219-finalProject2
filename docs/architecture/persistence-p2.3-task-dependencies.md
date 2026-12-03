@@ -1,6 +1,6 @@
 # P2.3 slice 3 — task persistence and atomic dependency writes
 
-**Status:** Merged in PR #13; draft PR #15 audit regressions passed CI. Owner review pending.
+**Status:** Merged in PR #13; PR #15 audit regressions passed CI and were merged.
 
 ## Design
 - Tasks are inserted from validated `ProjectTask` aggregates and read as immutable `TaskSnapshot` DTOs; no fabricated domain rehydration.
