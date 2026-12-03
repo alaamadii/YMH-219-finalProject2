@@ -28,10 +28,11 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 3. SQLite/EF Core schema, migrations, initialization, pre-migration backup, project-content stores, and dependency transactions.
 4. Revision-based optimistic concurrency for project, task, milestone, knowledge, and decision aggregates.
 5. Project-scoped evidence references with same-project task ownership checks.
+6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
 
 ## Later phases (not implemented)
 
-1. Complete application use-case services, search, deletion/archive policies, and cross-record transactional workflows.
+1. Complete planning and knowledge use-case services, child-record search, deletion/archive policies, and cross-record transactional workflows.
 2. Implement project briefs, developer onboarding and prompt templates, optionally improved through an AI provider.
 3. Add DevExpress WinForms UI, validation, useful empty/error states, and realistic acceptance tests.
 

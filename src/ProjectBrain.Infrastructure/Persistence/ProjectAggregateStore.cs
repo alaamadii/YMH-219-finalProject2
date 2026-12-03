@@ -6,7 +6,7 @@ using ProjectBrain.Domain.Projects;
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Validated project rehydration and optimistic-concurrency updates.</summary>
-public sealed class ProjectAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory)
+public sealed class ProjectAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory) : IProjectAggregateStore
 {
     public async Task<VersionedAggregate<SoftwareProject>?> LoadAsync(
         Guid projectId,

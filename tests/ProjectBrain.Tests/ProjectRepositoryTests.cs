@@ -22,7 +22,8 @@ public sealed class ProjectRepositoryTests
             Assert.Equal(project.Id, found.Id);
             Assert.Equal("Test project", found.Name);
             Assert.Equal("Local-first", found.Description);
-            Assert.Equal((int)project.Lifecycle, found.Lifecycle);
+            Assert.Equal(project.Lifecycle, found.Lifecycle);
+            Assert.Equal(1, found.Revision);
         }
         finally { Cleanup(directory); }
     }

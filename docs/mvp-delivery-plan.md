@@ -82,6 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
+**Current:** P3.1 project create/search/edit/lifecycle/archive/restore use cases are implemented and locally verified without UI. P3.2/P3.3 remain blocked because no DevExpress installation or licence evidence was found on the development machine.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.

@@ -13,9 +13,10 @@ The repository currently contains the reviewed backend foundation plus a locally
 - SQLite and EF Core 10 mappings, constraints, indexes, three versioned migrations, initialization, pre-migration backups, and WAL configuration.
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
+- A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, complete use-case services, delete/archive workflow decisions, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md) and [project-content persistence note](docs/architecture/persistence-p2.3-project-content.md) for verified scope and remaining risks.
+The DevExpress WinForms application, planning/knowledge use-case services, child-record delete/archive workflow decisions, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md), [project-content persistence note](docs/architecture/persistence-p2.3-project-content.md), and [project workspace application note](docs/architecture/application-p3.1-project-workspace.md) for verified scope and remaining risks.
 
 ## Requirements
 
