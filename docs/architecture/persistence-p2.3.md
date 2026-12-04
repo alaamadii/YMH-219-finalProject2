@@ -1,6 +1,6 @@
 # P2.3 — Repository boundary, first vertical slice
 
-**Status:** Project repository slice merged in PR #11; later project/task slices merged through PR #14. P2.3 remains partial.
+**Status:** Project repository slice merged in PR #11; project/task slices merged through PR #14 and hardened in PR #15. Milestone/knowledge/decision/evidence stores are implemented and locally verified on `feat/complete-persistence-services`; PR review remains pending.
 
 ## Delivered slice
 - `IProjectRepository` in Application is a persistence port, independent of EF Core.
@@ -11,12 +11,12 @@
 - Database uniqueness and foreign key constraints remain enforced. Repository methods accept cancellation tokens.
 
 ## Boundaries and risks
-- This document began as the first P2.3 slice. Project/task rehydration, revision updates and dependency transactions now exist, but milestone/knowledge/decision/evidence repositories and complete multi-entity workflows remain outstanding.
-- Domain constructors currently generate IDs and do not expose rehydration factories. Never fake rehydration by calling `Create` (it would change identity and timestamps). Plan explicit validated reconstruction APIs before adding mutable aggregates.
+- This document began as the first P2.3 slice. Project/task rehydration, revision updates and dependency transactions are merged; the project-content follow-up adds validated persistence for the remaining original schema records.
+- Every persisted domain type now has an explicit validated reconstruction API. Stores never call `Create` when loading existing identity or timestamps.
 - Reads do not mutate or validate stored domain lifecycle; DTOs are read-only snapshots. Application services must enforce archived-project restrictions on future child writes.
 - SQLite is single-writer; context-per-operation is not a substitute for optimistic concurrency, transaction handling or cross-process locks.
 - CI integration tests use a migrated on-disk SQLite database; they verify add/read, stable bounded listing and duplicate-ID rejection.
 - Do not expose direct file paths, raw SQL or database entities to UI. Do not claim user-facing CRUD is ready.
 
 ## Next slice
-Complete milestone persistence and then knowledge/decision/evidence ports with validated rehydration, project ownership, archived-project rules and transactional application services. Do not present P2.3 as complete until those paths are implemented and tested.
+Build application use cases for project workspace CRUD and conflict mapping, then expose them through the first usable desktop vertical after DevExpress is installed and licensed. Search, delete/archive policy, activity events and cross-record workflow transactions remain later work; the presence of stores alone is not end-to-end acceptance.

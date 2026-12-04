@@ -12,9 +12,10 @@ public sealed class Milestone
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
-    private Milestone(Guid projectId, string title, string description, DateTimeOffset? dueAtUtc, DateTimeOffset now)
+    private Milestone(Guid id, Guid projectId, string title, string description, DateTimeOffset? dueAtUtc, DateTimeOffset now)
     {
-        Id = Guid.NewGuid();
+        if (id == Guid.Empty) throw new ArgumentException("Milestone ID is required.", nameof(id));
+        Id = id;
         ProjectId = PlanningValidation.ProjectId(projectId);
         Title = PlanningValidation.Required(title, nameof(title), 120);
         Description = PlanningValidation.Optional(description, nameof(description), 2000);
@@ -25,7 +26,39 @@ public sealed class Milestone
     }
 
     public static Milestone Create(Guid projectId, string title, string? description = null, DateTimeOffset? dueAtUtc = null, DateTimeOffset? now = null)
-        => new(projectId, title, description ?? string.Empty, dueAtUtc, now ?? DateTimeOffset.UtcNow);
+        => new(Guid.NewGuid(), projectId, title, description ?? string.Empty, dueAtUtc, now ?? DateTimeOffset.UtcNow);
+
+    /// <summary>Restore persisted milestone state without generating a new identity.</summary>
+    public static Milestone Rehydrate(
+        Guid id,
+        Guid projectId,
+        string title,
+        string? description,
+        MilestoneStatus status,
+        DateTimeOffset? dueAtUtc,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc)
+    {
+        PlanningValidation.EnumValue(status);
+        if (createdAtUtc.Offset != TimeSpan.Zero || updatedAtUtc.Offset != TimeSpan.Zero ||
+            (dueAtUtc.HasValue && dueAtUtc.Value.Offset != TimeSpan.Zero))
+            throw new ArgumentException("Persisted milestone timestamps must be UTC.");
+        if (updatedAtUtc < createdAtUtc)
+            throw new ArgumentException("Milestone update predates creation.", nameof(updatedAtUtc));
+
+        var milestone = new Milestone(
+            id,
+            projectId,
+            title,
+            description ?? string.Empty,
+            dueAtUtc,
+            createdAtUtc)
+        {
+            Status = status,
+            UpdatedAtUtc = updatedAtUtc
+        };
+        return milestone;
+    }
 
     public void UpdateDetails(string title, string? description, DateTimeOffset? dueAtUtc, DateTimeOffset? now = null)
     {

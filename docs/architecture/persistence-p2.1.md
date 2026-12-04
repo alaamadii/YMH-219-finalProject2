@@ -1,6 +1,6 @@
 # P2.1 — SQLite relational schema and EF Core mapping
 
-**Status:** Merged in PR #9 and hardened in draft PR #15; CI passed, owner review pending.
+**Status:** Merged in PR #9 and hardened in merged PR #15. A locally verified follow-up adds revision columns for milestone, knowledge, and decision aggregates.
 
 ## Decisions
 - SQLite + EF Core 10, .NET 10. Local-first single-user app; **not** a multi-user server database.
@@ -31,7 +31,7 @@ Tests run against **real SQLite in-memory connections** with FK enforcement; ver
 
 ## Deferred
 - P2.2 is implemented for versioned initialization and pre-migration backup; user-facing restore/retention remains deferred to P10.
-- P2.3 is partial: project/task slices exist; milestone/knowledge/decision/evidence stores and full multi-entity units of work remain outstanding.
+- P2.3 now has local stores for every original schema record. Complete application use cases, deletion/archive policy, activity transactions, and user-facing workflows remain outstanding.
 - Performance benchmarks and concurrency/load tests before release.
 - Evidence ownership FK, task cycle validation and project-scoped queries need end-to-end application-level verification.
 - No user-facing database CRUD/UI is delivered by this PR.

@@ -6,15 +6,25 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 
 ## Current implementation
 
-The repository currently contains the backend foundation through the reviewed P2 persistence slices:
+The repository currently contains the reviewed backend foundation plus a locally verified P2.3 project-content persistence follow-up:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
-- Application-layer repository/read-model contracts.
-- SQLite and EF Core 10 mappings, constraints, indexes, versioned migrations, initialization, pre-migration backups, and WAL configuration.
-- Project and task persistence with bounded no-tracking reads, validated rehydration, revision-based optimistic concurrency, and atomic cycle-safe dependency writes.
+- Application-layer persistence contracts and immutable read models.
+- SQLite and EF Core 10 mappings, constraints, indexes, three versioned migrations, initialization, pre-migration backups, and WAL configuration.
+- Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
+- Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
+- A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
+- UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, decisions, evidence, and project-scoped search.
+- An offline project dashboard read model with truthful bounded states, progress, blockers, deterministic actions, recent activity, and a documented representative benchmark.
+- Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
+- Immutable project-scoped activity events recorded transactionally with successful mutations and exposed through bounded timeline filters.
+- Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
+- Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
+- Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
+- Deterministic project briefs and strict, sanitized, single-project onboarding JSON with transactional new-identity import.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, complete application services, milestone/knowledge/decision/evidence repositories, backup restore workflow, activity timeline, prompt generation, OpenAI integration, and import/export are not implemented. See the [engineering audit](docs/audits/p0-p2-engineering-audit.md) for the verified phase inventory and remaining risks.
+The DevExpress WinForms application, child-record delete/archive workflow decisions, knowledge tags, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

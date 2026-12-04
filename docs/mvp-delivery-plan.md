@@ -54,7 +54,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P0.3 GitHub Actions restore/build/test, PR template, branch policy, code formatting and baseline dependency audit.
 - P0.4 Product scope, architecture overview, security baseline, ADR process, acceptance matrix.
 **Exit:** reproducible build/test, clean CI, documented environment, PR review workflow. **Evidence:** merged PRs and CI runs.
-**Current:** foundation and product documentation merged. The P0–P2 audit branch adds a PR template, analyzers-as-errors, formatting, migration-parity and dependency-audit gates. DevExpress environment verification remains pending.
+**Current:** foundation, product documentation, and PR #15 quality hardening are merged. DevExpress was not found on the development machine on 2026-12-03; installation and licence verification remain a P3 blocker.
 
 ### P1 — Domain modeling and OOP rules
 **Goal:** stable business language independent of database/UI.
@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and four P2.3 slices merged in PRs #9–#14. Project/task persistence is implemented; milestone/knowledge/decision/evidence repositories and complete multi-entity workflows remain pending. The audit branch hardens migrations, constraints, initialization and concurrency.
+**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Milestone, knowledge, decision, and evidence stores are implemented and locally verified on `feat/complete-persistence-services`; PR review remains pending. Complete use-case services, delete/archive policy, activity transactions, and user-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -82,6 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
+**Current:** P3.1 project create/search/edit/lifecycle/archive/restore use cases are implemented and locally verified without UI. P3.2/P3.3 remain blocked because no DevExpress installation or licence evidence was found on the development machine.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.
@@ -91,6 +92,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P4.3 Deterministic ranking of actionable next tasks, with explicit explanation; exclude blocked tasks except blocker-resolution actions.
 - P4.4 DevExpress task/milestone/next-action views and integration tests.
 **Exit:** user can see what is done, verified, blocked and next; same results offline.
+**Current:** The deterministic P4.3 ranking engine and dependency read port are implemented and locally verified. Mutation services, progress/dashboard queries, workflow-policy finalization, and UI remain pending.
 
 ### P5 — Project knowledge, decisions and evidence
 **Goal:** preserve why work happened and what supports it.
@@ -116,6 +118,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P7.2 Context selection by project/tasks; bounded context assembly; source labels; secret-risk screening and preview.
 - P7.3 Editable/copyable prompt, no AI requirement, optional local history with privacy-safe retention policy.
 **Exit:** selected tasks yield reproducible structured prompts offline; user can inspect exactly what is included.
+**Current:** Deterministic local templates, bounded explicit context, source labels, and conservative secret-risk redaction are implemented and locally verified. Repository context assembly and editor/copy UI remain pending.
 
 ### P8 — OpenAI enhancement
 **Goal:** opt-in network AI functionality.
@@ -132,6 +135,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P9.2 Export preview, selectable sections, redaction checks, safe versioned format, size limits, no credentials or unrelated project data.
 - P9.3 Strict import validation, safe new project identity mapping, conflict handling and round-trip tests.
 **Exit:** export/import succeeds in a separate workspace and security tests find no unrelated project records or stored API keys.
+**Current:** Deterministic briefs, sanitized versioned JSON, strict bounded codec, and transactional import with new identity mapping are implemented and locally round-trip tested in a separate workspace. Section-selection/preview/import UI and manual acceptance remain pending.
 
 ### P10 — Reliability, security and operations
 **Goal:** recoverable, measurable local MVP.
@@ -141,6 +145,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P10.3 Dependency audit, malformed inputs, exception paths, performance and UI responsiveness benchmarks.
 - P10.4 Security documentation, known limitations and release readiness checklist.
 **Exit:** verified restore, no silent data loss in tested scenarios, security controls documented with evidence.
+**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation and pre-restore safety backup. User-facing recovery UI, permission/disk-full fault testing, and the broader threat-model/release review remain pending.
 
 ### P11 — End-to-end MVP acceptance and university handoff
 **Goal:** demonstrate complete user journeys in the real desktop app.
@@ -218,5 +223,6 @@ Suggested immediate sequence:
 - PRs #6–#8: P1.2–P1.4 domain models and deterministic progress — merged.
 - PRs #9–#10: P2.1 schema and P2.2 versioned initialization — merged.
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
-- Draft PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — CI passed; owner review/merge pending.
-- No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete P2.3 repository set is claimed.
+- PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
+- Local branch `feat/complete-persistence-services`: remaining original-schema content stores and third migration — 76 local tests passed; PR/CI review pending.
+- No DevExpress UI, user-facing end-to-end journey, recovery/onboarding UI, OpenAI call, or complete application-service layer is claimed.

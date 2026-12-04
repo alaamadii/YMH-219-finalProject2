@@ -17,6 +17,53 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ActivityEventRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EntityType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("OccurredAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("RelatedEntityId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "OccurredAtUtcTicks");
+
+                    b.HasIndex("ProjectId", "EntityType", "RelatedEntityId");
+
+                    b.ToTable("activity_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_activity_entity_type", "EntityType BETWEEN 0 AND 7");
+
+                            t.HasCheckConstraint("ck_activity_kind", "Kind BETWEEN 0 AND 4");
+
+                            t.HasCheckConstraint("ck_activity_origin", "Origin BETWEEN 0 AND 1");
+
+                            t.HasCheckConstraint("ck_activity_summary", "length(trim(Summary)) BETWEEN 1 AND 500");
+                        });
+                });
+
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.DecisionRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -49,6 +96,12 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L);
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -73,6 +126,8 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_decision_context", "length(trim(Context)) BETWEEN 1 AND 4000");
 
                             t.HasCheckConstraint("ck_decision_rationale", "length(trim(Rationale)) BETWEEN 1 AND 4000");
+
+                            t.HasCheckConstraint("ck_decision_revision", "Revision > 0");
 
                             t.HasCheckConstraint("ck_decision_status", "Status BETWEEN 0 AND 3");
 
@@ -139,6 +194,12 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L);
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -154,6 +215,8 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.ToTable("knowledge", null, t =>
                         {
                             t.HasCheckConstraint("ck_knowledge_content", "length(trim(Content)) BETWEEN 1 AND 12000");
+
+                            t.HasCheckConstraint("ck_knowledge_revision", "Revision > 0");
 
                             t.HasCheckConstraint("ck_knowledge_title", "length(trim(Title)) BETWEEN 1 AND 160");
                         });
@@ -179,6 +242,12 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L);
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -197,6 +266,8 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.ToTable("milestones", null, t =>
                         {
                             t.HasCheckConstraint("ck_milestone_description", "length(Description) <= 2000");
+
+                            t.HasCheckConstraint("ck_milestone_revision", "Revision > 0");
 
                             t.HasCheckConstraint("ck_milestone_status", "Status BETWEEN 0 AND 2");
 
@@ -341,6 +412,15 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_task_title", "length(trim(Title)) BETWEEN 1 AND 160");
                         });
+                });
+
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ActivityEventRow", b =>
+                {
+                    b.HasOne("ProjectBrain.Infrastructure.Persistence.ProjectRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.DecisionRow", b =>

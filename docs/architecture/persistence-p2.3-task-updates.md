@@ -1,6 +1,6 @@
 # P2.3 slice 4 — task rehydration and optimistic updates
 
-**Status:** Timestamp implementation merged in PR #14; draft PR #15 revision hardening passed CI. Owner review pending.
+**Status:** Timestamp implementation merged in PR #14; PR #15 revision hardening passed CI and was merged.
 
 - Domain `ProjectTask.Rehydrate` validates persisted IDs, enums, required fields, block reasons and UTC timestamp order while preserving original identity.
 - `TaskAggregateStore.LoadAsync` is project-scoped, no-tracking, and returns the aggregate with its positive database revision.
@@ -11,4 +11,4 @@
 
 ## Remaining risks
 
-UI conflict-resolution UX, milestone updates, task deletion and project-wide unit-of-work APIs are not implemented. SQLite has one writer; no multi-user server performance claim is made. Revision translation, equal-timestamp conflicts, archived parents and missing tasks are covered locally; audit PR CI remains required.
+UI conflict-resolution UX, task deletion and project-wide unit-of-work APIs are not implemented. Milestone updates are implemented in the locally verified project-content persistence follow-up. SQLite has one writer; no multi-user server performance claim is made. Revision translation, equal-timestamp conflicts, archived parents and missing tasks are covered by automated tests.

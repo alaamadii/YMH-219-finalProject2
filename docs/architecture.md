@@ -24,13 +24,19 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 ## Implemented
 
 1. Domain models for projects, milestones, tasks, dependencies, knowledge, decisions, evidence references, and progress.
-2. Initial Application repository/read-model boundaries for projects and task snapshots.
-3. SQLite/EF Core schema, migrations, initialization, pre-migration backup, project/task stores, and dependency transactions.
-4. Revision-based optimistic concurrency for project and task aggregates.
+2. Application persistence boundaries for projects, milestones, tasks, knowledge, decisions, and evidence.
+3. SQLite/EF Core schema, migrations, initialization, pre-migration backup, project-content stores, and dependency transactions.
+4. Revision-based optimistic concurrency for project, task, milestone, knowledge, and decision aggregates.
+5. Project-scoped evidence references with same-project task ownership checks.
+6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
+7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
+8. Offline prompt templates with explicit context selection, bounded deterministic rendering, source labels, and local secret-risk redaction.
+9. Validated online backup and atomic database restore operations with safety backups and automatic retention.
+10. Deterministic project briefs plus strict, sanitized, single-project onboarding JSON and transactional new-identity import.
 
 ## Later phases (not implemented)
 
-1. Complete application services and persistence ports for milestones, knowledge, decisions, and evidence.
+1. Complete planning and knowledge use-case services, child-record search, deletion/archive policies, and cross-record transactional workflows.
 2. Implement project briefs, developer onboarding and prompt templates, optionally improved through an AI provider.
 3. Add DevExpress WinForms UI, validation, useful empty/error states, and realistic acceptance tests.
 

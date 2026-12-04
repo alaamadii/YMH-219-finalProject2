@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Planning;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Planning;
 using TaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 using ProjectBrain.Domain.Projects;
@@ -8,7 +9,7 @@ using ProjectBrain.Domain.Projects;
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Project-scoped task reconstruction and compare-and-swap updates.</summary>
-public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory)
+public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory) : ITaskAggregateStore
 {
     public async Task<VersionedAggregate<ProjectTask>?> LoadAsync(
         Guid projectId,
@@ -49,6 +50,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
         var nextRevision = expectedRevision + 1;
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Tasks
             .Where(t => t.Id == task.Id && t.ProjectId == task.ProjectId &&
                 t.Revision == expectedRevision &&
@@ -74,6 +76,16 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
                 throw new InvalidOperationException("Task updates require an existing, non-archived project.");
             throw new TaskConcurrencyException("Task was modified or removed. Reload before retrying.");
         }
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            task.ProjectId,
+            ActivityKind.Updated,
+            ActivityEntityType.Task,
+            task.Id,
+            ActivityOrigin.UserAction,
+            "Task updated.",
+            task.UpdatedAtUtc));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return nextRevision;
     }
 }

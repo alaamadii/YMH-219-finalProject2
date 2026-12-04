@@ -14,9 +14,10 @@ public sealed class TechnicalDecision
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
-    private TechnicalDecision(Guid projectId, string title, string context, string rationale, string alternatives, string consequences, DateTimeOffset now)
+    private TechnicalDecision(Guid id, Guid projectId, string title, string context, string rationale, string alternatives, string consequences, DateTimeOffset now)
     {
-        Id = Guid.NewGuid();
+        if (id == Guid.Empty) throw new ArgumentException("Decision ID is required.", nameof(id));
+        Id = id;
         ProjectId = KnowledgeValidation.Project(projectId);
         Title = KnowledgeValidation.Required(title, nameof(title), 160);
         Context = KnowledgeValidation.Required(context, nameof(context), 4000);
@@ -29,7 +30,41 @@ public sealed class TechnicalDecision
     }
 
     public static TechnicalDecision Create(Guid projectId, string title, string context, string rationale, string? alternatives = null, string? consequences = null, DateTimeOffset? now = null)
-        => new(projectId, title, context, rationale, alternatives ?? string.Empty, consequences ?? string.Empty, now ?? DateTimeOffset.UtcNow);
+        => new(Guid.NewGuid(), projectId, title, context, rationale, alternatives ?? string.Empty, consequences ?? string.Empty, now ?? DateTimeOffset.UtcNow);
+
+    /// <summary>Restore a persisted decision while applying all domain validation.</summary>
+    public static TechnicalDecision Rehydrate(
+        Guid id,
+        Guid projectId,
+        string title,
+        string context,
+        string rationale,
+        string? alternatives,
+        string? consequences,
+        DecisionStatus status,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc)
+    {
+        KnowledgeValidation.ValidEnum(status);
+        if (createdAtUtc.Offset != TimeSpan.Zero || updatedAtUtc.Offset != TimeSpan.Zero)
+            throw new ArgumentException("Persisted decision timestamps must be UTC.");
+        if (updatedAtUtc < createdAtUtc)
+            throw new ArgumentException("Decision update predates creation.", nameof(updatedAtUtc));
+
+        return new TechnicalDecision(
+            id,
+            projectId,
+            title,
+            context,
+            rationale,
+            alternatives ?? string.Empty,
+            consequences ?? string.Empty,
+            createdAtUtc)
+        {
+            Status = status,
+            UpdatedAtUtc = updatedAtUtc
+        };
+    }
 
     public void UpdateDetails(string title, string context, string rationale, string? alternatives, string? consequences, DateTimeOffset? now = null)
     {

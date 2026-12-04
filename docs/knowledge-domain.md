@@ -1,6 +1,6 @@
 # P1.3 — Knowledge, decisions and evidence domain
 
-**Status:** Domain model merged in PR #7. Persistence CRUD, UI, external validation and AI are not included.
+**Status:** Domain model merged in PR #7. Validated rehydration and add/load/list/update persistence are implemented and locally verified on the project-content branch; UI, search, deletion policy, external validation and AI are not included.
 
 ## Purpose
 Provide project-scoped structured memory for notes, technical decisions and user-provided evidence references. These objects will support future search, timeline, project briefs and onboarding.
