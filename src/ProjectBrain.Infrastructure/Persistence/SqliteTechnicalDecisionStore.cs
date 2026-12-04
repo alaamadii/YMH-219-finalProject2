@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Knowledge;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Knowledge;
 using ProjectBrain.Domain.Projects;
 
@@ -28,6 +29,14 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
             CreatedAtUtc = decision.CreatedAtUtc,
             UpdatedAtUtc = decision.UpdatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            decision.ProjectId,
+            ActivityKind.Created,
+            ActivityEntityType.Decision,
+            decision.Id,
+            ActivityOrigin.UserAction,
+            "Technical decision created.",
+            decision.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -72,6 +81,7 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
         ArgumentNullException.ThrowIfNull(decision);
         var nextRevision = PersistenceWriteGuard.NextRevision(expectedRevision);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Decisions
             .Where(row => row.Id == decision.Id && row.ProjectId == decision.ProjectId &&
                 row.Revision == expectedRevision &&
@@ -91,6 +101,16 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
             await PersistenceWriteGuard.EnsureWritableProjectAsync(db, decision.ProjectId, cancellationToken);
             throw new TechnicalDecisionConcurrencyException("Decision was modified or removed. Reload before retrying.");
         }
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            decision.ProjectId,
+            ActivityKind.Updated,
+            ActivityEntityType.Decision,
+            decision.Id,
+            ActivityOrigin.UserAction,
+            "Technical decision updated.",
+            decision.UpdatedAtUtc));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return nextRevision;
     }
 

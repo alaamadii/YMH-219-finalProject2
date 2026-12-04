@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Knowledge;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Knowledge;
 using ProjectBrain.Domain.Projects;
 
@@ -24,6 +25,14 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
             CreatedAtUtc = entry.CreatedAtUtc,
             UpdatedAtUtc = entry.UpdatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            entry.ProjectId,
+            ActivityKind.Created,
+            ActivityEntityType.Knowledge,
+            entry.Id,
+            ActivityOrigin.UserAction,
+            "Knowledge entry created.",
+            entry.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -68,6 +77,7 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         ArgumentNullException.ThrowIfNull(entry);
         var nextRevision = PersistenceWriteGuard.NextRevision(expectedRevision);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Knowledge
             .Where(row => row.Id == entry.Id && row.ProjectId == entry.ProjectId &&
                 row.Revision == expectedRevision &&
@@ -83,6 +93,16 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
             await PersistenceWriteGuard.EnsureWritableProjectAsync(db, entry.ProjectId, cancellationToken);
             throw new KnowledgeEntryConcurrencyException("Knowledge entry was modified or removed. Reload before retrying.");
         }
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            entry.ProjectId,
+            ActivityKind.Updated,
+            ActivityEntityType.Knowledge,
+            entry.Id,
+            ActivityOrigin.UserAction,
+            "Knowledge entry updated.",
+            entry.UpdatedAtUtc));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return nextRevision;
     }
 

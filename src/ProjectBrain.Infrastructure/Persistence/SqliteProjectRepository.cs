@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Projects;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Infrastructure.Persistence;
@@ -20,6 +21,14 @@ public sealed class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbCont
             CreatedAtUtc = project.CreatedAtUtc,
             UpdatedAtUtc = project.UpdatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            project.Id,
+            ActivityKind.Created,
+            ActivityEntityType.Project,
+            project.Id,
+            ActivityOrigin.UserAction,
+            "Project created.",
+            project.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
     }
 

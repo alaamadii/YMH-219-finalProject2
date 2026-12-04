@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Knowledge;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Knowledge;
 
 namespace ProjectBrain.Infrastructure.Persistence;
@@ -28,6 +29,14 @@ public sealed class SqliteEvidenceStore(IDbContextFactory<ProjectBrainDbContext>
             Url = evidence.Url.OriginalString,
             CreatedAtUtc = evidence.CreatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            evidence.ProjectId,
+            ActivityKind.Created,
+            ActivityEntityType.Evidence,
+            evidence.Id,
+            ActivityOrigin.UserAction,
+            "Evidence reference created.",
+            evidence.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

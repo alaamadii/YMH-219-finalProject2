@@ -12,6 +12,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
     public DbSet<KnowledgeRow> Knowledge => Set<KnowledgeRow>();
     public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
     public DbSet<EvidenceRow> Evidence => Set<EvidenceRow>();
+    public DbSet<ActivityEventRow> ActivityEvents => Set<ActivityEventRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -132,6 +133,21 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.HasOne<TaskRow>().WithMany().HasForeignKey(x => new { x.ProjectId, x.TaskId })
                 .HasPrincipalKey(x => new { x.ProjectId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.TaskId });
+        });
+        modelBuilder.Entity<ActivityEventRow>(b =>
+        {
+            b.ToTable("activity_events", t =>
+            {
+                t.HasCheckConstraint("ck_activity_kind", "Kind BETWEEN 0 AND 4");
+                t.HasCheckConstraint("ck_activity_entity_type", "EntityType BETWEEN 0 AND 7");
+                t.HasCheckConstraint("ck_activity_origin", "Origin BETWEEN 0 AND 1");
+                t.HasCheckConstraint("ck_activity_summary", "length(trim(Summary)) BETWEEN 1 AND 500");
+            });
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Summary).HasMaxLength(500).IsRequired();
+            b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.OccurredAtUtcTicks });
+            b.HasIndex(x => new { x.ProjectId, x.EntityType, x.RelatedEntityId });
         });
     }
 }

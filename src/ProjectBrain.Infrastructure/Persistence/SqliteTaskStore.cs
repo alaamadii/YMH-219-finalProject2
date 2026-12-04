@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Planning;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Planning;
 using ProjectBrain.Domain.Projects;
 using PlanningTaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
@@ -33,6 +34,14 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             CreatedAtUtc = task.CreatedAtUtc,
             UpdatedAtUtc = task.UpdatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            task.ProjectId,
+            ActivityKind.Created,
+            ActivityEntityType.Task,
+            task.Id,
+            ActivityOrigin.UserAction,
+            "Task created.",
+            task.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -80,6 +89,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             throw new InvalidOperationException("A task cannot depend on itself.");
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // SQLite recursive CTE uses UNION (not UNION ALL), deduplicating nodes even if
         // pre-existing corrupted data already contains a cycle.
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -103,7 +113,20 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
               );
             """, cancellationToken);
 
-        if (inserted == 1) return true;
+        if (inserted == 1)
+        {
+            db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+                projectId,
+                ActivityKind.DependencyAdded,
+                ActivityEntityType.TaskDependency,
+                taskId,
+                ActivityOrigin.UserAction,
+                "Task dependency added.",
+                DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
         if (inserted != 0) throw new InvalidOperationException("Unexpected dependency write count.");
 
         // Differentiate idempotency from rejected writes without exposing implementation details.
@@ -120,11 +143,23 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
         if (projectId == Guid.Empty || taskId == Guid.Empty || prerequisiteId == Guid.Empty)
             throw new ArgumentException("Project and task IDs must be nonempty.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM task_dependencies
             WHERE ProjectId = {projectId} AND TaskId = {taskId} AND PrerequisiteId = {prerequisiteId}
               AND EXISTS (SELECT 1 FROM projects WHERE Id = {projectId} AND Lifecycle <> {(int)ProjectLifecycle.Archived});
             """, cancellationToken);
-        return deleted > 0;
+        if (deleted == 0) return false;
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            projectId,
+            ActivityKind.DependencyRemoved,
+            ActivityEntityType.TaskDependency,
+            taskId,
+            ActivityOrigin.UserAction,
+            "Task dependency removed.",
+            DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 }

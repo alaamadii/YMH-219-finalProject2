@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Planning;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Planning;
 using ProjectBrain.Domain.Projects;
 
@@ -26,6 +27,14 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
             CreatedAtUtc = milestone.CreatedAtUtc,
             UpdatedAtUtc = milestone.UpdatedAtUtc
         });
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            milestone.ProjectId,
+            ActivityKind.Created,
+            ActivityEntityType.Milestone,
+            milestone.Id,
+            ActivityOrigin.UserAction,
+            "Milestone created.",
+            milestone.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
@@ -70,6 +79,7 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
         ArgumentNullException.ThrowIfNull(milestone);
         var nextRevision = PersistenceWriteGuard.NextRevision(expectedRevision);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Milestones
             .Where(row => row.Id == milestone.Id && row.ProjectId == milestone.ProjectId &&
                 row.Revision == expectedRevision &&
@@ -87,6 +97,16 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
             await PersistenceWriteGuard.EnsureWritableProjectAsync(db, milestone.ProjectId, cancellationToken);
             throw new MilestoneConcurrencyException("Milestone was modified or removed. Reload before retrying.");
         }
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            milestone.ProjectId,
+            ActivityKind.Updated,
+            ActivityEntityType.Milestone,
+            milestone.Id,
+            ActivityOrigin.UserAction,
+            "Milestone updated.",
+            milestone.UpdatedAtUtc));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return nextRevision;
     }
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Application.Planning;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Knowledge;
 using ProjectBrain.Domain.Planning;
 using ProjectBrain.Domain.Projects;
@@ -74,6 +75,11 @@ public sealed class OnboardingPackageTests
                 .Where(item => item.ProjectId == result.ImportedProjectId)
                 .Select(item => item.Content)
                 .ToArrayAsync()), StringComparison.Ordinal);
+            var importEvent = Assert.Single(await target.ActivityEvents.AsNoTracking()
+                .Where(item => item.ProjectId == result.ImportedProjectId)
+                .ToArrayAsync());
+            Assert.Equal((int)ActivityKind.Imported, importEvent.Kind);
+            Assert.Equal((int)ActivityOrigin.Import, importEvent.Origin);
         }
         finally
         {

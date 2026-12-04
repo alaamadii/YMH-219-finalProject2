@@ -90,3 +90,15 @@ public sealed class EvidenceRow
     public string Url { get; set; } = "";
     public DateTimeOffset CreatedAtUtc { get; set; }
 }
+
+public sealed class ActivityEventRow
+{
+    public Guid Id { get; set; }
+    public Guid ProjectId { get; set; }
+    public int Kind { get; set; }
+    public int EntityType { get; set; }
+    public Guid? RelatedEntityId { get; set; }
+    public int Origin { get; set; }
+    public string Summary { get; set; } = "";
+    public long OccurredAtUtcTicks { get; set; }
+}

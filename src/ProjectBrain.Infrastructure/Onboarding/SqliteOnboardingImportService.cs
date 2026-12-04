@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Onboarding;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Infrastructure.Persistence;
 
 namespace ProjectBrain.Infrastructure.Onboarding;
@@ -102,6 +103,14 @@ public sealed class SqliteOnboardingImportService(IDbContextFactory<ProjectBrain
             Url = item.Url,
             CreatedAtUtc = item.CreatedAtUtc
         }));
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            importedProjectId,
+            ActivityKind.Imported,
+            ActivityEntityType.OnboardingPackage,
+            importedProjectId,
+            ActivityOrigin.Import,
+            "Project imported from an onboarding package.",
+            DateTimeOffset.UtcNow));
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

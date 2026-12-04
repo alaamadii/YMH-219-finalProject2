@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Common;
 using ProjectBrain.Application.Projects;
+using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Infrastructure.Persistence;
@@ -40,6 +41,7 @@ public sealed class ProjectAggregateStore(IDbContextFactory<ProjectBrainDbContex
         var nextRevision = expectedRevision + 1;
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Projects
             .Where(p => p.Id == project.Id && p.Revision == expectedRevision)
             .ExecuteUpdateAsync(setters => setters
@@ -50,6 +52,16 @@ public sealed class ProjectAggregateStore(IDbContextFactory<ProjectBrainDbContex
                 .SetProperty(p => p.Revision, nextRevision), cancellationToken);
         if (affected != 1)
             throw new ProjectConcurrencyException("Concurrent project update detected. Reload before retrying.");
+        db.ActivityEvents.Add(SqliteActivityEventStore.Row(
+            project.Id,
+            ActivityKind.Updated,
+            ActivityEntityType.Project,
+            project.Id,
+            ActivityOrigin.UserAction,
+            "Project updated.",
+            project.UpdatedAtUtc));
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return nextRevision;
     }
 }

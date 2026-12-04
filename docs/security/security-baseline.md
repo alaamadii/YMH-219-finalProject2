@@ -18,6 +18,8 @@ The locally verified P7 follow-up adds bounded prompt input and conservative red
 
 The locally verified P8 follow-up adds an explicit per-request approval gate, rejects drafts with unresolved secret-risk findings before reading credentials, sends only the approved draft to the fixed HTTPS Responses API endpoint with `store: false`, and stores the API key in the current user's Windows Credential Manager vault. Network attempts have timeout, cancellation and bounded retry behavior. Automated tests use no real key or network. UI disclosure, live-account verification, key rotation guidance, and cost presentation remain pending.
 
+The locally verified P6 follow-up adds project-scoped immutable activity events. Fixed summaries deliberately omit user-entered project content and credentials, and polymorphic related-record IDs are resolved only inside the owning project. Events commit atomically with successful writes; the migration does not infer or backfill history.
+
 The locally verified P10.1 follow-up adds integrity-checked online backup and atomic restore operations. Restore validates the source before mutation and preserves the current committed state in a safety backup. Backup data remains unencrypted and permission/disk-full fault injection plus recovery UI confirmation are still required.
 
 The locally verified P9 follow-up adds a single-project export schema with no settings/credentials fields, conservative preview redaction, strict 5 MiB JSON parsing, unknown-field rejection, reparse-point rejection, relationship validation, and transactional import under new identities. The scanner remains fallible; human preview and UI confirmation are pending.
