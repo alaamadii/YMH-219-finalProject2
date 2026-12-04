@@ -24,6 +24,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P2.3 project-content persistence follow-up](architecture/persistence-p2.3-project-content.md)
 - [P3.1 project workspace application service](architecture/application-p3.1-project-workspace.md)
 - [P4 deterministic What's Next planner](architecture/application-p4-whats-next.md)
+- [P7 offline prompt generation](architecture/application-p7-offline-prompts.md)
 
 ## Planned, not yet implemented
 DevExpress WinForms UI, complete use-case services, workflow deletion/archive decisions, activity timeline, offline prompt generation, OpenAI integration contract, onboarding import/export, user-facing backup/restore guide, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.

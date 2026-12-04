@@ -14,6 +14,8 @@
 
 These controls do not provide authorization against another Windows user who can access the database file, database encryption, a restore workflow, safe imports/exports, protected API-key storage, or AI disclosure consent. Those remain release work.
 
+The locally verified P7 follow-up adds bounded prompt input and conservative redaction of several common secret patterns. It performs no network call and stores no key. This scanner is explicitly fallible and does not replace human preview or the still-pending AI disclosure/consent workflow.
+
 ## Assets and trust boundaries
 - Local project records, decisions, evidence, personal settings and onboarding exports.
 - OpenAI API credentials and selected project context.

@@ -118,6 +118,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P7.2 Context selection by project/tasks; bounded context assembly; source labels; secret-risk screening and preview.
 - P7.3 Editable/copyable prompt, no AI requirement, optional local history with privacy-safe retention policy.
 **Exit:** selected tasks yield reproducible structured prompts offline; user can inspect exactly what is included.
+**Current:** Deterministic local templates, bounded explicit context, source labels, and conservative secret-risk redaction are implemented and locally verified. Repository context assembly and editor/copy UI remain pending.
 
 ### P8 — OpenAI enhancement
 **Goal:** opt-in network AI functionality.

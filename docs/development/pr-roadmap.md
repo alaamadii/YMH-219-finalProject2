@@ -21,7 +21,8 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
 | P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Planned |
 | P6.1–P6.3 | Timeline and project memory | P4/P5 | Planned |
-| P7.1–P7.3 | Offline prompt generation | P6 | Planned |
+| P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Implemented locally with 90 passing tests; PR/CI review pending |
+| P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |
 | P8.1–P8.3 | OpenAI integration | P7 | Planned |
 | P9.1–P9.3 | Brief, onboarding, import/export | P5/P6 | Planned |
 | P10.1–P10.4 | Backup, threat model, security | P2/P8/P9 | Planned |

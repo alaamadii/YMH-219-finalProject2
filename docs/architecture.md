@@ -30,6 +30,7 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 5. Project-scoped evidence references with same-project task ownership checks.
 6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
 7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
+8. Offline prompt templates with explicit context selection, bounded deterministic rendering, source labels, and local secret-risk redaction.
 
 ## Later phases (not implemented)
 
