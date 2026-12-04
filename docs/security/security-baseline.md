@@ -18,6 +18,8 @@ The locally verified P7 follow-up adds bounded prompt input and conservative red
 
 The locally verified P10.1 follow-up adds integrity-checked online backup and atomic restore operations. Restore validates the source before mutation and preserves the current committed state in a safety backup. Backup data remains unencrypted and permission/disk-full fault injection plus recovery UI confirmation are still required.
 
+The locally verified P9 follow-up adds a single-project export schema with no settings/credentials fields, conservative preview redaction, strict 5 MiB JSON parsing, unknown-field rejection, reparse-point rejection, relationship validation, and transactional import under new identities. The scanner remains fallible; human preview and UI confirmation are pending.
+
 ## Assets and trust boundaries
 - Local project records, decisions, evidence, personal settings and onboarding exports.
 - OpenAI API credentials and selected project context.

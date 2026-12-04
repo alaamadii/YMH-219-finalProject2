@@ -26,9 +26,10 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P4 deterministic What's Next planner](architecture/application-p4-whats-next.md)
 - [P7 offline prompt generation](architecture/application-p7-offline-prompts.md)
 - [Database backup and restore operations](operations/backup-restore.md)
+- [P9 project brief and onboarding package](architecture/application-p9-onboarding.md)
 
 ## Planned, not yet implemented
-DevExpress WinForms UI, complete planning/knowledge use-case services, workflow deletion/archive decisions, activity timeline, prompt editor/context assembly, OpenAI integration contract, onboarding import/export, backup/restore UI, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, complete planning/knowledge use-case services, workflow deletion/archive decisions, activity timeline, prompt editor/context assembly, OpenAI integration contract, onboarding preview/import UI, backup/restore UI, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

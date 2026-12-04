@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Globalization;
 using ProjectBrain.Application.Planning;
 
@@ -126,14 +125,9 @@ public static partial class OfflinePromptGenerator
 
     private static string Redact(string value, string source, List<SecretRiskFinding> findings)
     {
-        var redacted = value;
-        foreach (var rule in SecretRules)
-        {
-            if (!rule.Pattern.IsMatch(redacted)) continue;
-            findings.Add(new SecretRiskFinding(rule.Kind, source));
-            redacted = rule.Pattern.Replace(redacted, "[REDACTED SECRET RISK]");
-        }
-        return redacted;
+        var result = SecretRiskRedactor.Redact(value, source);
+        findings.AddRange(result.Findings);
+        return result.Value;
     }
 
     private static string FormatDueDate(DateTimeOffset? dueAtUtc)
@@ -177,29 +171,4 @@ public static partial class OfflinePromptGenerator
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
 
-    private static readonly SecretRule[] SecretRules =
-    [
-        new("OpenAI-style API key", OpenAiKeyPattern()),
-        new("GitHub token", GitHubTokenPattern()),
-        new("AWS access key", AwsAccessKeyPattern()),
-        new("Private key material", PrivateKeyPattern()),
-        new("Credential assignment", CredentialAssignmentPattern())
-    ];
-
-    private sealed record SecretRule(string Kind, Regex Pattern);
-
-    [GeneratedRegex(@"\bsk-[A-Za-z0-9_-]{16,}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex OpenAiKeyPattern();
-
-    [GeneratedRegex(@"\bgh[pousr]_[A-Za-z0-9]{20,}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex GitHubTokenPattern();
-
-    [GeneratedRegex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant)]
-    private static partial Regex AwsAccessKeyPattern();
-
-    [GeneratedRegex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.CultureInvariant)]
-    private static partial Regex PrivateKeyPattern();
-
-    [GeneratedRegex(@"(?i)\b(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]{6,}", RegexOptions.CultureInvariant)]
-    private static partial Regex CredentialAssignmentPattern();
 }

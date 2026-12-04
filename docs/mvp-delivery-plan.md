@@ -135,6 +135,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P9.2 Export preview, selectable sections, redaction checks, safe versioned format, size limits, no credentials or unrelated project data.
 - P9.3 Strict import validation, safe new project identity mapping, conflict handling and round-trip tests.
 **Exit:** export/import succeeds in a separate workspace and security tests find no unrelated project records or stored API keys.
+**Current:** Deterministic briefs, sanitized versioned JSON, strict bounded codec, and transactional import with new identity mapping are implemented and locally round-trip tested in a separate workspace. Section-selection/preview/import UI and manual acceptance remain pending.
 
 ### P10 — Reliability, security and operations
 **Goal:** recoverable, measurable local MVP.
@@ -224,4 +225,4 @@ Suggested immediate sequence:
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
 - PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
 - Local branch `feat/complete-persistence-services`: remaining original-schema content stores and third migration — 76 local tests passed; PR/CI review pending.
-- No DevExpress UI, user-facing end-to-end journey, recovery UI, OpenAI call, import/export, or complete application-service layer is claimed.
+- No DevExpress UI, user-facing end-to-end journey, recovery/onboarding UI, OpenAI call, or complete application-service layer is claimed.

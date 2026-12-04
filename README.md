@@ -17,9 +17,10 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
 - Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
 - Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
+- Deterministic project briefs and strict, sanitized, single-project onboarding JSON with transactional new-identity import.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, planning/knowledge mutation services, child-record delete/archive workflow decisions, backup/restore UI, activity timeline, OpenAI integration, and import/export are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, planning/knowledge mutation services, child-record delete/archive workflow decisions, backup/restore UI, activity timeline, OpenAI integration, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

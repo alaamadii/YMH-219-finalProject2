@@ -32,6 +32,7 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
 8. Offline prompt templates with explicit context selection, bounded deterministic rendering, source labels, and local secret-risk redaction.
 9. Validated online backup and atomic database restore operations with safety backups and automatic retention.
+10. Deterministic project briefs plus strict, sanitized, single-project onboarding JSON and transactional new-identity import.
 
 ## Later phases (not implemented)
 
