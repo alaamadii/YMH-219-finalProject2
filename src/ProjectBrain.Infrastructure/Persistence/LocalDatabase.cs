@@ -41,7 +41,7 @@ public static class LocalDatabase
         var directory = Path.GetDirectoryName(fullPath)
             ?? throw new ArgumentException("Database path must have a parent directory.", nameof(databasePath));
         Directory.CreateDirectory(directory);
-        await using var initializationLock = await AcquireInitializationLockAsync(fullPath, cancellationToken);
+        await using var initializationLock = await AcquireDatabaseLockAsync(fullPath, cancellationToken);
         var existingDatabase = File.Exists(fullPath) && new FileInfo(fullPath).Length > 0;
 
         // Never run EnsureCreated on production databases: migrations own the schema.
@@ -102,7 +102,7 @@ public static class LocalDatabase
         }
     }
 
-    private static async Task<FileStream> AcquireInitializationLockAsync(
+    internal static async Task<FileStream> AcquireDatabaseLockAsync(
         string databasePath,
         CancellationToken cancellationToken)
     {
@@ -128,7 +128,7 @@ public static class LocalDatabase
             catch (IOException exception)
             {
                 throw new TimeoutException(
-                    "Timed out waiting for another database initialization to finish.",
+                    "Timed out waiting for another database operation to finish.",
                     exception);
             }
         }

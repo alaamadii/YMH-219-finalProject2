@@ -25,7 +25,8 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |
 | P8.1–P8.3 | OpenAI integration | P7 | Planned |
 | P9.1–P9.3 | Brief, onboarding, import/export | P5/P6 | Planned |
-| P10.1–P10.4 | Backup, threat model, security | P2/P8/P9 | Planned |
+| P10.1 | Validated database backup/restore core | P2 | Implemented locally with 93 passing tests; recovery UI/manual Windows fault testing pending |
+| P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Planned |
 | P11.1–P11.4 | Full UI acceptance and release | All | Planned |
 
 ## Update rules

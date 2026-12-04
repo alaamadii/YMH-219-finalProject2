@@ -144,6 +144,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P10.3 Dependency audit, malformed inputs, exception paths, performance and UI responsiveness benchmarks.
 - P10.4 Security documentation, known limitations and release readiness checklist.
 **Exit:** verified restore, no silent data loss in tested scenarios, security controls documented with evidence.
+**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation and pre-restore safety backup. User-facing recovery UI, permission/disk-full fault testing, and the broader threat-model/release review remain pending.
 
 ### P11 — End-to-end MVP acceptance and university handoff
 **Goal:** demonstrate complete user journeys in the real desktop app.
@@ -223,4 +224,4 @@ Suggested immediate sequence:
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
 - PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
 - Local branch `feat/complete-persistence-services`: remaining original-schema content stores and third migration — 76 local tests passed; PR/CI review pending.
-- No DevExpress UI, user-facing end-to-end journey, restore workflow, OpenAI call, import/export, or complete application-service layer is claimed.
+- No DevExpress UI, user-facing end-to-end journey, recovery UI, OpenAI call, import/export, or complete application-service layer is claimed.

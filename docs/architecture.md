@@ -31,6 +31,7 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
 7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
 8. Offline prompt templates with explicit context selection, bounded deterministic rendering, source labels, and local secret-risk redaction.
+9. Validated online backup and atomic database restore operations with safety backups and automatic retention.
 
 ## Later phases (not implemented)
 
