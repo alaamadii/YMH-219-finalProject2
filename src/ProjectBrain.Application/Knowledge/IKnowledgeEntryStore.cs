@@ -19,6 +19,13 @@ public interface IKnowledgeEntryStore
         int offset = 0,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<VersionedAggregate<KnowledgeEntry>>> SearchAsync(
+        Guid projectId,
+        string? query,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default);
+
     Task<long> SaveAsync(
         KnowledgeEntry entry,
         long expectedRevision,

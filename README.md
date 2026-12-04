@@ -14,6 +14,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
 - A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
+- UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, decisions, evidence, and project-scoped search.
 - Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
 - Immutable project-scoped activity events recorded transactionally with successful mutations and exposed through bounded timeline filters.
 - Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
@@ -22,7 +23,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Deterministic project briefs and strict, sanitized, single-project onboarding JSON with transactional new-identity import.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, planning/knowledge mutation services, child-record delete/archive workflow decisions, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, child-record delete/archive workflow decisions, knowledge tags, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

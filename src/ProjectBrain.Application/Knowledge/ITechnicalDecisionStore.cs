@@ -19,6 +19,13 @@ public interface ITechnicalDecisionStore
         int offset = 0,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<VersionedAggregate<TechnicalDecision>>> SearchAsync(
+        Guid projectId,
+        string? query,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default);
+
     Task<long> SaveAsync(
         TechnicalDecision decision,
         long expectedRevision,

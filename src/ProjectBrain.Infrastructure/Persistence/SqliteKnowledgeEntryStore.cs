@@ -69,6 +69,32 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         return rows.Select(Rehydrate).ToArray();
     }
 
+    public async Task<IReadOnlyList<VersionedAggregate<KnowledgeEntry>>> SearchAsync(
+        Guid projectId,
+        string? query,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        PersistenceWriteGuard.ValidatePage(projectId, limit, offset);
+        var term = (query ?? string.Empty).Trim();
+        if (term.Length > 120)
+            throw new ArgumentException("Search text cannot exceed 120 characters.", nameof(query));
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var entries = db.Knowledge.AsNoTracking().Where(entry => entry.ProjectId == projectId);
+        if (term.Length > 0)
+            entries = entries.Where(entry =>
+                EF.Functions.Like(entry.Title, $"%{term}%") ||
+                EF.Functions.Like(entry.Content, $"%{term}%"));
+        var rows = await entries
+            .OrderBy(entry => entry.Title)
+            .ThenBy(entry => entry.Id)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        return rows.Select(Rehydrate).ToArray();
+    }
+
     public async Task<long> SaveAsync(
         KnowledgeEntry entry,
         long expectedRevision,

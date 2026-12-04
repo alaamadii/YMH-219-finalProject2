@@ -73,6 +73,33 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
         return rows.Select(Rehydrate).ToArray();
     }
 
+    public async Task<IReadOnlyList<VersionedAggregate<TechnicalDecision>>> SearchAsync(
+        Guid projectId,
+        string? query,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        PersistenceWriteGuard.ValidatePage(projectId, limit, offset);
+        var term = (query ?? string.Empty).Trim();
+        if (term.Length > 120)
+            throw new ArgumentException("Search text cannot exceed 120 characters.", nameof(query));
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var decisions = db.Decisions.AsNoTracking().Where(item => item.ProjectId == projectId);
+        if (term.Length > 0)
+            decisions = decisions.Where(item =>
+                EF.Functions.Like(item.Title, $"%{term}%") ||
+                EF.Functions.Like(item.Context, $"%{term}%") ||
+                EF.Functions.Like(item.Rationale, $"%{term}%"));
+        var rows = await decisions
+            .OrderBy(item => item.Title)
+            .ThenBy(item => item.Id)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        return rows.Select(Rehydrate).ToArray();
+    }
+
     public async Task<long> SaveAsync(
         TechnicalDecision decision,
         long expectedRevision,
