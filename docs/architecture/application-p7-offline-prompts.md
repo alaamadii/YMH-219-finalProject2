@@ -6,7 +6,7 @@
 
 `OfflinePromptGenerator` creates an editable Markdown draft for feature, bug-fix, refactor, or test work. The caller explicitly supplies one project, up to 50 selected project-owned tasks, up to 100 labeled context items, and optional additional instructions. Total selected input is limited to 60,000 characters.
 
-The generated draft labels every task and context source, states the selected project and task status, includes type-specific implementation guidance, and tells the recipient not to invent execution or verification evidence. Identical input produces identical content. No HTTP client, OpenAI SDK, API key, telemetry, persistence, or automatic execution exists in this slice.
+The generated draft labels every task and context source, states the selected project and task status, includes type-specific implementation guidance, and tells the recipient not to invent execution or verification evidence. Identical input produces identical content. This generator itself has no HTTP client, API key, telemetry, persistence, or automatic execution; the separately documented P8 adapter can enhance a reviewed draft only after explicit approval.
 
 ## Secret-risk handling
 
@@ -18,4 +18,4 @@ This is defense in depth, not a guarantee. Absence of a finding does not prove c
 
 Tests cover deterministic rendering, source labels, every prompt type, project ownership, duplicate tasks, malformed context, aggregate input bounds, recognized-secret redaction, and explicit local-draft labeling. The full suite contains 90 passing tests locally on 2026-12-04.
 
-Context assembly from repositories, draft persistence policy, editor/copy UI, user approval, and optional OpenAI enhancement remain separate work. No F08 end-to-end acceptance is claimed.
+Context assembly from repositories, draft persistence policy, and editor/copy UI remain separate work. The optional OpenAI provider core is now implemented separately, but its user approval UI remains blocked with the desktop shell. No F08 end-to-end acceptance is claimed.
