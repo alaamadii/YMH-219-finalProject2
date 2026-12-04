@@ -29,6 +29,7 @@ The UI will call Application use cases. Infrastructure implements interfaces spe
 4. Revision-based optimistic concurrency for project, task, milestone, knowledge, and decision aggregates.
 5. Project-scoped evidence references with same-project task ownership checks.
 6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
+7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
 
 ## Later phases (not implemented)
 

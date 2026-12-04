@@ -8,7 +8,7 @@ using ProjectBrain.Domain.Projects;
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Project-scoped task reconstruction and compare-and-swap updates.</summary>
-public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory)
+public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> factory) : ITaskAggregateStore
 {
     public async Task<VersionedAggregate<ProjectTask>?> LoadAsync(
         Guid projectId,

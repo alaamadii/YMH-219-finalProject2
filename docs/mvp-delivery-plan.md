@@ -92,6 +92,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P4.3 Deterministic ranking of actionable next tasks, with explicit explanation; exclude blocked tasks except blocker-resolution actions.
 - P4.4 DevExpress task/milestone/next-action views and integration tests.
 **Exit:** user can see what is done, verified, blocked and next; same results offline.
+**Current:** The deterministic P4.3 ranking engine and dependency read port are implemented and locally verified. Mutation services, progress/dashboard queries, workflow-policy finalization, and UI remain pending.
 
 ### P5 — Project knowledge, decisions and evidence
 **Goal:** preserve why work happened and what supports it.

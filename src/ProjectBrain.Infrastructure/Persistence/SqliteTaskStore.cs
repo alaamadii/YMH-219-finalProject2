@@ -2,11 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Planning;
 using ProjectBrain.Domain.Planning;
 using ProjectBrain.Domain.Projects;
+using PlanningTaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Project-scoped task inserts and atomic cycle-safe dependency writes.</summary>
-public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> factory)
+public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> factory) : ITaskStore
 {
     public async Task AddAsync(ProjectTask task, CancellationToken cancellationToken = default)
     {
@@ -47,7 +48,22 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             .OrderBy(t => t.Id)
             .Skip(offset).Take(limit)
             .Select(t => new TaskSnapshot(t.Id, t.ProjectId, t.MilestoneId, t.Title, t.Description,
-                t.Status, t.Priority, t.BlockReason, t.DueAtUtc, t.CreatedAtUtc, t.UpdatedAtUtc))
+                (PlanningTaskStatus)t.Status, (TaskPriority)t.Priority, t.BlockReason, t.DueAtUtc,
+                t.CreatedAtUtc, t.UpdatedAtUtc, t.Revision))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TaskDependency>> ListDependenciesAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        if (projectId == Guid.Empty) throw new ArgumentException("Project ID is required.", nameof(projectId));
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        return await db.TaskDependencies.AsNoTracking()
+            .Where(dependency => dependency.ProjectId == projectId)
+            .OrderBy(dependency => dependency.TaskId)
+            .ThenBy(dependency => dependency.PrerequisiteId)
+            .Select(dependency => new TaskDependency(dependency.TaskId, dependency.PrerequisiteId))
             .ToListAsync(cancellationToken);
     }
 

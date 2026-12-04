@@ -32,6 +32,10 @@ public sealed class TaskStoreTests
             Assert.True(await store.AddDependencyAsync(project.Id, a.Id, b.Id));
             Assert.False(await store.AddDependencyAsync(project.Id, a.Id, b.Id));
             Assert.True(await store.AddDependencyAsync(project.Id, b.Id, c.Id));
+            var dependencies = await store.ListDependenciesAsync(project.Id);
+            Assert.Equal(2, dependencies.Count);
+            Assert.Contains(dependencies, dependency =>
+                dependency.TaskId == a.Id && dependency.PrerequisiteId == b.Id);
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => store.AddDependencyAsync(project.Id, c.Id, a.Id));
             await using var db = factory.CreateDbContext();

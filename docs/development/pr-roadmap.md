@@ -17,7 +17,8 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P2.3 | Repository and transaction slices | P2.2 | PRs [#11](https://github.com/alaamadii/theProbrain/pull/11)–[#15](https://github.com/alaamadii/theProbrain/pull/15) merged for project/task; remaining content stores implemented locally with 76 passing tests, PR pending |
 | P3.1 | Project workspace application service | P2 | Implemented locally with real-SQLite tests on `feat/complete-persistence-services`; PR/CI review pending |
 | P3.2–P3.3 | DevExpress desktop shell and overview | P3.1 | Blocked on DevExpress installation/licence verification |
-| P4.1–P4.4 | Tasks/progress/What's Next | P3 | Planned |
+| P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Planned; UI portion blocked on DevExpress |
+| P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
 | P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Planned |
 | P6.1–P6.3 | Timeline and project memory | P4/P5 | Planned |
 | P7.1–P7.3 | Offline prompt generation | P6 | Planned |

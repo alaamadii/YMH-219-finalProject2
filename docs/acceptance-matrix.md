@@ -2,7 +2,7 @@
 
 Status: **Not implemented / not verified** unless supported by a merged implementation PR and recorded test evidence.
 
-No F01–F11 capability is complete end to end because the desktop UI does not yet exist. Merged backend evidence includes P1 domain rules and the hardened project/task P2 foundation through PR #15. The locally verified branch adds project-content stores and P3.1 project workspace use cases, but it does not make a capability accepted until its PR is merged and the user-facing journey exists.
+No F01–F11 capability is complete end to end because the desktop UI does not yet exist. Merged backend evidence includes P1 domain rules and the hardened project/task P2 foundation through PR #15. The locally verified branch adds project-content stores, P3.1 project workspace use cases, and the P4.3 deterministic next-action engine, but it does not make a capability accepted until its PR is merged and the user-facing journey exists.
 
 | ID | Capability | Observable acceptance evidence | Planned phase |
 | --- | --- | --- | --- |
