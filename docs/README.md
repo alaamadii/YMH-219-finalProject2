@@ -23,6 +23,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P2.3 repository slices](architecture/persistence-p2.3.md)
 - [P2.3 project-content persistence follow-up](architecture/persistence-p2.3-project-content.md)
 - [P3.1 project workspace application service](architecture/application-p3.1-project-workspace.md)
+- [P3.3 offline dashboard read model](architecture/application-p3.3-dashboard.md)
 - [P4 planning application workflows](architecture/application-p4-planning-workflows.md)
 - [P4 deterministic What's Next planner](architecture/application-p4-whats-next.md)
 - [P5 knowledge, decision, and evidence workflows](architecture/application-p5-knowledge-workflows.md)
@@ -30,6 +31,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P7 offline prompt generation](architecture/application-p7-offline-prompts.md)
 - [P8 optional OpenAI prompt enhancement](architecture/application-p8-openai.md)
 - [Database backup and restore operations](operations/backup-restore.md)
+- [Dashboard performance benchmark](performance/dashboard-benchmark.md)
 - [P9 project brief and onboarding package](architecture/application-p9-onboarding.md)
 
 ## Planned, not yet implemented

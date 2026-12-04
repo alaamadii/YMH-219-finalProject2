@@ -15,6 +15,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
 - A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
 - UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, decisions, evidence, and project-scoped search.
+- An offline project dashboard read model with truthful bounded states, progress, blockers, deterministic actions, recent activity, and a documented representative benchmark.
 - Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
 - Immutable project-scoped activity events recorded transactionally with successful mutations and exposed through bounded timeline filters.
 - Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
