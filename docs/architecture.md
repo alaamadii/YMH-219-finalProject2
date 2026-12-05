@@ -1,49 +1,46 @@
-# Architecture — Backend foundation through P2
+# Project Brain Lite architecture
 
-## Project boundaries
+## Dependency boundaries
 
-```text
-WinForms + DevExpress (not yet implemented)
-           |
-           v
-     Application ---> Domain
-           ^
-           |
-    Infrastructure ---> Domain
+```mermaid
+flowchart TB
+  UI[DevExpress WinForms\nnot yet implemented] --> APP[Application\nuse cases, ports, read models]
+  APP --> DOMAIN[Domain\nentities, invariants, deterministic rules]
+  INFRA[Infrastructure\nSQLite, files, credentials, OpenAI] --> APP
+  INFRA --> DOMAIN
+  TESTS[Tests] --> DOMAIN
+  TESTS --> APP
+  TESTS --> INFRA
 ```
 
-The UI will call Application use cases. Infrastructure implements interfaces specified by Application and can use Domain types. At composition time the UI may reference Infrastructure to wire dependencies, but business logic must not leak into Windows Forms event handlers.
+Domain has no EF Core, filesystem, UI, or network dependency. Application orchestrates use cases and declares ports. Infrastructure implements those ports. The future WinForms project is the composition and presentation boundary; event handlers must delegate to Application services.
 
-## Current project references
+## Runtime data flow
 
-- Domain: no project references.
-- Application -> Domain.
-- Infrastructure -> Application and Domain.
-- Tests -> Domain and Application.
+```mermaid
+flowchart LR
+  USER[Engineer] -->|future UI commands| USE[Application services]
+  USE --> RULES[Domain rules]
+  USE --> PORTS[Application ports]
+  PORTS --> DB[(Per-user SQLite)]
+  PORTS --> FILES[Backup / onboarding JSON]
+  PORTS --> VAULT[Windows Credential Manager]
+  PORTS -->|approved prompt only| OPENAI[OpenAI Responses API]
+  DB --> DASH[Offline dashboard / timeline / next actions]
+```
 
-## Implemented
+Core project management, progress, next actions, prompts, briefs, timeline, export, and recovery do not require OpenAI. AI enhancement is optional and gated by preview approval.
 
-1. Domain models for projects, milestones, tasks, dependencies, knowledge, decisions, evidence references, and progress.
-2. Application persistence boundaries for projects, milestones, tasks, knowledge, decisions, and evidence.
-3. SQLite/EF Core schema, migrations, initialization, pre-migration backup, project-content stores, and dependency transactions.
-4. Revision-based optimistic concurrency for project, task, milestone, knowledge, and decision aggregates.
-5. Project-scoped evidence references with same-project task ownership checks.
-6. A UI-independent project workspace service for create, search, edit, lifecycle, archive, restore, and optimistic-conflict workflows.
-7. Deterministic next-action planning from typed task snapshots and dependency records, with explicit blocker-resolution actions.
-8. Offline prompt templates with explicit context selection, bounded deterministic rendering, source labels, and local secret-risk redaction.
-9. Validated online backup and atomic database restore operations with safety backups and automatic retention.
-10. Deterministic project briefs plus strict, sanitized, single-project onboarding JSON and transactional new-identity import.
+## Implemented backend
 
-## Later phases (not implemented)
+- Project, planning, knowledge, decision, evidence, and activity domain models.
+- EF Core SQLite schema with four forward migrations, constraints, indexes, initialization locking, integrity checking, WAL, and pre-migration backups.
+- Project-scoped stores, optimistic revisions, cycle-safe dependencies, archived-project write guards, and transactional activity events.
+- Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
+- Protected OpenAI credentials in Windows Credential Manager.
+- Strict single-project onboarding JSON with sanitization, bounds, new-identity import, and no overwrite.
+- 114 automated unit and real-SQLite tests as of 2026-12-04.
 
-1. Complete planning and knowledge use-case services, child-record search, deletion/archive policies, and cross-record transactional workflows.
-2. Implement project briefs, developer onboarding and prompt templates, optionally improved through an AI provider.
-3. Add DevExpress WinForms UI, validation, useful empty/error states, and realistic acceptance tests.
+## Unimplemented release boundary
 
-## Security and validation
-
-Never store API tokens in source control. Treat imported project files and repository text as untrusted input. Do not infer verified completion from written claims alone. Test behavior at each phase.
-
-## Verification boundary
-
-The P0–P2 backend audit records local and CI evidence separately. Passing backend tests does not establish end-to-end desktop acceptance, backup restoration, or future AI/import/export security.
+The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, child-record archive/delete policy, knowledge tags, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress installation and licence evidence is the current UI blocker.

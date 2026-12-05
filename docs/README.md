@@ -7,12 +7,17 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [PR roadmap and delivery tracking](development/pr-roadmap.md)
 - [Approved MVP scope and acceptance criteria](product-scope-v1.md)
 - [Release acceptance matrix](acceptance-matrix.md)
+- [Installation and getting started](getting-started.md)
+- [User guide status](user-guide.md)
 
 ## Engineering
 - [Documentation and PR standards](development/documentation-standards.md)
 - [Architecture decisions](architecture/decisions/README.md)
 - [Local-first architecture decision](architecture/decisions/0001-local-first-mvp.md)
 - [Security and privacy baseline](security/security-baseline.md)
+- [Threat model](security/threat-model.md)
+- [Accessibility and keyboard requirements](accessibility.md)
+- [Troubleshooting and known limitations](troubleshooting.md)
 - [P0–P2 engineering audit](audits/p0-p2-engineering-audit.md)
 - [P0–P2 findings register](audits/p0-p2-findings.md)
 
@@ -33,6 +38,11 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [Database backup and restore operations](operations/backup-restore.md)
 - [Dashboard performance benchmark](performance/dashboard-benchmark.md)
 - [P9 project brief and onboarding package](architecture/application-p9-onboarding.md)
+- [Database migration and compatibility](database/migration-compatibility.md)
+- [Onboarding JSON format v1](onboarding/format-v1.md)
+- [Draft release notes](release/release-notes-draft.md)
+- [Release-readiness checklist](release/readiness-checklist.md)
+- [Turkish university report draft](university-report-tr.md)
 
 ## Planned, not yet implemented
 DevExpress WinForms UI, workflow deletion/archive decisions, knowledge tags, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.

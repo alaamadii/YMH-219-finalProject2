@@ -22,6 +22,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
 - Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
 - Deterministic project briefs and strict, sanitized, single-project onboarding JSON with transactional new-identity import.
+- Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
 The DevExpress WinForms application, child-record delete/archive workflow decisions, knowledge tags, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.

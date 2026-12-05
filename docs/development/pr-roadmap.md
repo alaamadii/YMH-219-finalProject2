@@ -26,8 +26,8 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P8.1–P8.3 | Optional OpenAI provider, approval gate and protected credential | P7 | Core implemented locally with 106 passing tests; consent/settings UI, live-account verification, and PR/CI review pending |
 | P9.1–P9.3 | Brief, sanitized onboarding JSON and transactional import | Persisted project content/P4 | Core implemented locally with 97 passing tests; preview/import UI and PR/CI review pending |
 | P10.1 | Validated database backup/restore core | P2 | Implemented locally with 93 passing tests; recovery UI/manual Windows fault testing pending |
-| P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Planned |
-| P11.1–P11.4 | Full UI acceptance and release | All | Planned |
+| P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Threat model, limitations, migration, troubleshooting and readiness docs implemented locally; permission/disk-full fault testing remains pending |
+| P11.1–P11.4 | Full UI acceptance and release | All | Release notes and Turkish report drafts exist; UI, screenshots, packaging and F01–F11 acceptance remain blocked |
 
 ## Update rules
 - Record actual PR link, commit and test evidence when each package is delivered.
