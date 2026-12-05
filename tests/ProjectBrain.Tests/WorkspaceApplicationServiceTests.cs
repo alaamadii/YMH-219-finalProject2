@@ -97,6 +97,7 @@ public sealed class WorkspaceApplicationServiceTests
                 new SqliteKnowledgeEntryStore(database.Factory),
                 new SqliteTechnicalDecisionStore(database.Factory),
                 new SqliteEvidenceStore(database.Factory),
+                new SqliteKnowledgeTagStore(database.Factory),
                 new FixedTimeProvider(T0));
 
             var knowledge = await service.CreateKnowledgeAsync(
@@ -106,6 +107,14 @@ public sealed class WorkspaceApplicationServiceTests
             knowledge = await service.UpdateKnowledgeAsync(
                 first.Id, knowledge.Id, knowledge.Revision, "Local setup", "Build in Release mode.");
             Assert.Equal(2, knowledge.Revision);
+            var tags = await service.ReplaceKnowledgeTagsAsync(
+                first.Id, knowledge.Id, ["Architecture", "dotnet-10"]);
+            Assert.Equal(["architecture", "dotnet-10"], tags.Select(item => item.Name));
+            Assert.Equal(2, (await service.GetKnowledgeTagsAsync(first.Id, knowledge.Id)).Count);
+            Assert.Single(await service.SearchKnowledgeByTagAsync(first.Id, "ARCHITECTURE"));
+            Assert.Empty(await service.SearchKnowledgeByTagAsync(second.Id, "architecture"));
+            await Assert.ThrowsAsync<ArgumentException>(() => service.ReplaceKnowledgeTagsAsync(
+                first.Id, knowledge.Id, ["duplicate", "DUPLICATE"]));
             await Assert.ThrowsAsync<KnowledgeEntryConcurrencyException>(() =>
                 service.UpdateKnowledgeAsync(first.Id, knowledge.Id, 1, "Stale", "Stale"));
 

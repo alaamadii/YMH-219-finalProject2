@@ -19,15 +19,15 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P3.2–P3.3 | DevExpress desktop shell and overview | P3.1 | Backend dashboard read model and 11.01 ms representative benchmark implemented locally; presentation remains blocked on DevExpress installation/licence verification |
 | P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core milestone/task orchestration implemented locally with 111 passing tests; delete/archive policy and UI pending |
 | P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
-| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows and project-scoped search implemented locally with 111 passing tests; tags, delete/archive policy, and UI pending |
+| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags and project-scoped search implemented locally with 116 passing tests; delete/archive policy and UI pending |
 | P6.1–P6.3 | Timeline and project memory | P4/P5 | Transactional activity model, migration and filtered reads implemented locally with 109 passing tests; UI and PR/CI review pending |
 | P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Implemented locally with 90 passing tests; PR/CI review pending |
 | P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |
 | P8.1–P8.3 | Optional OpenAI provider, approval gate and protected credential | P7 | Core implemented locally with 106 passing tests; consent/settings UI, live-account verification, and PR/CI review pending |
 | P9.1–P9.3 | Brief, sanitized onboarding JSON and transactional import | Persisted project content/P4 | Core implemented locally with 97 passing tests; preview/import UI and PR/CI review pending |
 | P10.1 | Validated database backup/restore core | P2 | Implemented locally with 93 passing tests; recovery UI/manual Windows fault testing pending |
-| P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Planned |
-| P11.1–P11.4 | Full UI acceptance and release | All | Planned |
+| P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Threat model, limitations, migration, troubleshooting and readiness docs implemented locally; permission/disk-full fault testing remains pending |
+| P11.1–P11.4 | Full UI acceptance and release | All | Release notes and Turkish report drafts exist; UI, screenshots, packaging and F01–F11 acceptance remain blocked |
 
 ## Update rules
 - Record actual PR link, commit and test evidence when each package is delivered.

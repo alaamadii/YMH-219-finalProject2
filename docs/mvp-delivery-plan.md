@@ -1,7 +1,7 @@
 # Project Brain Lite — MVP delivery master plan
 
-**Status:** Proposed execution baseline; product scope is approved, delivery estimates and detailed sequencing require owner review.
-**Updated:** 2026-11-02
+**Status:** Active execution baseline; backend implementation is locally verified, while the DevExpress desktop release remains blocked.
+**Updated:** 2026-12-05
 **Audience:** project owner, contributors, university reviewer
 **Canonical requirements:** [Product Scope v1.0](product-scope-v1.md) · [Acceptance Matrix](acceptance-matrix.md) · [Documentation Standards](development/documentation-standards.md)
 
@@ -82,7 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
-**Current:** P3.1 project create/search/edit/lifecycle/archive/restore use cases are implemented and locally verified without UI. P3.2/P3.3 remain blocked because no DevExpress installation or licence evidence was found on the development machine.
+**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. P3.2 and dashboard presentation remain blocked because no DevExpress installation or licence evidence was found on the development machine.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.
@@ -92,7 +92,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P4.3 Deterministic ranking of actionable next tasks, with explicit explanation; exclude blocked tasks except blocker-resolution actions.
 - P4.4 DevExpress task/milestone/next-action views and integration tests.
 **Exit:** user can see what is done, verified, blocked and next; same results offline.
-**Current:** The deterministic P4.3 ranking engine and dependency read port are implemented and locally verified. Mutation services, progress/dashboard queries, workflow-policy finalization, and UI remain pending.
+**Current:** Milestone/task orchestration, progress/dashboard composition, blocker resolution, reopening, dependencies, and deterministic P4.3 ranking are implemented and locally verified. Child-record archive/delete policy and UI remain pending.
 
 ### P5 — Project knowledge, decisions and evidence
 **Goal:** preserve why work happened and what supports it.
@@ -102,6 +102,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P5.3 EvidenceReference: links to commits/PRs/tests/docs, source type, user-entered vs independently checked distinction; no false verification.
 - P5.4 UI details, validation and project isolation tests.
 **Exit:** notes and decisions searchable, evidence visibly labeled, no cross-project leakage.
+**Current:** Knowledge and decision workflows, normalized project-scoped tags/search, and immutable user-entered evidence references are implemented and locally verified. Archive/delete policy, onboarding tag transfer, evidence trust presentation, and UI remain pending.
 
 ### P6 — Timeline and persistent project memory
 **Goal:** restart and immediately recover important project history.
@@ -110,6 +111,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P6.2 Chronological timeline, filtering and links to affected records.
 - P6.3 Project brief data aggregator, stale-information warnings and summary snapshots only when justified.
 **Exit:** timeline survives restart and only reflects actual persisted changes; summaries cite underlying records.
+**Current:** Immutable activity events, forward migration, transactional mutation recording, filtered project reads, restart persistence, and no-history-backfill behavior are implemented and locally verified. Timeline UI remains pending.
 
 ### P7 — Offline prompt generation
 **Goal:** useful prompts without external API.
@@ -127,6 +129,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P8.2 OpenAI integration with bounded HTTPS requests, cancellation, timeout, rate-limit/backoff, safe error states and cost/token guardrails.
 - P8.3 Explicit context preview/approval and clear labeling of AI-generated content; mocked tests for failures and disclosure.
 **Exit:** online enhancement works with approved context; offline failure does not erase drafts; no automatic execution of generated content.
+**Current:** The Responses API adapter, explicit approval/secret gate, bounded retries/timeouts, safe typed failures, `store: false`, provider-mock tests, and Windows Credential Manager storage are implemented. Consent/settings UI and live-account acceptance remain pending.
 
 ### P9 — Project brief and onboarding export/import
 **Goal:** hand off one project without exposing other projects or personal settings.
@@ -145,7 +148,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P10.3 Dependency audit, malformed inputs, exception paths, performance and UI responsiveness benchmarks.
 - P10.4 Security documentation, known limitations and release readiness checklist.
 **Exit:** verified restore, no silent data loss in tested scenarios, security controls documented with evidence.
-**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation and pre-restore safety backup. User-facing recovery UI, permission/disk-full fault testing, and the broader threat-model/release review remain pending.
+**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation and pre-restore safety backup. Threat model, limitations, migration, troubleshooting and release-readiness documents exist. User-facing recovery UI and permission/disk-full fault testing remain pending.
 
 ### P11 — End-to-end MVP acceptance and university handoff
 **Goal:** demonstrate complete user journeys in the real desktop app.

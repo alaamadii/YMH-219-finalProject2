@@ -33,17 +33,20 @@ public sealed class KnowledgeWorkspaceService
     private readonly IKnowledgeEntryStore knowledgeStore;
     private readonly ITechnicalDecisionStore decisionStore;
     private readonly IEvidenceStore evidenceStore;
+    private readonly IKnowledgeTagStore tagStore;
     private readonly TimeProvider timeProvider;
 
     public KnowledgeWorkspaceService(
         IKnowledgeEntryStore knowledgeStore,
         ITechnicalDecisionStore decisionStore,
         IEvidenceStore evidenceStore,
+        IKnowledgeTagStore tagStore,
         TimeProvider? timeProvider = null)
     {
         this.knowledgeStore = knowledgeStore ?? throw new ArgumentNullException(nameof(knowledgeStore));
         this.decisionStore = decisionStore ?? throw new ArgumentNullException(nameof(decisionStore));
         this.evidenceStore = evidenceStore ?? throw new ArgumentNullException(nameof(evidenceStore));
+        this.tagStore = tagStore ?? throw new ArgumentNullException(nameof(tagStore));
         this.timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -94,6 +97,52 @@ public sealed class KnowledgeWorkspaceService
         item.Aggregate.Update(title, content, timeProvider.GetUtcNow());
         var revision = await knowledgeStore.SaveAsync(item.Aggregate, expectedRevision, cancellationToken);
         return ToRecord(item.Aggregate, revision);
+    }
+
+    public async Task<IReadOnlyList<KnowledgeTag>> GetKnowledgeTagsAsync(
+        Guid projectId,
+        Guid entryId,
+        CancellationToken cancellationToken = default)
+    {
+        _ = await knowledgeStore.LoadAsync(projectId, entryId, cancellationToken)
+            ?? throw Missing("Knowledge entry", entryId);
+        return await tagStore.ListAsync(projectId, entryId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<KnowledgeTag>> ReplaceKnowledgeTagsAsync(
+        Guid projectId,
+        Guid entryId,
+        IEnumerable<string> tags,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+        var normalized = tags.Select(value => new KnowledgeTag(value)).ToArray();
+        if (normalized.Length > 20)
+            throw new ArgumentException("A knowledge entry can have at most 20 tags.", nameof(tags));
+        if (normalized.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != normalized.Length)
+            throw new ArgumentException("Duplicate tags are not allowed.", nameof(tags));
+        _ = await knowledgeStore.LoadAsync(projectId, entryId, cancellationToken)
+            ?? throw Missing("Knowledge entry", entryId);
+        await tagStore.ReplaceAsync(
+            projectId, entryId, normalized, timeProvider.GetUtcNow(), cancellationToken);
+        return normalized;
+    }
+
+    public async Task<IReadOnlyList<KnowledgeEntryRecord>> SearchKnowledgeByTagAsync(
+        Guid projectId,
+        string tag,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = await tagStore.SearchEntryIdsAsync(
+            projectId, new KnowledgeTag(tag), limit, offset, cancellationToken);
+        var loads = ids.Select(id => knowledgeStore.LoadAsync(projectId, id, cancellationToken)).ToArray();
+        var entries = await Task.WhenAll(loads);
+        return entries
+            .Where(item => item is not null)
+            .Select(item => ToRecord(item!.Aggregate, item.Revision))
+            .ToArray();
     }
 
     public async Task<TechnicalDecisionRecord> CreateDecisionAsync(

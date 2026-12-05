@@ -11,7 +11,7 @@
 6. Request WAL journal mode after migrations. SQLite may retain WAL sidecar files; never copy only the main DB file for backup while a connection is active. Failed opens are removed from the connection pool so a corrupt file is not left locked.
 
 ## Initial schema
-`202611030001_InitialSchema` defines the original schema. `20261105061737_HardenPersistenceModel` adds project/task revision tokens and stronger text/state constraints without rewriting the applied initial migration. `20261203165021_CompleteProjectContentPersistence` adds revision tokens and positive-value constraints for mutable milestone, knowledge, and decision aggregates. `20261204151534_AddActivityTimeline` adds the project-owned immutable activity table without manufacturing historical rows. A test-only `EnsureCreated` path remains for isolated schema tests; production startup uses migration history.
+`202611030001_InitialSchema` defines the original schema. `20261105061737_HardenPersistenceModel` adds project/task revision tokens and stronger text/state constraints without rewriting the applied initial migration. `20261203165021_CompleteProjectContentPersistence` adds revision tokens and positive-value constraints for mutable milestone, knowledge, and decision aggregates. `20261204151534_AddActivityTimeline` adds the project-owned immutable activity table without manufacturing historical rows. `20261205075437_AddKnowledgeTags` adds normalized project/knowledge-owned tags without changing existing knowledge content. A test-only `EnsureCreated` path remains for isolated schema tests; production startup uses migration history.
 
 ## Security and reliability
 - Connection strings use `SqliteConnectionStringBuilder`, not string interpolation.
