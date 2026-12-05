@@ -15,7 +15,7 @@ Prerequisites:
 ```powershell
 git clone https://github.com/alaamadii/theProbrain.git
 cd theProbrain
-git switch feat/complete-persistence-services
+git switch main
 dotnet tool restore
 dotnet restore ProjectBrainLite.slnx
 dotnet build ProjectBrainLite.slnx --configuration Release --no-restore

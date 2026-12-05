@@ -24,6 +24,9 @@ public sealed class JsonOnboardingPackageCodec : IOnboardingPackageCodec
         string destinationPath,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(package);
+        if (package.SchemaVersion != OnboardingPackageValidator.CurrentSchemaVersion)
+            throw new InvalidDataException("New exports must use the current onboarding schema version.");
         var findings = OnboardingPackageValidator.Validate(package);
         if (findings.Count > 0)
             throw new InvalidDataException("Package still contains recognized secret risks and cannot be written.");
@@ -73,10 +76,20 @@ public sealed class JsonOnboardingPackageCodec : IOnboardingPackageCodec
             FileShare.Read,
             bufferSize: 64 * 1024,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var package = await JsonSerializer.DeserializeAsync<OnboardingPackage>(
+        using var document = await JsonDocument.ParseAsync(
             stream,
-            SerializerOptions,
-            cancellationToken) ?? throw new InvalidDataException("Package contains no onboarding document.");
+            new JsonDocumentOptions
+            {
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+                MaxDepth = 64
+            },
+            cancellationToken);
+        var package = document.RootElement.Deserialize<OnboardingPackage>(SerializerOptions)
+            ?? throw new InvalidDataException("Package contains no onboarding document.");
+        if (package.SchemaVersion == OnboardingPackageValidator.MinimumSupportedSchemaVersion &&
+            document.RootElement.TryGetProperty(nameof(OnboardingPackage.KnowledgeTags), out _))
+            throw new InvalidDataException("Schema v1 cannot contain a KnowledgeTags field.");
         _ = OnboardingPackageValidator.Validate(package);
         return package;
     }

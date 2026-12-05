@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Milestone, knowledge, decision, and evidence stores are implemented and locally verified on `feat/complete-persistence-services`; PR review remains pending. Complete use-case services, delete/archive policy, activity transactions, and user-facing workflows remain pending.
+**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival is implemented on the current verified branch; user-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -92,7 +92,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P4.3 Deterministic ranking of actionable next tasks, with explicit explanation; exclude blocked tasks except blocker-resolution actions.
 - P4.4 DevExpress task/milestone/next-action views and integration tests.
 **Exit:** user can see what is done, verified, blocked and next; same results offline.
-**Current:** Milestone/task orchestration, progress/dashboard composition, blocker resolution, reopening, dependencies, and deterministic P4.3 ranking are implemented and locally verified. Child-record archive/delete policy and UI remain pending.
+**Current:** Milestone/task orchestration, progress/dashboard composition, blocker resolution, reopening, dependencies, deterministic P4.3 ranking, and recoverable non-destructive child archival are implemented and locally verified. UI remains pending.
 
 ### P5 — Project knowledge, decisions and evidence
 **Goal:** preserve why work happened and what supports it.
@@ -102,7 +102,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P5.3 EvidenceReference: links to commits/PRs/tests/docs, source type, user-entered vs independently checked distinction; no false verification.
 - P5.4 UI details, validation and project isolation tests.
 **Exit:** notes and decisions searchable, evidence visibly labeled, no cross-project leakage.
-**Current:** Knowledge and decision workflows, normalized project-scoped tags/search, and immutable user-entered evidence references are implemented and locally verified. Archive/delete policy, onboarding tag transfer, evidence trust presentation, and UI remain pending.
+**Current:** Knowledge and decision workflows, normalized project-scoped tags/search, immutable user-entered evidence references, recoverable child archival, and onboarding v2 tag transfer with v1 compatibility are implemented and locally verified. Evidence trust presentation and UI remain pending.
 
 ### P6 — Timeline and persistent project memory
 **Goal:** restart and immediately recover important project history.
@@ -227,5 +227,5 @@ Suggested immediate sequence:
 - PRs #9–#10: P2.1 schema and P2.2 versioned initialization — merged.
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
 - PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
-- Local branch `feat/complete-persistence-services`: remaining original-schema content stores and third migration — 76 local tests passed; PR/CI review pending.
+- PR #17 (`feat/complete-persistence-services`): remaining backend services, persistence, timeline, prompts, onboarding v1, and recovery core — merged after successful CI.
 - No DevExpress UI, user-facing end-to-end journey, recovery/onboarding UI, OpenAI call, or complete application-service layer is claimed.

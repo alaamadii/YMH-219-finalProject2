@@ -7,13 +7,14 @@ namespace ProjectBrain.Application.Onboarding;
 
 public static class OnboardingPackageValidator
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int MinimumSupportedSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public const int MaximumRecordsPerSection = 5_000;
 
     public static IReadOnlyList<SecretRiskFinding> Validate(OnboardingPackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
-        if (package.SchemaVersion != CurrentSchemaVersion)
+        if (package.SchemaVersion is < MinimumSupportedSchemaVersion or > CurrentSchemaVersion)
             throw new InvalidDataException($"Unsupported onboarding schema version {package.SchemaVersion}.");
         if (package.ExportedAtUtc.Offset != TimeSpan.Zero)
             throw new InvalidDataException("Export timestamp must be UTC.");
@@ -25,6 +26,12 @@ public static class OnboardingPackageValidator
         CheckCount(package.Knowledge, nameof(package.Knowledge));
         CheckCount(package.Decisions, nameof(package.Decisions));
         CheckCount(package.Evidence, nameof(package.Evidence));
+        if (package.SchemaVersion == CurrentSchemaVersion && package.KnowledgeTags is null)
+            throw new InvalidDataException("Schema v2 requires a KnowledgeTags section.");
+        if (package.SchemaVersion == MinimumSupportedSchemaVersion && package.KnowledgeTags is not null)
+            throw new InvalidDataException("Schema v1 does not define a KnowledgeTags section.");
+        if (package.KnowledgeTags is not null)
+            CheckCount(package.KnowledgeTags, nameof(package.KnowledgeTags));
 
         _ = SoftwareProject.Rehydrate(
             package.Project.Id,
@@ -63,6 +70,7 @@ public static class OnboardingPackageValidator
             item.Id, item.ProjectId, item.Title, item.Content,
             item.CreatedAtUtc, item.UpdatedAtUtc)).ToArray();
         EnsureProjectOwnership(package.Project.Id, knowledge.Select(item => item.ProjectId), "knowledge");
+        ValidateKnowledgeTags(package.KnowledgeTags ?? [], knowledge.Select(item => item.Id).ToHashSet());
         var decisions = package.Decisions.Select(item => TechnicalDecision.Rehydrate(
             item.Id, item.ProjectId, item.Title, item.Context, item.Rationale,
             item.Alternatives, item.Consequences, item.Status,
@@ -146,5 +154,32 @@ public static class OnboardingPackageValidator
     {
         if (projectIds.Any(id => id != projectId))
             throw new InvalidDataException($"Package contains a cross-project {recordType} record.");
+    }
+
+    private static void ValidateKnowledgeTags(
+        IReadOnlyList<OnboardingKnowledgeTag> tags,
+        HashSet<Guid> knowledgeIds)
+    {
+        var keys = new HashSet<(Guid KnowledgeId, string Name)>();
+        foreach (var item in tags)
+        {
+            if (item is null)
+                throw new InvalidDataException("KnowledgeTags cannot contain null records.");
+            if (!knowledgeIds.Contains(item.KnowledgeId))
+                throw new InvalidDataException("A knowledge tag references an entry outside this package.");
+            KnowledgeTag tag;
+            try
+            {
+                tag = new KnowledgeTag(item.Name);
+            }
+            catch (Exception exception) when (exception is ArgumentException or ArgumentNullException)
+            {
+                throw new InvalidDataException("Package contains an invalid knowledge tag.", exception);
+            }
+            if (!string.Equals(item.Name, tag.Name, StringComparison.Ordinal))
+                throw new InvalidDataException("Knowledge tags must use their normalized lowercase form.");
+            if (!keys.Add((item.KnowledgeId, tag.Name)))
+                throw new InvalidDataException("Package contains a duplicate knowledge tag.");
+        }
     }
 }

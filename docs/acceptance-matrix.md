@@ -2,7 +2,7 @@
 
 Status: **Not implemented / not verified** unless supported by a merged implementation PR and recorded test evidence.
 
-No F01–F11 capability is complete end to end because the desktop UI does not yet exist. Merged backend evidence includes P1 domain rules and the hardened project/task P2 foundation through PR #15. The locally verified branch adds project-content stores, project workspace use cases, deterministic next actions, transactional activity history, offline and optional approved OpenAI prompts, backup/restore core, and onboarding round trips, but it does not make a capability accepted until its PR is merged and the user-facing journey exists.
+No F01–F11 capability is complete end to end because the desktop UI does not yet exist. Merged PR #17 includes project-content stores, project workspace use cases, deterministic next actions, transactional activity history, offline and optional approved OpenAI prompts, backup/restore core, and onboarding v1 round trips. The current locally verified branch adds recoverable child archival and onboarding v2 tag transfer, but neither backend state makes a capability accepted until the user-facing journey exists.
 
 | ID | Capability | Observable acceptance evidence | Planned phase |
 | --- | --- | --- | --- |

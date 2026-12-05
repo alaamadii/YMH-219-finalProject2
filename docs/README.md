@@ -41,12 +41,13 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P9 project brief and onboarding package](architecture/application-p9-onboarding.md)
 - [Database migration and compatibility](database/migration-compatibility.md)
 - [Onboarding JSON format v1](onboarding/format-v1.md)
+- [Onboarding JSON format v2](onboarding/format-v2.md)
 - [Draft release notes](release/release-notes-draft.md)
 - [Release-readiness checklist](release/readiness-checklist.md)
 - [Turkish university report draft](university-report-tr.md)
 
 ## Planned, not yet implemented
-DevExpress WinForms UI, onboarding tag transfer, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

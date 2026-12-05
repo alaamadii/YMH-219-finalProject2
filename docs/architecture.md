@@ -38,9 +38,9 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 - Project-scoped stores, optimistic revisions, cycle-safe dependencies, archived-project write guards, recoverable child archival, and transactional activity events.
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
-- Strict single-project onboarding JSON with sanitization, bounds, new-identity import, and no overwrite.
-- 119 automated unit and real-SQLite tests as of 2026-12-05.
+- Strict single-project onboarding JSON v2 with sanitization, bounds, knowledge-tag remapping, v1 import compatibility, new-identity import, and no overwrite.
+- 120 automated unit and real-SQLite tests as of 2026-12-05.
 
 ## Unimplemented release boundary
 
-The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, onboarding tag transfer, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress installation and licence evidence is the current UI blocker.
+The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress installation and licence evidence is the current UI blocker.

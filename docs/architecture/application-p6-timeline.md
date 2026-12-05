@@ -1,6 +1,6 @@
 # P6 persisted activity timeline
 
-**Status:** Backend model, forward-only migration, transactional event recording, and filtered reads are implemented and locally verified on `feat/complete-persistence-services`; timeline UI and PR/CI review remain pending.
+**Status:** Backend model, forward-only migration, transactional event recording, and filtered reads merged in PR #17; timeline UI remains pending.
 
 ## Truth model
 

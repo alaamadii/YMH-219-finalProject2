@@ -14,4 +14,4 @@ Relationship guards provide a safe order:
 
 Each successful state change and its fixed, non-sensitive activity summary commit in one SQLite transaction. Repeating an already satisfied transition returns `false` and creates no event. The forward migration adds nullable archive timestamps and positive-value constraints; existing rows upgrade as active records.
 
-Real-SQLite tests cover active filtering, restoration, tag preservation, revision conflicts, relationship ordering, project isolation, archived-project rejection, timeline events, and timestamp constraints. The verified suite contains 119 tests on 2026-12-05.
+Real-SQLite tests cover active filtering, restoration, tag preservation, revision conflicts, relationship ordering, project isolation, archived-project rejection, timeline events, and timestamp constraints. The verified suite contains 120 tests on 2026-12-05.

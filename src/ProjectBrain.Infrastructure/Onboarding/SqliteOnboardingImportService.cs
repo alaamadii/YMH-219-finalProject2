@@ -79,6 +79,12 @@ public sealed class SqliteOnboardingImportService(IDbContextFactory<ProjectBrain
             UpdatedAtUtc = item.UpdatedAtUtc,
             Revision = 1
         }));
+        db.KnowledgeTags.AddRange((package.KnowledgeTags ?? []).Select(item => new KnowledgeTagRow
+        {
+            ProjectId = importedProjectId,
+            KnowledgeId = knowledgeIds[item.KnowledgeId],
+            Name = item.Name
+        }));
         db.Decisions.AddRange(package.Decisions.Select(item => new DecisionRow
         {
             Id = decisionIds[item.Id],
@@ -120,6 +126,7 @@ public sealed class SqliteOnboardingImportService(IDbContextFactory<ProjectBrain
             package.Milestones.Count,
             package.Tasks.Count,
             package.Knowledge.Count,
+            package.KnowledgeTags?.Count ?? 0,
             package.Decisions.Count,
             package.Evidence.Count);
     }
