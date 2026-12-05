@@ -7,8 +7,9 @@ Production initialization uses EF Core migrations, never `EnsureCreated`. The su
 3. `20261203165021_CompleteProjectContentPersistence`
 4. `20261204151534_AddActivityTimeline`
 5. `20261205075437_AddKnowledgeTags`
+6. `20261205125549_AddContentSoftArchive`
 
-Before applying pending migrations to an existing database, initialization runs `PRAGMA quick_check` and creates a SQLite online pre-migration backup. Migration failure is fail-closed. Existing activity history is not inferred when the timeline table is added.
+Before applying pending migrations to an existing database, initialization runs `PRAGMA quick_check` and creates a SQLite online pre-migration backup. Migration failure is fail-closed. Existing activity history is not inferred when the timeline table is added. The archive migration adds nullable timestamps, so every existing child record remains active after upgrade.
 
 The application currently supports the exact current schema for explicit restore. Older manual backups are not silently upgraded during restore. To recover one, preserve the original file, use a matching historical application version, then follow reviewed forward migrations.
 

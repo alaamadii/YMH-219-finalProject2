@@ -6,5 +6,6 @@ public sealed record OnboardingImportResult(
     int MilestoneCount,
     int TaskCount,
     int KnowledgeCount,
+    int KnowledgeTagCount,
     int DecisionCount,
     int EvidenceCount);

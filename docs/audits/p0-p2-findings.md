@@ -97,7 +97,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** Solution inventory and P2.3 slice documents; only project/task stores exist.
 - **Root cause:** PRs #11–#14 intentionally delivered P2.3 in slices and stopped after task updates.
 - **Recommended solution:** Finish one focused persistence/application vertical at a time, beginning with milestones, then knowledge/decision/evidence; enforce archived-project and project-ownership rules with real SQLite tests.
-- **Status:** Partially resolved after the audit: milestone/knowledge/decision/evidence add/load/list/update stores are implemented and locally verified on `feat/complete-persistence-services`. Complete use-case services and cross-record workflows remain open; PR/CI review is pending.
+- **Status:** Resolved in merged PR #17: milestone/knowledge/decision/evidence stores and their application workflows are implemented. Recoverable archive/restore was added in the current follow-up branch.
 - **Test coverage:** None for missing workflows; schema-only relationship tests exist.
 - **Related docs:** P2.3 architecture and roadmap.
 
@@ -108,7 +108,7 @@ Severity definitions follow the audit brief: Critical indicates release-blocking
 - **Evidence:** `LocalDatabase`, P2.2 document and product F10 acceptance criteria.
 - **Root cause:** PR #10 deliberately limited scope to backup-before-migration; restore belongs to P10.
 - **Recommended solution:** Implement verified backup/restore with retention and recovery UX in a dedicated P10 PR; test disk-full/permission/interruption paths on Windows.
-- **Status:** Partially resolved after the audit: validated manual backup and atomic restore core are implemented locally on `feat/complete-persistence-services`. Recovery UI, encryption/ACL review, and Windows permission/disk-full/interruption fault injection remain open; PR/CI review is pending.
+- **Status:** Partially resolved in merged PR #17: validated manual backup and atomic restore core are implemented. Recovery UI, encryption/ACL review, and Windows permission/disk-full/interruption fault injection remain open.
 - **Test coverage:** Upgrade backup content, malformed-migration recovery, manual backup/restore round trip, safety backup content, corrupt-source preservation, and no-overwrite tests cover the implemented subset.
 
 ## PBL-AUD-011 — Legacy initial migration ID is nonstandard

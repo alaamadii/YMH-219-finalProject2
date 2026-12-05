@@ -75,6 +75,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("ArchivedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Consequences")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -115,11 +118,15 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProjectId", "ArchivedAtUtcTicks");
+
                     b.HasIndex("ProjectId", "Status");
 
                     b.ToTable("decisions", null, t =>
                         {
                             t.HasCheckConstraint("ck_decision_alternatives", "length(Alternatives) <= 4000");
+
+                            t.HasCheckConstraint("ck_decision_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
 
                             t.HasCheckConstraint("ck_decision_consequences", "length(Consequences) <= 4000");
 
@@ -140,6 +147,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("ArchivedAtUtcTicks")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("TEXT");
@@ -165,10 +175,14 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProjectId", "ArchivedAtUtcTicks");
+
                     b.HasIndex("ProjectId", "TaskId");
 
                     b.ToTable("evidence", null, t =>
                         {
+                            t.HasCheckConstraint("ck_evidence_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
+
                             t.HasCheckConstraint("ck_evidence_kind", "Kind BETWEEN 0 AND 4");
 
                             t.HasCheckConstraint("ck_evidence_label", "length(trim(Label)) BETWEEN 1 AND 160");
@@ -182,6 +196,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("ArchivedAtUtcTicks")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Content")
                         .IsRequired()
@@ -210,10 +227,14 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProjectId", "ArchivedAtUtcTicks");
+
                     b.HasIndex("ProjectId", "UpdatedAtUtc");
 
                     b.ToTable("knowledge", null, t =>
                         {
+                            t.HasCheckConstraint("ck_knowledge_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
+
                             t.HasCheckConstraint("ck_knowledge_content", "length(trim(Content)) BETWEEN 1 AND 12000");
 
                             t.HasCheckConstraint("ck_knowledge_revision", "Revision > 0");
@@ -250,6 +271,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("ArchivedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -283,10 +307,14 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProjectId", "ArchivedAtUtcTicks");
+
                     b.HasIndex("ProjectId", "Status");
 
                     b.ToTable("milestones", null, t =>
                         {
+                            t.HasCheckConstraint("ck_milestone_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
+
                             t.HasCheckConstraint("ck_milestone_description", "length(Description) <= 2000");
 
                             t.HasCheckConstraint("ck_milestone_revision", "Revision > 0");
@@ -371,6 +399,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("ArchivedAtUtcTicks")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("BlockReason")
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
@@ -414,6 +445,8 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProjectId", "ArchivedAtUtcTicks");
+
                     b.HasIndex("ProjectId", "DueAtUtc");
 
                     b.HasIndex("ProjectId", "MilestoneId");
@@ -422,6 +455,8 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
                     b.ToTable("tasks", null, t =>
                         {
+                            t.HasCheckConstraint("ck_task_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
+
                             t.HasCheckConstraint("ck_task_block", "(Status = 2 AND BlockReason IS NOT NULL AND length(trim(BlockReason)) BETWEEN 1 AND 1000) OR (Status <> 2 AND BlockReason IS NULL)");
 
                             t.HasCheckConstraint("ck_task_description", "length(Description) <= 4000");

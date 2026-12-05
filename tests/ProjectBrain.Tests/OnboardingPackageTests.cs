@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Application.Planning;
 using ProjectBrain.Domain.Activity;
@@ -34,8 +35,10 @@ public sealed class OnboardingPackageTests
                 [source.Knowledge],
                 [source.Decision],
                 [source.Evidence],
-                T0.AddHours(1));
+                T0.AddHours(1),
+                [new OnboardingKnowledgeTag(source.Knowledge.Id, " Architecture ")]);
             Assert.True(preview.RequiresReview);
+            Assert.Equal(2, preview.Package.SchemaVersion);
             Assert.DoesNotContain("sk-abcdefghijklmnopqrstuvwx", preview.Package.Knowledge[0].Content, StringComparison.Ordinal);
             Assert.Contains("[REDACTED SECRET RISK]", preview.Package.Knowledge[0].Content, StringComparison.Ordinal);
 
@@ -44,6 +47,7 @@ public sealed class OnboardingPackageTests
             var roundTrip = await codec.ReadAsync(packagePath);
             Assert.Equal(source.Project.Id, roundTrip.Project.Id);
             Assert.Equal(2, roundTrip.Tasks.Count);
+            Assert.Equal("architecture", Assert.Single(roundTrip.KnowledgeTags!).Name);
 
             await LocalDatabase.InitializeAsync(targetPath);
             var targetFactory = new ProjectBrainContextFactory(targetPath);
@@ -53,6 +57,7 @@ public sealed class OnboardingPackageTests
 
             Assert.Equal(source.Project.Id, result.SourceProjectId);
             Assert.NotEqual(source.Project.Id, result.ImportedProjectId);
+            Assert.Equal(1, result.KnowledgeTagCount);
             await using var target = targetFactory.CreateDbContext();
             Assert.Equal(2, await target.Projects.CountAsync());
             Assert.NotNull(await target.Projects.FindAsync(result.ImportedProjectId));
@@ -75,11 +80,62 @@ public sealed class OnboardingPackageTests
                 .Where(item => item.ProjectId == result.ImportedProjectId)
                 .Select(item => item.Content)
                 .ToArrayAsync()), StringComparison.Ordinal);
+            var importedKnowledge = Assert.Single(await target.Knowledge.AsNoTracking()
+                .Where(item => item.ProjectId == result.ImportedProjectId)
+                .ToArrayAsync());
+            var importedTag = Assert.Single(await target.KnowledgeTags.AsNoTracking()
+                .Where(item => item.ProjectId == result.ImportedProjectId)
+                .ToArrayAsync());
+            Assert.Equal(importedKnowledge.Id, importedTag.KnowledgeId);
+            Assert.Equal("architecture", importedTag.Name);
             var importEvent = Assert.Single(await target.ActivityEvents.AsNoTracking()
                 .Where(item => item.ProjectId == result.ImportedProjectId)
                 .ToArrayAsync());
             Assert.Equal((int)ActivityKind.Imported, importEvent.Kind);
             Assert.Equal((int)ActivityOrigin.Import, importEvent.Origin);
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task CodecAndImporter_AcceptSafeV1WithoutKnowledgeTags()
+    {
+        var root = CreateTemporaryDirectory();
+        var path = Path.Combine(root, "legacy-v1.json");
+        var targetPath = Path.Combine(root, "target.db");
+        try
+        {
+            var source = CreateSource();
+            var current = OnboardingPackageBuilder.Build(
+                source.Project, [source.Milestone], [source.FirstTask, source.SecondTask],
+                [new TaskDependency(source.SecondTask.Id, source.FirstTask.Id)], [source.Knowledge],
+                [source.Decision], [source.Evidence], T0.AddHours(1)).Package;
+            var legacy = current with { SchemaVersion = 1, KnowledgeTags = null };
+            var legacyJson = JsonSerializer.Serialize(legacy);
+            var invalidLegacyPath = Path.Combine(root, "legacy-v1-with-v2-field.json");
+            await File.WriteAllTextAsync(invalidLegacyPath, legacyJson);
+            var codec = new JsonOnboardingPackageCodec();
+            await Assert.ThrowsAsync<InvalidDataException>(() => codec.ReadAsync(invalidLegacyPath));
+            await Assert.ThrowsAsync<InvalidDataException>(() => codec.WriteAsync(
+                legacy, Path.Combine(root, "legacy-write.json")));
+
+            var document = JsonNode.Parse(legacyJson)!.AsObject();
+            Assert.True(document.Remove(nameof(OnboardingPackage.KnowledgeTags)));
+            await File.WriteAllTextAsync(path, document.ToJsonString());
+
+            var read = await codec.ReadAsync(path);
+            Assert.Equal(1, read.SchemaVersion);
+            Assert.Null(read.KnowledgeTags);
+            await LocalDatabase.InitializeAsync(targetPath);
+            var factory = new ProjectBrainContextFactory(targetPath);
+            var result = await new SqliteOnboardingImportService(factory).ImportAsync(read);
+            Assert.Equal(0, result.KnowledgeTagCount);
+            await using var db = factory.CreateDbContext();
+            Assert.Single(await db.Projects.ToListAsync());
+            Assert.Empty(await db.KnowledgeTags.ToListAsync());
         }
         finally
         {
@@ -150,6 +206,25 @@ public sealed class OnboardingPackageTests
                 Tasks = [package.Tasks[0] with { ProjectId = Guid.NewGuid() }, package.Tasks[1]]
             };
             await Assert.ThrowsAnyAsync<Exception>(() => importer.ImportAsync(crossProject));
+
+            var missingV2Tags = package with { KnowledgeTags = null };
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ImportAsync(missingV2Tags));
+            var outsideKnowledge = package with
+            {
+                KnowledgeTags = [new OnboardingKnowledgeTag(Guid.NewGuid(), "architecture")]
+            };
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ImportAsync(outsideKnowledge));
+            var duplicateTags = package with
+            {
+                KnowledgeTags =
+                [
+                    new OnboardingKnowledgeTag(source.Knowledge.Id, "architecture"),
+                    new OnboardingKnowledgeTag(source.Knowledge.Id, "architecture")
+                ]
+            };
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ImportAsync(duplicateTags));
+            var v1WithTags = package with { SchemaVersion = 1 };
+            await Assert.ThrowsAsync<InvalidDataException>(() => importer.ImportAsync(v1WithTags));
             await using var db = factory.CreateDbContext();
             Assert.Empty(await db.Projects.ToListAsync());
         }

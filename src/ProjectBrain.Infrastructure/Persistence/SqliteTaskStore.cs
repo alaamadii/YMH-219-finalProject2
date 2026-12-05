@@ -53,7 +53,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
         if (limit is < 1 or > 200) throw new ArgumentOutOfRangeException(nameof(limit));
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        return await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId)
+        return await db.Tasks.AsNoTracking().Where(t => t.ProjectId == projectId && t.ArchivedAtUtcTicks == null)
             .OrderBy(t => t.Id)
             .Skip(offset).Take(limit)
             .Select(t => new TaskSnapshot(t.Id, t.ProjectId, t.MilestoneId, t.Title, t.Description,
@@ -104,8 +104,8 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             INSERT INTO task_dependencies (ProjectId, TaskId, PrerequisiteId)
             SELECT {projectId}, {taskId}, {prerequisiteId}
             WHERE EXISTS (SELECT 1 FROM projects WHERE Id = {projectId} AND Lifecycle <> {(int)ProjectLifecycle.Archived})
-              AND EXISTS (SELECT 1 FROM tasks WHERE ProjectId = {projectId} AND Id = {taskId})
-              AND EXISTS (SELECT 1 FROM tasks WHERE ProjectId = {projectId} AND Id = {prerequisiteId})
+              AND EXISTS (SELECT 1 FROM tasks WHERE ProjectId = {projectId} AND Id = {taskId} AND ArchivedAtUtcTicks IS NULL)
+              AND EXISTS (SELECT 1 FROM tasks WHERE ProjectId = {projectId} AND Id = {prerequisiteId} AND ArchivedAtUtcTicks IS NULL)
               AND NOT EXISTS (SELECT 1 FROM reachable WHERE id = {taskId})
               AND NOT EXISTS (
                   SELECT 1 FROM task_dependencies

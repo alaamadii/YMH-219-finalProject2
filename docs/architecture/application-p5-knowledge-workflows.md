@@ -1,6 +1,6 @@
 # P5 knowledge, decision, and evidence workflows
 
-**Status:** Core application workflows, project-scoped text/tag search, and normalized tags are implemented and locally verified on `feat/complete-persistence-services`; destructive policy and DevExpress screens remain pending.
+**Status:** Core workflows, project-scoped text/tag search, normalized tags, and recoverable archival are implemented and locally verified; DevExpress screens remain pending.
 
 `KnowledgeWorkspaceService` creates, reads, searches, and revision-safely edits knowledge entries and technical decisions. Decision status changes continue through domain rules and cannot invent implementation evidence. Evidence creation remains immutable and user-entered; adding a URL records a reference but does not check, fetch, execute, or trust its target.
 
@@ -8,6 +8,6 @@ Knowledge search matches bounded text against title and content. Decision search
 
 Knowledge entries may have up to 20 normalized lowercase tags. Tags accept letters, numbers, hyphens, underscores, and periods, are limited to 40 characters, use a project/knowledge composite foreign key, and can be replaced or searched only inside the selected writable project. Tag replacement and its activity event commit together.
 
-Real-SQLite application tests cover text/tag search, normalization, database constraints, archived and cross-project rejection, revision conflicts, decision transitions, evidence creation, and invalid input bounds. The full suite contains 116 passing tests locally on 2026-12-05.
+Real-SQLite application tests cover text/tag search, normalization, database constraints, archived and cross-project rejection, revision conflicts, decision transitions, evidence creation, and invalid input bounds. The full suite contains 120 passing tests locally on 2026-12-05.
 
-Onboarding schema v1 does not transfer tags. Delete/archive semantics for knowledge, decisions, and evidence also remain pending so references and audit history are not silently broken. F04/F05 are not accepted without these policies and the DevExpress user journeys.
+Knowledge, decisions, and evidence are never hard-deleted. Archived records are excluded from active reads and search but retain their identities, relationships, and knowledge tags for restoration. Archive/restore events commit transactionally, and mutable revisions prevent a pre-archive editor from overwriting restored data. Onboarding schema v2 transfers normalized tags and retains safe v1 import compatibility. F04/F05 are not accepted without the DevExpress user journeys.

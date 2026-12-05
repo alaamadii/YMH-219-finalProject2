@@ -50,7 +50,8 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
             throw new ArgumentException("Project and decision IDs are required.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Decisions.AsNoTracking().SingleOrDefaultAsync(
-            decision => decision.ProjectId == projectId && decision.Id == decisionId,
+            decision => decision.ProjectId == projectId && decision.Id == decisionId &&
+                decision.ArchivedAtUtcTicks == null,
             cancellationToken);
         return row is null ? null : Rehydrate(row);
     }
@@ -65,6 +66,7 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var rows = await db.Decisions.AsNoTracking()
             .Where(decision => decision.ProjectId == projectId)
+            .Where(decision => decision.ArchivedAtUtcTicks == null)
             .OrderBy(decision => decision.Title)
             .ThenBy(decision => decision.Id)
             .Skip(offset)
@@ -85,7 +87,8 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
         if (term.Length > 120)
             throw new ArgumentException("Search text cannot exceed 120 characters.", nameof(query));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var decisions = db.Decisions.AsNoTracking().Where(item => item.ProjectId == projectId);
+        var decisions = db.Decisions.AsNoTracking().Where(
+            item => item.ProjectId == projectId && item.ArchivedAtUtcTicks == null);
         if (term.Length > 0)
             decisions = decisions.Where(item =>
                 EF.Functions.Like(item.Title, $"%{term}%") ||
@@ -111,6 +114,7 @@ public sealed class SqliteTechnicalDecisionStore(IDbContextFactory<ProjectBrainD
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Decisions
             .Where(row => row.Id == decision.Id && row.ProjectId == decision.ProjectId &&
+                row.ArchivedAtUtcTicks == null &&
                 row.Revision == expectedRevision &&
                 db.Projects.Any(project => project.Id == decision.ProjectId &&
                     project.Lifecycle != (int)ProjectLifecycle.Archived))

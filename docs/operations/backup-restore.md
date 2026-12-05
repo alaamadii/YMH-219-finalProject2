@@ -1,6 +1,6 @@
 # Database backup and restore operations
 
-**Status:** Core operation implemented and locally verified on `feat/complete-persistence-services`; PR/CI review and DevExpress recovery UI remain pending.
+**Status:** Core operation merged in PR #17; DevExpress recovery UI remains pending.
 
 ## Backup behavior
 

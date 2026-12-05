@@ -1,6 +1,6 @@
 # P8 optional OpenAI prompt enhancement
 
-**Status:** Provider core and protected credential storage are implemented and locally verified on `feat/complete-persistence-services`; editor/consent UI, PR/CI review, and live-account acceptance remain pending.
+**Status:** Provider core and protected credential storage merged in PR #17; editor/consent UI and live-account acceptance remain pending.
 
 ## Boundary and consent
 

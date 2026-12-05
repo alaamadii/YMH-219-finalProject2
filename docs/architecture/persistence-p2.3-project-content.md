@@ -1,6 +1,6 @@
 # P2.3 project-content persistence follow-up
 
-**Status:** Implemented and locally verified on `feat/complete-persistence-services`; PR/CI review pending.
+**Status:** Implemented and merged in PR #17.
 
 ## Scope
 

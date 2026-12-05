@@ -32,6 +32,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P4 planning application workflows](architecture/application-p4-planning-workflows.md)
 - [P4 deterministic What's Next planner](architecture/application-p4-whats-next.md)
 - [P5 knowledge, decision, and evidence workflows](architecture/application-p5-knowledge-workflows.md)
+- [Recoverable child-record archival](architecture/application-content-archive.md)
 - [P6 persisted activity timeline](architecture/application-p6-timeline.md)
 - [P7 offline prompt generation](architecture/application-p7-offline-prompts.md)
 - [P8 optional OpenAI prompt enhancement](architecture/application-p8-openai.md)
@@ -40,12 +41,13 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P9 project brief and onboarding package](architecture/application-p9-onboarding.md)
 - [Database migration and compatibility](database/migration-compatibility.md)
 - [Onboarding JSON format v1](onboarding/format-v1.md)
+- [Onboarding JSON format v2](onboarding/format-v2.md)
 - [Draft release notes](release/release-notes-draft.md)
 - [Release-readiness checklist](release/readiness-checklist.md)
 - [Turkish university report draft](university-report-tr.md)
 
 ## Planned, not yet implemented
-DevExpress WinForms UI, workflow deletion/archive decisions, onboarding tag transfer, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

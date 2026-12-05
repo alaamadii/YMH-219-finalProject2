@@ -1,6 +1,6 @@
 # P2.3 — Repository boundary, first vertical slice
 
-**Status:** Project repository slice merged in PR #11; project/task slices merged through PR #14 and hardened in PR #15. Milestone/knowledge/decision/evidence stores are implemented and locally verified on `feat/complete-persistence-services`; PR review remains pending.
+**Status:** Project repository slice merged in PR #11; project/task slices merged through PR #14 and hardened in PR #15. Milestone/knowledge/decision/evidence stores merged in PR #17.
 
 ## Delivered slice
 - `IProjectRepository` in Application is a persistence port, independent of EF Core.
@@ -19,4 +19,4 @@
 - Do not expose direct file paths, raw SQL or database entities to UI. Do not claim user-facing CRUD is ready.
 
 ## Next slice
-Build application use cases for project workspace CRUD and conflict mapping, then expose them through the first usable desktop vertical after DevExpress is installed and licensed. Search, delete/archive policy, activity events and cross-record workflow transactions remain later work; the presence of stores alone is not end-to-end acceptance.
+Application use cases, search, activity transactions, and recoverable child archival now exist. The next vertical is the user-facing desktop presentation after DevExpress installation and licence verification; the presence of backend stores alone is not end-to-end acceptance.

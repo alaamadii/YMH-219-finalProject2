@@ -48,7 +48,8 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
             throw new ArgumentException("Project and milestone IDs are required.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Milestones.AsNoTracking().SingleOrDefaultAsync(
-            milestone => milestone.ProjectId == projectId && milestone.Id == milestoneId,
+            milestone => milestone.ProjectId == projectId && milestone.Id == milestoneId &&
+                milestone.ArchivedAtUtcTicks == null,
             cancellationToken);
         return row is null ? null : Rehydrate(row);
     }
@@ -63,6 +64,7 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var rows = await db.Milestones.AsNoTracking()
             .Where(milestone => milestone.ProjectId == projectId)
+            .Where(milestone => milestone.ArchivedAtUtcTicks == null)
             .OrderBy(milestone => milestone.Title)
             .ThenBy(milestone => milestone.Id)
             .Skip(offset)
@@ -82,6 +84,7 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Milestones
             .Where(row => row.Id == milestone.Id && row.ProjectId == milestone.ProjectId &&
+                row.ArchivedAtUtcTicks == null &&
                 row.Revision == expectedRevision &&
                 db.Projects.Any(project => project.Id == milestone.ProjectId &&
                     project.Lifecycle != (int)ProjectLifecycle.Archived))

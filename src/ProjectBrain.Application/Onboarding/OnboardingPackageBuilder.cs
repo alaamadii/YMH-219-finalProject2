@@ -17,7 +17,8 @@ public static class OnboardingPackageBuilder
         IReadOnlyList<KnowledgeEntry> knowledge,
         IReadOnlyList<TechnicalDecision> decisions,
         IReadOnlyList<EvidenceReference> evidence,
-        DateTimeOffset exportedAtUtc)
+        DateTimeOffset exportedAtUtc,
+        IReadOnlyList<OnboardingKnowledgeTag>? knowledgeTags = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(milestones);
@@ -87,7 +88,10 @@ public static class OnboardingPackageBuilder
                 item.Status,
                 item.CreatedAtUtc,
                 item.UpdatedAtUtc)).ToArray(),
-            evidence.Select(item => BuildEvidence(item, Clean, findings)).ToArray());
+            evidence.Select(item => BuildEvidence(item, Clean, findings)).ToArray(),
+            (knowledgeTags ?? []).Select(item => new OnboardingKnowledgeTag(
+                item.KnowledgeId,
+                new KnowledgeTag(item.Name).Name)).ToArray());
 
         var remainingRisks = OnboardingPackageValidator.Validate(package);
         if (remainingRisks.Count > 0)

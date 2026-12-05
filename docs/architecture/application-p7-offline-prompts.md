@@ -1,6 +1,6 @@
 # P7 offline prompt generation
 
-**Status:** Implemented and locally verified on `feat/complete-persistence-services`; PR/CI review and UI integration remain pending.
+**Status:** Backend implementation merged in PR #17; UI integration remains pending.
 
 ## Contract
 

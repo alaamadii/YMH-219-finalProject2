@@ -1,6 +1,6 @@
 # P3.3 offline project dashboard read model
 
-**Status:** UI-independent dashboard composition is implemented and locally verified on `feat/complete-persistence-services`; DevExpress presentation and manual UI acceptance remain blocked.
+**Status:** UI-independent dashboard composition merged in PR #17; DevExpress presentation and manual UI acceptance remain blocked.
 
 `ProjectDashboardService` composes one selected project's persisted project record, exact task progress, milestone counts, blockers, deterministic next actions, recent immutable activity, and last-update time. It makes no AI or network call. Completed and Verified remain separate counts, blockers retain their recorded reasons, and every source query is project-scoped.
 

@@ -1,6 +1,6 @@
 # P3.1 project workspace application service
 
-**Status:** Implemented and locally verified on `feat/complete-persistence-services`; PR/CI review pending. No desktop UI is included.
+**Status:** Backend implementation merged in PR #17. No desktop UI is included.
 
 ## Use cases
 

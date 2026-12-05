@@ -14,18 +14,18 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P1.4 | Domain rules, progress, UML review | P1.3 | Merged [PR #8](https://github.com/alaamadii/theProbrain/pull/8); development phase remains deferred |
 | P2.1 | Database schema and mappings | P1 | Merged [PR #9](https://github.com/alaamadii/theProbrain/pull/9); hardened in merged PR #15 |
 | P2.2 | Migrations and initialization | P2.1 | Merged [PR #10](https://github.com/alaamadii/theProbrain/pull/10); snapshot/upgrade/recovery hardening merged in PR #15 |
-| P2.3 | Repository and transaction slices | P2.2 | PRs [#11](https://github.com/alaamadii/theProbrain/pull/11)–[#15](https://github.com/alaamadii/theProbrain/pull/15) merged for project/task; remaining content stores implemented locally with 76 passing tests, PR pending |
-| P3.1 | Project workspace application service | P2 | Implemented locally with real-SQLite tests on `feat/complete-persistence-services`; PR/CI review pending |
+| P2.3 | Repository and transaction slices | P2.2 | Project/task work merged through PR #15; remaining content stores merged in [PR #17](https://github.com/alaamadii/theProbrain/pull/17) |
+| P3.1 | Project workspace application service | P2 | Backend merged in PR #17 with real-SQLite tests; UI pending |
 | P3.2–P3.3 | DevExpress desktop shell and overview | P3.1 | Backend dashboard read model and 11.01 ms representative benchmark implemented locally; presentation remains blocked on DevExpress installation/licence verification |
-| P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core milestone/task orchestration implemented locally with 111 passing tests; delete/archive policy and UI pending |
-| P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
-| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags and project-scoped search implemented locally with 116 passing tests; delete/archive policy and UI pending |
-| P6.1–P6.3 | Timeline and project memory | P4/P5 | Transactional activity model, migration and filtered reads implemented locally with 109 passing tests; UI and PR/CI review pending |
-| P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Implemented locally with 90 passing tests; PR/CI review pending |
+| P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core orchestration and recoverable milestone/task archive policy implemented locally with 119 passing tests; UI pending |
+| P4.3 | Deterministic What's Next | P2 task persistence | Backend merged in PR #17; UI pending |
+| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags/search, recoverable archival, and onboarding tag transfer implemented locally with 120 passing tests; UI pending |
+| P6.1–P6.3 | Timeline and project memory | P4/P5 | Transactional activity model, migration and filtered reads merged in PR #17; UI pending |
+| P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Backend merged in PR #17; UI pending |
 | P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |
-| P8.1–P8.3 | Optional OpenAI provider, approval gate and protected credential | P7 | Core implemented locally with 106 passing tests; consent/settings UI, live-account verification, and PR/CI review pending |
-| P9.1–P9.3 | Brief, sanitized onboarding JSON and transactional import | Persisted project content/P4 | Core implemented locally with 97 passing tests; preview/import UI and PR/CI review pending |
-| P10.1 | Validated database backup/restore core | P2 | Implemented locally with 93 passing tests; recovery UI/manual Windows fault testing pending |
+| P8.1–P8.3 | Optional OpenAI provider, approval gate and protected credential | P7 | Core merged in PR #17; consent/settings UI and live-account verification pending |
+| P9.1–P9.3 | Brief, sanitized onboarding JSON and transactional import | Persisted project content/P4 | v1 core merged in PR #17; schema v2 tag transfer and safe v1 compatibility added locally with 120 passing tests; preview/import UI pending |
+| P10.1 | Validated database backup/restore core | P2 | Core merged in PR #17; recovery UI/manual Windows fault testing pending |
 | P10.2–P10.4 | Threat model, fault injection and release security | P8/P9/P10.1 | Threat model, limitations, migration, troubleshooting and readiness docs implemented locally; permission/disk-full fault testing remains pending |
 | P11.1–P11.4 | Full UI acceptance and release | All | Release notes and Turkish report drafts exist; UI, screenshots, packaging and F01–F11 acceptance remain blocked |
 

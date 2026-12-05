@@ -14,7 +14,8 @@ public sealed record OnboardingPackage(
     IReadOnlyList<OnboardingDependency> Dependencies,
     IReadOnlyList<OnboardingKnowledge> Knowledge,
     IReadOnlyList<OnboardingDecision> Decisions,
-    IReadOnlyList<OnboardingEvidence> Evidence);
+    IReadOnlyList<OnboardingEvidence> Evidence,
+    IReadOnlyList<OnboardingKnowledgeTag>? KnowledgeTags = null);
 
 public sealed record OnboardingProject(
     Guid Id,
@@ -56,6 +57,8 @@ public sealed record OnboardingKnowledge(
     string Content,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc);
+
+public sealed record OnboardingKnowledgeTag(Guid KnowledgeId, string Name);
 
 public sealed record OnboardingDecision(
     Guid Id,
