@@ -45,7 +45,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [Turkish university report draft](university-report-tr.md)
 
 ## Planned, not yet implemented
-DevExpress WinForms UI, workflow deletion/archive decisions, knowledge tags, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
+DevExpress WinForms UI, workflow deletion/archive decisions, onboarding tag transfer, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.

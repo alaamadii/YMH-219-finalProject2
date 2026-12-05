@@ -262,6 +262,48 @@ public sealed class ProjectContentStoreTests
         }
     }
 
+    [Fact]
+    public async Task KnowledgeTags_EnforceOwnershipArchiveAndNormalizedDatabaseValues()
+    {
+        var database = await TestDatabase.CreateAsync();
+        try
+        {
+            var first = SoftwareProject.Create("First", now: T0);
+            var second = SoftwareProject.Create("Second", now: T0);
+            var projects = new SqliteProjectRepository(database.Factory);
+            await projects.AddAsync(first);
+            await projects.AddAsync(second);
+            var knowledge = KnowledgeEntry.Create(first.Id, "Setup", "Build", T0);
+            await new SqliteKnowledgeEntryStore(database.Factory).AddAsync(knowledge);
+            var tags = new SqliteKnowledgeTagStore(database.Factory);
+
+            await tags.ReplaceAsync(
+                first.Id, knowledge.Id, [new KnowledgeTag("architecture")], T0);
+            Assert.Single(await tags.ListAsync(first.Id, knowledge.Id));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tags.ReplaceAsync(
+                second.Id, knowledge.Id, [new KnowledgeTag("cross-project")], T0));
+
+            await using (var db = database.Factory.CreateDbContext())
+            {
+                db.KnowledgeTags.Add(new KnowledgeTagRow
+                {
+                    ProjectId = first.Id,
+                    KnowledgeId = knowledge.Id,
+                    Name = "UPPERCASE"
+                });
+                await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            }
+
+            await database.ArchiveAsync(first.Id);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => tags.ReplaceAsync(
+                first.Id, knowledge.Id, [new KnowledgeTag("archived")], T0));
+        }
+        finally
+        {
+            database.Dispose();
+        }
+    }
+
     private sealed class TestDatabase : IDisposable
     {
         private TestDatabase(string root, ProjectBrainContextFactory factory)

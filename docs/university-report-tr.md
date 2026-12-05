@@ -43,7 +43,7 @@ erDiagram
   PROJECTS ||--o{ ACTIVITY_EVENTS : records
 ```
 
-SQLite şeması dört ileri yönlü migration ile yönetilir. Yabancı anahtarlar, CHECK kısıtları, proje kapsamı ve optimistic concurrency revision alanları veri bütünlüğünü korur. Başlatma sırasında bütünlük kontrolü ve migration öncesi çevrim içi yedek alınır.
+SQLite şeması beş ileri yönlü migration ile yönetilir. Yabancı anahtarlar, CHECK kısıtları, proje kapsamı, normalize bilgi etiketleri ve optimistic concurrency revision alanları veri bütünlüğünü korur. Başlatma sırasında bütünlük kontrolü ve migration öncesi çevrim içi yedek alınır.
 
 ## Yapay zekâ ve güvenlik
 
@@ -53,11 +53,11 @@ SQLite şeması dört ileri yönlü migration ile yönetilir. Yabancı anahtarla
 
 ## Test ve performans
 
-2026-12-04 tarihinde Release derlemesi sıfır uyarıyla tamamlanmış, 114 otomatik test geçmiştir. Testler domain kuralları, gerçek SQLite migration/yeniden başlatma, proje izolasyonu, concurrency, bağımlılık döngüleri, timeline, yedek/geri yükleme, onboarding round-trip ve sahte HTTP ile OpenAI hata durumlarını kapsar. 150 görev ve 20 kilometre taşı içeren temsili veri kümesinde sıcak dashboard backend çağrısı 11,01 ms ölçülmüştür.
+2026-12-05 tarihinde Release derlemesi sıfır uyarıyla tamamlanmış, 116 otomatik test geçmiştir. Testler domain kuralları, gerçek SQLite migration/yeniden başlatma, proje izolasyonu, concurrency, bağımlılık döngüleri, bilgi etiketleri, timeline, yedek/geri yükleme, onboarding round-trip ve sahte HTTP ile OpenAI hata durumlarını kapsar. 150 görev ve 20 kilometre taşı içeren temsili veri kümesinde sıcak dashboard backend çağrısı 11,01 ms ölçülmüştür.
 
 ## Mevcut sınırlamalar ve gelecek çalışma
 
-DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik, kurtarma/izin hata senaryoları, knowledge tags ve alt kayıt arşivleme politikası tamamlanmalıdır.
+DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik, kurtarma/izin hata senaryoları, onboarding etiket aktarımı ve alt kayıt arşivleme politikası tamamlanmalıdır.
 
 ## Ekran görüntüleri
 

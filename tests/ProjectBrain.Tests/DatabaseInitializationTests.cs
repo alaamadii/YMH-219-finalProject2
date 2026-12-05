@@ -22,13 +22,13 @@ public sealed class DatabaseInitializationTests
             await using (var db = new ProjectBrainDbContext(LocalDatabase.Options(path)))
             {
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-                Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
+                Assert.Equal(5, (await db.Database.GetAppliedMigrationsAsync()).Count());
                 Assert.False(db.Database.HasPendingModelChanges());
                 Assert.True(await db.Database.CanConnectAsync());
             }
             await LocalDatabase.InitializeAsync(path);
             await using var reopened = new ProjectBrainDbContext(LocalDatabase.Options(path));
-            Assert.Equal(4, (await reopened.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(5, (await reopened.Database.GetAppliedMigrationsAsync()).Count());
             await reopened.Database.OpenConnectionAsync();
             await using var journal = reopened.Database.GetDbConnection().CreateCommand();
             journal.CommandText = "PRAGMA journal_mode";
@@ -58,7 +58,7 @@ public sealed class DatabaseInitializationTests
         {
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => LocalDatabase.InitializeAsync(path)));
             await using var db = new ProjectBrainDbContext(LocalDatabase.Options(path));
-            Assert.Equal(4, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(5, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.True(await db.Database.CanConnectAsync());
         }
         finally
@@ -145,8 +145,9 @@ public sealed class DatabaseInitializationTests
             var decision = await upgraded.Decisions.AsNoTracking().SingleAsync(d => d.Id == decisionId);
             Assert.Equal("Rationale", decision.Rationale);
             Assert.Equal(1, decision.Revision);
-            Assert.Equal(4, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(5, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
             Assert.Empty(await upgraded.ActivityEvents.AsNoTracking().ToListAsync());
+            Assert.Empty(await upgraded.KnowledgeTags.AsNoTracking().ToListAsync());
 
             var backupPath = Assert.Single(Directory.GetFiles(root, "*.pre-migration-*.bak"));
             await using var backup = new SqliteConnection($"Data Source={backupPath};Mode=ReadOnly");

@@ -18,6 +18,6 @@ Top-level fields:
 
 Every section is limited to 5,000 records. IDs must be nonempty and unique, all ownership IDs must equal the exported project, dependency graphs must be valid and acyclic, and referenced milestone/task IDs must exist in the package.
 
-Export performs conservative secret-risk redaction and reports findings for preview. Evidence URLs containing recognized credential patterns fail export. API credentials, settings, activity history, database metadata, unrelated projects, and local machine paths are not format fields.
+Export performs conservative secret-risk redaction and reports findings for preview. Evidence URLs containing recognized credential patterns fail export. API credentials, settings, knowledge tags, activity history, database metadata, unrelated projects, and local machine paths are not v1 format fields.
 
 Import reparses and revalidates the complete document, rejects reparse-point sources, and inserts all records transactionally under a new project ID and new child IDs. It never overwrites an existing project. One local import activity event is recorded; historical activity is not invented or transferred.

@@ -6,6 +6,7 @@ Production initialization uses EF Core migrations, never `EnsureCreated`. The su
 2. `20261105061737_HardenPersistenceModel`
 3. `20261203165021_CompleteProjectContentPersistence`
 4. `20261204151534_AddActivityTimeline`
+5. `20261205075437_AddKnowledgeTags`
 
 Before applying pending migrations to an existing database, initialization runs `PRAGMA quick_check` and creates a SQLite online pre-migration backup. Migration failure is fail-closed. Existing activity history is not inferred when the timeline table is added.
 

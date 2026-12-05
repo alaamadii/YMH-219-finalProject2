@@ -63,6 +63,15 @@ public sealed class KnowledgeRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public List<KnowledgeTagRow> Tags { get; set; } = [];
+}
+
+public sealed class KnowledgeTagRow
+{
+    public Guid ProjectId { get; set; }
+    public Guid KnowledgeId { get; set; }
+    public string Name { get; set; } = "";
+    public KnowledgeRow Knowledge { get; set; } = null!;
 }
 
 public sealed class DecisionRow

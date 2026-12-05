@@ -14,7 +14,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
 - A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
-- UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, decisions, evidence, and project-scoped search.
+- UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, normalized knowledge tags, decisions, evidence, and project-scoped search.
 - An offline project dashboard read model with truthful bounded states, progress, blockers, deterministic actions, recent activity, and a documented representative benchmark.
 - Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
 - Immutable project-scoped activity events recorded transactionally with successful mutations and exposed through bounded timeline filters.
@@ -25,7 +25,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, child-record delete/archive workflow decisions, knowledge tags, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-03, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, child-record delete/archive workflow decisions, onboarding tag transfer, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-05, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

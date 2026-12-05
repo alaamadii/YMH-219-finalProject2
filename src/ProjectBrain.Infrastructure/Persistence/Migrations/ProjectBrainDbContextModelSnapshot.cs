@@ -222,6 +222,28 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.KnowledgeTagRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("KnowledgeId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProjectId", "KnowledgeId", "Name");
+
+                    b.HasIndex("ProjectId", "Name");
+
+                    b.ToTable("knowledge_tags", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_knowledge_tag_name", "length(Name) BETWEEN 1 AND 40 AND Name = lower(trim(Name))");
+                        });
+                });
+
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.MilestoneRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -456,6 +478,18 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.KnowledgeTagRow", b =>
+                {
+                    b.HasOne("ProjectBrain.Infrastructure.Persistence.KnowledgeRow", "Knowledge")
+                        .WithMany("Tags")
+                        .HasForeignKey("ProjectId", "KnowledgeId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Knowledge");
+                });
+
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.MilestoneRow", b =>
                 {
                     b.HasOne("ProjectBrain.Infrastructure.Persistence.ProjectRow", "Project")
@@ -501,6 +535,11 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Navigation("Milestone");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.KnowledgeRow", b =>
+                {
+                    b.Navigation("Tags");
                 });
 
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ProjectRow", b =>

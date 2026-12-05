@@ -19,7 +19,7 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P3.2–P3.3 | DevExpress desktop shell and overview | P3.1 | Backend dashboard read model and 11.01 ms representative benchmark implemented locally; presentation remains blocked on DevExpress installation/licence verification |
 | P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core milestone/task orchestration implemented locally with 111 passing tests; delete/archive policy and UI pending |
 | P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
-| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows and project-scoped search implemented locally with 111 passing tests; tags, delete/archive policy, and UI pending |
+| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags and project-scoped search implemented locally with 116 passing tests; delete/archive policy and UI pending |
 | P6.1–P6.3 | Timeline and project memory | P4/P5 | Transactional activity model, migration and filtered reads implemented locally with 109 passing tests; UI and PR/CI review pending |
 | P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Implemented locally with 90 passing tests; PR/CI review pending |
 | P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |

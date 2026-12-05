@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ProjectBrain.Domain.Knowledge;
 
 namespace ProjectBrain.Infrastructure.Persistence;
 
@@ -10,6 +11,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
     public DbSet<TaskRow> Tasks => Set<TaskRow>();
     public DbSet<TaskDependencyRow> TaskDependencies => Set<TaskDependencyRow>();
     public DbSet<KnowledgeRow> Knowledge => Set<KnowledgeRow>();
+    public DbSet<KnowledgeTagRow> KnowledgeTags => Set<KnowledgeTagRow>();
     public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
     public DbSet<EvidenceRow> Evidence => Set<EvidenceRow>();
     public DbSet<ActivityEventRow> ActivityEvents => Set<ActivityEventRow>();
@@ -90,11 +92,24 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_knowledge_revision", "Revision > 0");
             });
             b.HasKey(x => x.Id);
+            b.HasAlternateKey(x => new { x.ProjectId, x.Id });
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
             b.Property(x => x.Content).HasMaxLength(12000).IsRequired();
             b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.UpdatedAtUtc });
+        });
+        modelBuilder.Entity<KnowledgeTagRow>(b =>
+        {
+            b.ToTable("knowledge_tags", t =>
+                t.HasCheckConstraint("ck_knowledge_tag_name", "length(Name) BETWEEN 1 AND 40 AND Name = lower(trim(Name))"));
+            b.HasKey(x => new { x.ProjectId, x.KnowledgeId, x.Name });
+            b.Property(x => x.Name).HasMaxLength(KnowledgeTag.MaximumLength).IsRequired();
+            b.HasOne(x => x.Knowledge).WithMany(x => x.Tags)
+                .HasForeignKey(x => new { x.ProjectId, x.KnowledgeId })
+                .HasPrincipalKey(x => new { x.ProjectId, x.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.ProjectId, x.Name });
         });
         modelBuilder.Entity<DecisionRow>(b =>
         {

@@ -102,7 +102,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P5.3 EvidenceReference: links to commits/PRs/tests/docs, source type, user-entered vs independently checked distinction; no false verification.
 - P5.4 UI details, validation and project isolation tests.
 **Exit:** notes and decisions searchable, evidence visibly labeled, no cross-project leakage.
-**Current:** Knowledge and decision workflows, project-scoped search, and immutable user-entered evidence references are implemented and locally verified. Tags, archive/delete policy, evidence trust presentation, and UI remain pending.
+**Current:** Knowledge and decision workflows, normalized project-scoped tags/search, and immutable user-entered evidence references are implemented and locally verified. Archive/delete policy, onboarding tag transfer, evidence trust presentation, and UI remain pending.
 
 ### P6 — Timeline and persistent project memory
 **Goal:** restart and immediately recover important project history.

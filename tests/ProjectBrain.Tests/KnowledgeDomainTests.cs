@@ -5,6 +5,16 @@ namespace ProjectBrain.Tests;
 
 public sealed class KnowledgeDomainTests
 {
+    [Fact]
+    public void KnowledgeTag_NormalizesAndRejectsUnsafeCharacters()
+    {
+        Assert.Equal("dotnet-10", new KnowledgeTag(" DOTNET-10 ").Name);
+        Assert.Equal("architecture.core", new KnowledgeTag("architecture.core").Name);
+        Assert.Throws<ArgumentException>(() => new KnowledgeTag("two words"));
+        Assert.Throws<ArgumentException>(() => new KnowledgeTag(""));
+        Assert.Throws<ArgumentException>(() => new KnowledgeTag(new string('x', 41)));
+    }
+
     private static readonly Guid ProjectId = Guid.Parse("dce7d9e4-571e-4a24-bdc5-67caa0375c77");
     private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
 
