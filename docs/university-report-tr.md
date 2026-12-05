@@ -53,11 +53,11 @@ SQLite şeması beş ileri yönlü migration ile yönetilir. Yabancı anahtarlar
 
 ## Test ve performans
 
-2026-12-05 tarihinde Release derlemesi sıfır uyarıyla tamamlanmış, 120 otomatik test geçmiştir. Testler domain kuralları, gerçek SQLite migration/yeniden başlatma, proje izolasyonu, concurrency, bağımlılık döngüleri, geri alınabilir alt kayıt arşivleme, bilgi etiketi aktarımı, timeline, yedek/geri yükleme, onboarding v1/v2 round-trip ve sahte HTTP ile OpenAI hata durumlarını kapsar. 150 görev ve 20 kilometre taşı içeren temsili veri kümesinde sıcak dashboard backend çağrısı 11,01 ms ölçülmüştür.
+2026-12-05 tarihinde Release derlemesi sıfır uyarıyla tamamlanmış, 131 otomatik test geçmiştir. Testler domain kuralları, gerçek SQLite migration/yeniden başlatma, proje izolasyonu, concurrency, bağımlılık döngüleri, geri alınabilir alt kayıt arşivleme, bilgi etiketi aktarımı, timeline, yedek/geri yükleme, erişilemeyen yollar, benzetimli disk doluluğu/yazma hataları, başlatma kesintisi ve değiştirme sonrası otomatik geri alma, onboarding v1/v2 round-trip ve sahte HTTP ile OpenAI hata durumlarını kapsar. 150 görev ve 20 kilometre taşı içeren temsili veri kümesinde sıcak dashboard backend çağrısı 11,01 ms ölçülmüştür.
 
 ## Mevcut sınırlamalar ve gelecek çalışma
 
-DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik ile kurtarma/izin hata senaryoları tamamlanmalıdır.
+DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik, temiz makine ve gerçek Windows ACL/izin senaryoları tamamlanmalıdır.
 
 ## Ekran görüntüleri
 

@@ -39,7 +39,7 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
 - Strict single-project onboarding JSON v2 with sanitization, bounds, knowledge-tag remapping, v1 import compatibility, new-identity import, and no overwrite.
-- 120 automated unit and real-SQLite tests as of 2026-12-05.
+- 131 automated unit and real-SQLite tests as of 2026-12-05.
 
 ## Unimplemented release boundary
 

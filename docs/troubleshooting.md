@@ -16,6 +16,8 @@ Preserve the active database and generated `.pre-migration-*.bak` file. Do not u
 
 Restore accepts a `.bak` file with valid SQLite integrity and the exact supported migration set. Corrupt, older-schema, reparse-point, and active-database paths are rejected before replacement.
 
+If copying, validation, interruption, or replacement fails, the service removes partial temporary files. A failure after replacement triggers an atomic rollback to the pre-operation active database and revalidates it. If both restore and rollback fail, preserve the reported `pre-restore` safety backup and stop; do not retry destructively.
+
 ## OpenAI enhancement is unavailable
 
 The offline draft remains usable. Missing credentials, approval, secret findings, authentication, rate limiting, timeout, cancellation, malformed output, and provider failures preserve the local draft. Never paste the key into logs or project content.
@@ -29,4 +31,4 @@ The offline draft remains usable. Missing credentials, approval, secret findings
 - No team accounts, cloud sync, GitHub sync, telemetry, or autonomous coding.
 - Dashboard progress is suppressed if its conservative 200-row task/milestone bound is reached.
 - Onboarding schema v1 remains import-only compatibility and contains no knowledge tags. Both v1 and v2 exclude activity history and protected settings.
-- Screenshots, clean-machine startup, permission faults, and full UI accessibility are unverified.
+- Screenshots, clean-machine startup, manual Windows ACL faults, and full UI accessibility are unverified. Inaccessible-path and deterministic write/interruption faults are covered automatically.
