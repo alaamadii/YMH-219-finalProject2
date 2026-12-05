@@ -11,12 +11,22 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
     private const int AutomaticBackupRetention = 5;
     private readonly string databasePath;
     private readonly TimeProvider timeProvider;
+    private readonly Action<DatabaseRecoveryFaultPoint>? injectFault;
 
     public LocalDatabaseRecoveryService(string databasePath, TimeProvider? timeProvider = null)
+        : this(databasePath, timeProvider, null)
+    {
+    }
+
+    internal LocalDatabaseRecoveryService(
+        string databasePath,
+        TimeProvider? timeProvider,
+        Action<DatabaseRecoveryFaultPoint>? injectFault)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         this.databasePath = Path.GetFullPath(databasePath);
         this.timeProvider = timeProvider ?? TimeProvider.System;
+        this.injectFault = injectFault;
     }
 
     public async Task<DatabaseBackupResult> CreateBackupAsync(
@@ -35,14 +45,21 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
 
         try
         {
-            await CopyDatabaseOnlineAsync(databasePath, backupPath, cancellationToken);
+            await CopyDatabaseOnlineAsync(
+                databasePath,
+                backupPath,
+                DatabaseRecoveryFaultPoint.BackupDestinationCreated,
+                completedFaultPoint: null,
+                cancellationToken);
             await ValidateDatabaseAsync(backupPath, requireCurrentSchema: true, cancellationToken);
+            DeleteDatabaseSidecars(backupPath);
             var file = new FileInfo(backupPath);
             return new DatabaseBackupResult(backupPath, timeProvider.GetUtcNow(), file.Length);
         }
         catch
         {
-            DeleteExactFileIfPresent(backupPath);
+            TryDeleteExactFile(backupPath);
+            TryDeleteDatabaseSidecars(backupPath);
             throw;
         }
     }
@@ -62,32 +79,83 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
             "-" + Guid.NewGuid().ToString("N");
         var safetyBackupPath = databasePath + ".pre-restore-" + token + ".bak";
         var temporaryPath = databasePath + ".restore-" + token + ".tmp";
+        var rollbackPath = databasePath + ".restore-" + token + ".rollback";
 
         await using (var operationLock = await LocalDatabase.AcquireDatabaseLockAsync(databasePath, cancellationToken))
         {
             EnsureSourceDatabaseExists();
+            var activeReplaced = false;
             try
             {
-                await CopyDatabaseOnlineAsync(databasePath, safetyBackupPath, cancellationToken);
+                await CopyDatabaseOnlineAsync(
+                    databasePath,
+                    safetyBackupPath,
+                    destinationCreatedFaultPoint: null,
+                    DatabaseRecoveryFaultPoint.RestoreSafetyBackupCompleted,
+                    cancellationToken);
                 await ValidateDatabaseAsync(safetyBackupPath, requireCurrentSchema: true, cancellationToken);
-                await CopyDatabaseOnlineAsync(sourceBackupPath, temporaryPath, cancellationToken);
+                DeleteDatabaseSidecars(safetyBackupPath);
+                await CopyDatabaseOnlineAsync(
+                    sourceBackupPath,
+                    temporaryPath,
+                    DatabaseRecoveryFaultPoint.RestoreTemporaryDestinationCreated,
+                    completedFaultPoint: null,
+                    cancellationToken);
                 await ValidateDatabaseAsync(temporaryPath, requireCurrentSchema: true, cancellationToken);
+                DeleteDatabaseSidecars(temporaryPath);
 
                 await CheckpointAndCloseAsync(databasePath, cancellationToken);
                 SqliteConnection.ClearAllPools();
                 DeleteExactFileIfPresent(databasePath + "-wal");
                 DeleteExactFileIfPresent(databasePath + "-shm");
-                File.Replace(temporaryPath, databasePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                Inject(DatabaseRecoveryFaultPoint.BeforeActiveReplace);
+                File.Replace(temporaryPath, databasePath, rollbackPath, ignoreMetadataErrors: true);
+                activeReplaced = true;
+                Inject(DatabaseRecoveryFaultPoint.AfterActiveReplace);
+                await ValidateDatabaseAsync(databasePath, requireCurrentSchema: true, cancellationToken);
+                DeleteExactFileIfPresent(rollbackPath);
             }
-            catch
+            catch (Exception operationException)
             {
-                DeleteExactFileIfPresent(temporaryPath);
-                throw;
+                Exception? rollbackException = null;
+                if (activeReplaced && File.Exists(rollbackPath))
+                {
+                    try
+                    {
+                        SqliteConnection.ClearAllPools();
+                        TryDeleteExactFile(databasePath + "-wal");
+                        TryDeleteExactFile(databasePath + "-shm");
+                        File.Replace(rollbackPath, databasePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                        await ValidateDatabaseAsync(
+                            databasePath,
+                            requireCurrentSchema: true,
+                            CancellationToken.None);
+                        activeReplaced = false;
+                    }
+                    catch (Exception exception)
+                    {
+                        rollbackException = exception;
+                    }
+                }
+
+                TryDeleteExactFile(temporaryPath);
+                TryDeleteDatabaseSidecars(temporaryPath);
+                if (rollbackException is null)
+                {
+                    TryDeleteExactFile(rollbackPath);
+                    TryDeleteDatabaseSidecars(rollbackPath);
+                    TryDeleteExactFile(safetyBackupPath);
+                    TryDeleteDatabaseSidecars(safetyBackupPath);
+                    throw;
+                }
+
+                throw new InvalidOperationException(
+                    $"Restore failed and automatic rollback also failed. Preserve the safety backup at '{safetyBackupPath}'.",
+                    new AggregateException(operationException, rollbackException));
             }
         }
 
-        await ValidateDatabaseAsync(databasePath, requireCurrentSchema: true, cancellationToken);
-        PruneAutomaticBackups();
+        TryPruneAutomaticBackups();
         return new DatabaseRestoreResult(sourceBackupPath, safetyBackupPath, restoredAtUtc);
     }
 
@@ -119,9 +187,11 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
             throw new InvalidDataException("Backup schema is not the current supported migration set.");
     }
 
-    private static async Task CopyDatabaseOnlineAsync(
+    private async Task CopyDatabaseOnlineAsync(
         string sourcePath,
         string destinationPath,
+        DatabaseRecoveryFaultPoint? destinationCreatedFaultPoint,
+        DatabaseRecoveryFaultPoint? completedFaultPoint,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -131,8 +201,10 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
         await using var destination = CreateConnection(destinationPath, SqliteOpenMode.ReadWriteCreate);
         await source.OpenAsync(cancellationToken);
         await destination.OpenAsync(cancellationToken);
+        if (destinationCreatedFaultPoint.HasValue) Inject(destinationCreatedFaultPoint.Value);
         await Task.Run(() => source.BackupDatabase(destination), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        if (completedFaultPoint.HasValue) Inject(completedFaultPoint.Value);
     }
 
     private static async Task CheckpointAndCloseAsync(string path, CancellationToken cancellationToken)
@@ -163,19 +235,26 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
             throw new FileNotFoundException("The active database was not found.", databasePath);
     }
 
-    private void PruneAutomaticBackups()
+    private void TryPruneAutomaticBackups()
     {
-        var directory = Path.GetDirectoryName(databasePath);
-        var fileName = Path.GetFileName(databasePath);
-        if (directory is null || !Directory.Exists(directory)) return;
-        var backups = Directory.EnumerateFiles(directory, fileName + ".pre-restore-*.bak")
-            .Select(path => new FileInfo(path))
-            .OrderByDescending(file => file.CreationTimeUtc)
-            .ThenByDescending(file => file.Name, StringComparer.Ordinal)
-            .Skip(AutomaticBackupRetention)
-            .ToArray();
-        foreach (var backup in backups)
-            backup.Delete();
+        try
+        {
+            var directory = Path.GetDirectoryName(databasePath);
+            var fileName = Path.GetFileName(databasePath);
+            if (directory is null || !Directory.Exists(directory)) return;
+            var backups = Directory.EnumerateFiles(directory, fileName + ".pre-restore-*.bak")
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.CreationTimeUtc)
+                .ThenByDescending(file => file.Name, StringComparer.Ordinal)
+                .Skip(AutomaticBackupRetention)
+                .ToArray();
+            foreach (var backup in backups)
+                backup.Delete();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Retention cleanup must not turn a successfully committed restore into a reported failure.
+        }
     }
 
     private static SqliteConnection CreateConnection(string path, SqliteOpenMode mode) => new(
@@ -201,4 +280,39 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
     {
         if (File.Exists(path)) File.Delete(path);
     }
+
+    private static void TryDeleteExactFile(string path)
+    {
+        try
+        {
+            DeleteExactFileIfPresent(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup must not hide the original operation or rollback failure.
+        }
+    }
+
+    private static void DeleteDatabaseSidecars(string path)
+    {
+        DeleteExactFileIfPresent(path + "-wal");
+        DeleteExactFileIfPresent(path + "-shm");
+    }
+
+    private static void TryDeleteDatabaseSidecars(string path)
+    {
+        TryDeleteExactFile(path + "-wal");
+        TryDeleteExactFile(path + "-shm");
+    }
+
+    private void Inject(DatabaseRecoveryFaultPoint point) => injectFault?.Invoke(point);
+}
+
+internal enum DatabaseRecoveryFaultPoint
+{
+    BackupDestinationCreated,
+    RestoreSafetyBackupCompleted,
+    RestoreTemporaryDestinationCreated,
+    BeforeActiveReplace,
+    AfterActiveReplace
 }

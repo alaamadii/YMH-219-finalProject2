@@ -228,6 +228,73 @@ public sealed class DatabaseInitializationTests
         }
     }
 
+    [Theory]
+    [InlineData((int)DatabaseInitializationFaultPoint.PreMigrationBackupDestinationCreated)]
+    [InlineData((int)DatabaseInitializationFaultPoint.AfterPreMigrationBackup)]
+    public async Task Initialize_SimulatedBackupFaultPreservesLegacyDatabaseAndCleansBackup(
+        int faultPointValue)
+    {
+        var faultPoint = (DatabaseInitializationFaultPoint)faultPointValue;
+        var root = CreateTemporaryDirectory();
+        var path = Path.Combine(root, "projectbrain.db");
+        var projectId = Guid.NewGuid();
+        try
+        {
+            await CreateInitialSchemaDatabaseAsync(path);
+            await using (var legacy = new ProjectBrainDbContext(LocalDatabase.Options(path)))
+            {
+                await legacy.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO projects (Id, Name, Description, Lifecycle, CreatedAtUtc, UpdatedAtUtc)
+                    VALUES ({projectId}, {"Preserved legacy"}, {""}, {0}, {UtcNow}, {UtcNow})
+                    """);
+            }
+
+            await Assert.ThrowsAsync<IOException>(() => LocalDatabase.InitializeAsync(
+                path,
+                point =>
+                {
+                    if (point == faultPoint)
+                        throw new IOException("Simulated disk-full or interruption failure.");
+                }));
+
+            Assert.Empty(Directory.GetFiles(root, "*.pre-migration-*"));
+            await using var connection = new SqliteConnection($"Data Source={path};Mode=ReadOnly");
+            await connection.OpenAsync();
+            await using var history = connection.CreateCommand();
+            history.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory";
+            Assert.Equal(1L, (long)(await history.ExecuteScalarAsync())!);
+            await using var project = connection.CreateCommand();
+            project.CommandText = "SELECT Name FROM projects WHERE Id = $id";
+            project.Parameters.AddWithValue("$id", projectId.ToString().ToUpperInvariant());
+            Assert.Equal("Preserved legacy", await project.ExecuteScalarAsync());
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task Initialize_PathBelowExistingFileFailsWithoutChangingBlocker()
+    {
+        var root = CreateTemporaryDirectory();
+        var blocker = Path.Combine(root, "not-a-directory");
+        try
+        {
+            await File.WriteAllTextAsync(blocker, "preserve");
+
+            await Assert.ThrowsAnyAsync<IOException>(() =>
+                LocalDatabase.InitializeAsync(Path.Combine(blocker, "projectbrain.db")));
+
+            Assert.Equal("preserve", await File.ReadAllTextAsync(blocker));
+            Assert.Single(Directory.GetFiles(root));
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
     private static readonly DateTimeOffset UtcNow =
         new(2026, 11, 5, 6, 0, 0, TimeSpan.Zero);
 

@@ -22,6 +22,6 @@ Original source IDs are never reused in the target workspace. Existing target pr
 
 ## Verification and limits
 
-Real-SQLite round-trip tests cover preview redaction, strict v2 file write/read, knowledge-tag remapping, safe v1 import, new identity mapping, relationship preservation, existing-target isolation, no-overwrite behavior, unknown JSON fields, 5 MiB bounds, cross-project rejection, invalid-tag and secret-risk rejection before writes, and deterministic project-brief semantics. The full suite contains 120 passing tests locally on 2026-12-05.
+Real-SQLite round-trip tests cover preview redaction, strict v2 file write/read, knowledge-tag remapping, safe v1 import, new identity mapping, relationship preservation, existing-target isolation, no-overwrite behavior, unknown JSON fields, 5 MiB bounds, cross-project rejection, invalid-tag and secret-risk rejection before writes, and deterministic project-brief semantics. The full suite contains 131 passing tests locally on 2026-12-05.
 
 The UI for selecting sections, previewing redactions, choosing files, confirming import, and resolving name conflicts remains pending. Pattern scanning is fallible and human preview is still required. No automatic repository files, credentials, personal settings, or external URL content are included.

@@ -14,4 +14,7 @@
     <ProjectReference Include="../ProjectBrain.Application/ProjectBrain.Application.csproj" />
     <ProjectReference Include="../ProjectBrain.Domain/ProjectBrain.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ProjectBrain.Tests" />
+  </ItemGroup>
 </Project>

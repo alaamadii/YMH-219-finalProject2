@@ -148,7 +148,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P10.3 Dependency audit, malformed inputs, exception paths, performance and UI responsiveness benchmarks.
 - P10.4 Security documentation, known limitations and release readiness checklist.
 **Exit:** verified restore, no silent data loss in tested scenarios, security controls documented with evidence.
-**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation and pre-restore safety backup. Threat model, limitations, migration, troubleshooting and release-readiness documents exist. User-facing recovery UI and permission/disk-full fault testing remain pending.
+**Current:** P10.1 core online backup and atomic restore operations are implemented and locally verified, including corrupt-input preservation, pre-restore safety backup, post-replacement rollback, deterministic write/interruption faults, artifact cleanup, serialization, and bounded retention. Threat model, limitations, migration, troubleshooting and release-readiness documents exist. User-facing recovery UI, clean-machine validation, and manual Windows ACL testing remain pending.
 
 ### P11 — End-to-end MVP acceptance and university handoff
 **Goal:** demonstrate complete user journeys in the real desktop app.

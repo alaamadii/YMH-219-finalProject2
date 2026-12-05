@@ -22,6 +22,7 @@ The repository contains the backend foundation merged through PR #17 plus the lo
 - Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
 - Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
 - Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
+- Recovery fault hardening with automatic post-replacement rollback, deterministic interruption/write-failure coverage, and temporary-artifact cleanup.
 - Deterministic project briefs and strict, sanitized, single-project onboarding JSON v2 with knowledge-tag transfer, transactional new-identity import, and safe v1 import compatibility.
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.

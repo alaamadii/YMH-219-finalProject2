@@ -34,7 +34,13 @@ public static class LocalDatabase
             .UseSqlite(builder.ToString(), sqlite => sqlite.CommandTimeout(30)).Options;
     }
 
-    public static async Task InitializeAsync(string databasePath, CancellationToken cancellationToken = default)
+    public static Task InitializeAsync(string databasePath, CancellationToken cancellationToken = default) =>
+        InitializeAsync(databasePath, injectFault: null, cancellationToken);
+
+    internal static async Task InitializeAsync(
+        string databasePath,
+        Action<DatabaseInitializationFaultPoint>? injectFault,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         var fullPath = Path.GetFullPath(databasePath);
@@ -71,15 +77,30 @@ public static class LocalDatabase
                     DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmssfff", System.Globalization.CultureInfo.InvariantCulture) +
                     "-" + Guid.NewGuid().ToString("N") + ".bak";
                 var source = (SqliteConnection)db.Database.GetDbConnection();
-                await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+                await using (var backup = new SqliteConnection(new SqliteConnectionStringBuilder
                 {
                     DataSource = backupPath,
                     Mode = SqliteOpenMode.ReadWriteCreate,
                     ForeignKeys = true,
                     Pooling = false
-                }.ToString());
-                await backup.OpenAsync(cancellationToken);
-                source.BackupDatabase(backup);
+                }.ToString()))
+                {
+                    try
+                    {
+                        await backup.OpenAsync(cancellationToken);
+                        injectFault?.Invoke(DatabaseInitializationFaultPoint.PreMigrationBackupDestinationCreated);
+                        source.BackupDatabase(backup);
+                        injectFault?.Invoke(DatabaseInitializationFaultPoint.AfterPreMigrationBackup);
+                    }
+                    catch
+                    {
+                        await backup.DisposeAsync();
+                        TryDeleteDatabaseArtifacts(backupPath);
+                        throw;
+                    }
+                }
+                TryDeleteFile(backupPath + "-wal");
+                TryDeleteFile(backupPath + "-shm");
             }
 
             // Versioned migrations; never use EnsureCreated on production data.
@@ -133,4 +154,29 @@ public static class LocalDatabase
             }
         }
     }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Preserve the original initialization failure.
+        }
+    }
+
+    private static void TryDeleteDatabaseArtifacts(string path)
+    {
+        TryDeleteFile(path);
+        TryDeleteFile(path + "-wal");
+        TryDeleteFile(path + "-shm");
+    }
+}
+
+internal enum DatabaseInitializationFaultPoint
+{
+    PreMigrationBackupDestinationCreated,
+    AfterPreMigrationBackup
 }
