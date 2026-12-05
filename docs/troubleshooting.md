@@ -23,7 +23,7 @@ The offline draft remains usable. Missing credentials, approval, secret findings
 ## Known limitations
 
 - No runnable DevExpress UI or installer yet.
-- No child-record archive/delete policy; onboarding schema v1 does not transfer knowledge tags.
+- Child records are recoverably archived and never hard-deleted; onboarding schema v1 does not transfer knowledge tags.
 - No database/backup encryption.
 - No automatic URL, commit, PR, or test verification.
 - No team accounts, cloud sync, GitHub sync, telemetry, or autonomous coding.

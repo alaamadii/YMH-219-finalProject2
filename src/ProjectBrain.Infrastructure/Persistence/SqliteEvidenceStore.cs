@@ -15,7 +15,8 @@ public sealed class SqliteEvidenceStore(IDbContextFactory<ProjectBrainDbContext>
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await PersistenceWriteGuard.EnsureWritableProjectAsync(db, evidence.ProjectId, cancellationToken);
         if (evidence.TaskId.HasValue && !await db.Tasks.AsNoTracking().AnyAsync(
-                task => task.ProjectId == evidence.ProjectId && task.Id == evidence.TaskId.Value,
+                task => task.ProjectId == evidence.ProjectId && task.Id == evidence.TaskId.Value &&
+                    task.ArchivedAtUtcTicks == null,
                 cancellationToken))
             throw new InvalidOperationException("Evidence task must exist in the same project.");
 
@@ -50,7 +51,8 @@ public sealed class SqliteEvidenceStore(IDbContextFactory<ProjectBrainDbContext>
             throw new ArgumentException("Project and evidence IDs are required.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Evidence.AsNoTracking().SingleOrDefaultAsync(
-            evidence => evidence.ProjectId == projectId && evidence.Id == evidenceId,
+            evidence => evidence.ProjectId == projectId && evidence.Id == evidenceId &&
+                evidence.ArchivedAtUtcTicks == null,
             cancellationToken);
         return row is null ? null : Rehydrate(row);
     }
@@ -65,6 +67,7 @@ public sealed class SqliteEvidenceStore(IDbContextFactory<ProjectBrainDbContext>
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var rows = await db.Evidence.AsNoTracking()
             .Where(evidence => evidence.ProjectId == projectId)
+            .Where(evidence => evidence.ArchivedAtUtcTicks == null)
             .OrderBy(evidence => evidence.Label)
             .ThenBy(evidence => evidence.Id)
             .Skip(offset)

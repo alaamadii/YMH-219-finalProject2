@@ -10,9 +10,10 @@ The repository currently contains the reviewed backend foundation plus a locally
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
 - Application-layer persistence contracts and immutable read models.
-- SQLite and EF Core 10 mappings, constraints, indexes, three versioned migrations, initialization, pre-migration backups, and WAL configuration.
+- SQLite and EF Core 10 mappings, constraints, indexes, six forward migrations, initialization, pre-migration backups, and WAL configuration.
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
+- Recoverable child-record archival for milestones, tasks, knowledge, decisions, and evidence, with active-query filtering, relationship guards, preserved tags, and transactional timeline events.
 - A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
 - UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, normalized knowledge tags, decisions, evidence, and project-scoped search.
 - An offline project dashboard read model with truthful bounded states, progress, blockers, deterministic actions, recent activity, and a documented representative benchmark.
@@ -25,7 +26,7 @@ The repository currently contains the reviewed backend foundation plus a locally
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, child-record delete/archive workflow decisions, onboarding tag transfer, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-05, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, onboarding tag transfer, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-05, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

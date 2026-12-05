@@ -17,9 +17,9 @@ This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acc
 | P2.3 | Repository and transaction slices | P2.2 | PRs [#11](https://github.com/alaamadii/theProbrain/pull/11)–[#15](https://github.com/alaamadii/theProbrain/pull/15) merged for project/task; remaining content stores implemented locally with 76 passing tests, PR pending |
 | P3.1 | Project workspace application service | P2 | Implemented locally with real-SQLite tests on `feat/complete-persistence-services`; PR/CI review pending |
 | P3.2–P3.3 | DevExpress desktop shell and overview | P3.1 | Backend dashboard read model and 11.01 ms representative benchmark implemented locally; presentation remains blocked on DevExpress installation/licence verification |
-| P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core milestone/task orchestration implemented locally with 111 passing tests; delete/archive policy and UI pending |
+| P4.1–P4.2/P4.4 | Task workflows, progress query and UI | P3 | Core orchestration and recoverable milestone/task archive policy implemented locally with 119 passing tests; UI pending |
 | P4.3 | Deterministic What's Next | P2 task persistence | Implemented locally with 83 passing tests; PR/CI review pending |
-| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags and project-scoped search implemented locally with 116 passing tests; delete/archive policy and UI pending |
+| P5.1–P5.4 | Knowledge, decisions, evidence | P3 | Core workflows, normalized tags/search, and recoverable child archival implemented locally with 119 passing tests; onboarding tag transfer and UI pending |
 | P6.1–P6.3 | Timeline and project memory | P4/P5 | Transactional activity model, migration and filtered reads implemented locally with 109 passing tests; UI and PR/CI review pending |
 | P7.1–P7.2 | Offline templates, bounded context and secret-risk redaction | Selected project/task context | Implemented locally with 90 passing tests; PR/CI review pending |
 | P7.3 | Prompt editor/copy/history UI | P7.1–P7.2/P3 | UI blocked on DevExpress; retention policy pending |

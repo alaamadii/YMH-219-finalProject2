@@ -16,7 +16,9 @@ public sealed class SqliteKnowledgeTagStore(IDbContextFactory<ProjectBrainDbCont
         ValidateIds(projectId, entryId);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.KnowledgeTags.AsNoTracking()
-            .Where(item => item.ProjectId == projectId && item.KnowledgeId == entryId)
+            .Where(item => item.ProjectId == projectId && item.KnowledgeId == entryId &&
+                db.Knowledge.Any(entry => entry.ProjectId == projectId &&
+                    entry.Id == entryId && entry.ArchivedAtUtcTicks == null))
             .OrderBy(item => item.Name)
             .Select(item => new KnowledgeTag(item.Name))
             .ToListAsync(cancellationToken);
@@ -38,7 +40,7 @@ public sealed class SqliteKnowledgeTagStore(IDbContextFactory<ProjectBrainDbCont
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await PersistenceWriteGuard.EnsureWritableProjectAsync(db, projectId, cancellationToken);
         if (!await db.Knowledge.AsNoTracking().AnyAsync(
-                item => item.ProjectId == projectId && item.Id == entryId,
+                item => item.ProjectId == projectId && item.Id == entryId && item.ArchivedAtUtcTicks == null,
                 cancellationToken))
             throw new InvalidOperationException("Knowledge entry does not exist in the selected project.");
         await db.KnowledgeTags
@@ -73,7 +75,9 @@ public sealed class SqliteKnowledgeTagStore(IDbContextFactory<ProjectBrainDbCont
         PersistenceWriteGuard.ValidatePage(projectId, limit, offset);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.KnowledgeTags.AsNoTracking()
-            .Where(item => item.ProjectId == projectId && item.Name == tag.Name)
+            .Where(item => item.ProjectId == projectId && item.Name == tag.Name &&
+                db.Knowledge.Any(entry => entry.ProjectId == projectId &&
+                    entry.Id == item.KnowledgeId && entry.ArchivedAtUtcTicks == null))
             .OrderBy(item => item.KnowledgeId)
             .Skip(offset)
             .Take(limit)

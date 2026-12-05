@@ -20,7 +20,8 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
             throw new ArgumentException("Project and task IDs are required.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Tasks.AsNoTracking().SingleOrDefaultAsync(
-            t => t.ProjectId == projectId && t.Id == taskId, cancellationToken);
+            t => t.ProjectId == projectId && t.Id == taskId && t.ArchivedAtUtcTicks == null,
+            cancellationToken);
         return row is null
             ? null
             : new VersionedAggregate<ProjectTask>(
@@ -53,6 +54,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Tasks
             .Where(t => t.Id == task.Id && t.ProjectId == task.ProjectId &&
+                t.ArchivedAtUtcTicks == null &&
                 t.Revision == expectedRevision &&
                 db.Projects.Any(p => p.Id == task.ProjectId &&
                     p.Lifecycle != (int)ProjectLifecycle.Archived))

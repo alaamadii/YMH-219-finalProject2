@@ -26,6 +26,7 @@ public sealed class MilestoneRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public long? ArchivedAtUtcTicks { get; set; }
     public ProjectRow Project { get; set; } = null!;
 }
 
@@ -43,6 +44,7 @@ public sealed class TaskRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public long? ArchivedAtUtcTicks { get; set; }
     public ProjectRow Project { get; set; } = null!;
     public MilestoneRow? Milestone { get; set; }
 }
@@ -63,6 +65,7 @@ public sealed class KnowledgeRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public long? ArchivedAtUtcTicks { get; set; }
     public List<KnowledgeTagRow> Tags { get; set; } = [];
 }
 
@@ -87,6 +90,7 @@ public sealed class DecisionRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public long? ArchivedAtUtcTicks { get; set; }
 }
 
 public sealed class EvidenceRow
@@ -98,6 +102,7 @@ public sealed class EvidenceRow
     public string Label { get; set; } = "";
     public string Url { get; set; } = "";
     public DateTimeOffset CreatedAtUtc { get; set; }
+    public long? ArchivedAtUtcTicks { get; set; }
 }
 
 public sealed class ActivityEventRow

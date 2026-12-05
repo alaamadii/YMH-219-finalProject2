@@ -41,6 +41,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_milestone_title", "length(trim(Title)) BETWEEN 1 AND 120");
                 t.HasCheckConstraint("ck_milestone_description", "length(Description) <= 2000");
                 t.HasCheckConstraint("ck_milestone_revision", "Revision > 0");
+                t.HasCheckConstraint("ck_milestone_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
@@ -49,6 +50,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne(x => x.Project).WithMany(x => x.Milestones).HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
+            b.HasIndex(x => new { x.ProjectId, x.ArchivedAtUtcTicks });
         });
         modelBuilder.Entity<TaskRow>(b =>
         {
@@ -60,6 +62,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_task_description", "length(Description) <= 4000");
                 t.HasCheckConstraint("ck_task_block", "(Status = 2 AND BlockReason IS NOT NULL AND length(trim(BlockReason)) BETWEEN 1 AND 1000) OR (Status <> 2 AND BlockReason IS NULL)");
                 t.HasCheckConstraint("ck_task_revision", "Revision > 0");
+                t.HasCheckConstraint("ck_task_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
@@ -72,6 +75,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 .HasPrincipalKey(x => new { x.ProjectId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.Status, x.Priority });
             b.HasIndex(x => new { x.ProjectId, x.DueAtUtc });
+            b.HasIndex(x => new { x.ProjectId, x.ArchivedAtUtcTicks });
         });
         modelBuilder.Entity<TaskDependencyRow>(b =>
         {
@@ -90,6 +94,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_knowledge_title", "length(trim(Title)) BETWEEN 1 AND 160");
                 t.HasCheckConstraint("ck_knowledge_content", "length(trim(Content)) BETWEEN 1 AND 12000");
                 t.HasCheckConstraint("ck_knowledge_revision", "Revision > 0");
+                t.HasCheckConstraint("ck_knowledge_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
             });
             b.HasKey(x => x.Id);
             b.HasAlternateKey(x => new { x.ProjectId, x.Id });
@@ -98,6 +103,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.UpdatedAtUtc });
+            b.HasIndex(x => new { x.ProjectId, x.ArchivedAtUtcTicks });
         });
         modelBuilder.Entity<KnowledgeTagRow>(b =>
         {
@@ -122,6 +128,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_decision_alternatives", "length(Alternatives) <= 4000");
                 t.HasCheckConstraint("ck_decision_consequences", "length(Consequences) <= 4000");
                 t.HasCheckConstraint("ck_decision_revision", "Revision > 0");
+                t.HasCheckConstraint("ck_decision_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Title).HasMaxLength(160).IsRequired();
@@ -132,6 +139,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasOne<ProjectRow>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => new { x.ProjectId, x.Status });
+            b.HasIndex(x => new { x.ProjectId, x.ArchivedAtUtcTicks });
         });
         modelBuilder.Entity<EvidenceRow>(b =>
         {
@@ -140,6 +148,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
                 t.HasCheckConstraint("ck_evidence_kind", "Kind BETWEEN 0 AND 4");
                 t.HasCheckConstraint("ck_evidence_label", "length(trim(Label)) BETWEEN 1 AND 160");
                 t.HasCheckConstraint("ck_evidence_url", "length(Url) BETWEEN 1 AND 2048");
+                t.HasCheckConstraint("ck_evidence_archived", "ArchivedAtUtcTicks IS NULL OR ArchivedAtUtcTicks > 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Label).HasMaxLength(160).IsRequired();
@@ -148,6 +157,7 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.HasOne<TaskRow>().WithMany().HasForeignKey(x => new { x.ProjectId, x.TaskId })
                 .HasPrincipalKey(x => new { x.ProjectId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.ProjectId, x.TaskId });
+            b.HasIndex(x => new { x.ProjectId, x.ArchivedAtUtcTicks });
         });
         modelBuilder.Entity<ActivityEventRow>(b =>
         {

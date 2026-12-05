@@ -46,7 +46,8 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
             throw new ArgumentException("Project and knowledge entry IDs are required.");
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var row = await db.Knowledge.AsNoTracking().SingleOrDefaultAsync(
-            entry => entry.ProjectId == projectId && entry.Id == entryId,
+            entry => entry.ProjectId == projectId && entry.Id == entryId &&
+                entry.ArchivedAtUtcTicks == null,
             cancellationToken);
         return row is null ? null : Rehydrate(row);
     }
@@ -61,6 +62,7 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var rows = await db.Knowledge.AsNoTracking()
             .Where(entry => entry.ProjectId == projectId)
+            .Where(entry => entry.ArchivedAtUtcTicks == null)
             .OrderBy(entry => entry.Title)
             .ThenBy(entry => entry.Id)
             .Skip(offset)
@@ -81,7 +83,8 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         if (term.Length > 120)
             throw new ArgumentException("Search text cannot exceed 120 characters.", nameof(query));
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var entries = db.Knowledge.AsNoTracking().Where(entry => entry.ProjectId == projectId);
+        var entries = db.Knowledge.AsNoTracking().Where(
+            entry => entry.ProjectId == projectId && entry.ArchivedAtUtcTicks == null);
         if (term.Length > 0)
             entries = entries.Where(entry =>
                 EF.Functions.Like(entry.Title, $"%{term}%") ||
@@ -106,6 +109,7 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var affected = await db.Knowledge
             .Where(row => row.Id == entry.Id && row.ProjectId == entry.ProjectId &&
+                row.ArchivedAtUtcTicks == null &&
                 row.Revision == expectedRevision &&
                 db.Projects.Any(project => project.Id == entry.ProjectId &&
                     project.Lifecycle != (int)ProjectLifecycle.Archived))
