@@ -25,4 +25,4 @@ Project search is limited to 200 rows per page and rejects search text longer th
 
 Real-SQLite tests cover create/search, archive visibility, restore after a new service/context instance, monotonic revisions, stale-writer rejection, missing projects, and input bounds. The full suite contains 79 passing tests locally on 2026-12-03.
 
-This is P3.1 application logic only. DevExpress was not installed or licensed on the development machine, so P3.2/P3.3 UI and screenshots are not claimed. Dashboard queries, development phase, activity, planning/knowledge services, and end-to-end acceptance remain pending.
+This is the P3.1 application logic only. The project workspace service, P3.3 dashboard read model, activity, planning, and knowledge services exist in the backend. No WinForms project, composition root, P3 screens, or screenshots are implemented. DevExpress WinForms 26.1.7 and its local feed are installed and compatible with .NET 10, but the available Universal Trial does not authorize creating this application; non-trial authorization or written permission is pending. The development-phase model remains deferred, and no F01/F02 end-to-end acceptance is claimed.

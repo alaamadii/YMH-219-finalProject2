@@ -1,6 +1,6 @@
 # Project Brain Lite — Product Scope v1.0
 
-Status: **Approved product direction** (2026-11-02). Implementation and acceptance are pending.
+Status: **Approved requirements baseline** (2026-11-02). Backend implementation is partially delivered; end-to-end product acceptance remains pending. This document states requirements, not implementation status.
 
 Official title: **Yapay Zekâ Destekli Yazılım Projesi Bilgi ve Geliştirici Oryantasyon Sistemi**
 

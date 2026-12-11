@@ -1,7 +1,7 @@
 # Project Brain Lite — MVP delivery master plan
 
 **Status:** Active execution baseline; backend implementation is locally verified, while the DevExpress desktop release remains blocked.
-**Updated:** 2026-12-05
+**Updated:** 2026-12-11
 **Audience:** project owner, contributors, university reviewer
 **Canonical requirements:** [Product Scope v1.0](product-scope-v1.md) · [Acceptance Matrix](acceptance-matrix.md) · [Documentation Standards](development/documentation-standards.md)
 
@@ -49,12 +49,12 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 ### P0 — Development environment, repository and quality gates
 **Goal:** reproducible .NET 10 solution and contributor workflow.
 **Work packages:**
-- P0.1 Visual Studio 2026, .NET desktop workload, .NET 10 SDK, Git, DevExpress license/installation check (do not claim installed until verified).
+- P0.1 .NET 10 SDK and Windows Desktop build capability (the Visual Studio desktop workload is optional for the verified CLI workflow), Git, and DevExpress version/license check.
 - P0.2 Solution structure: Domain, Application, Infrastructure, xUnit tests, dependency references, `.gitignore`, README.
 - P0.3 GitHub Actions restore/build/test, PR template, branch policy, code formatting and baseline dependency audit.
 - P0.4 Product scope, architecture overview, security baseline, ADR process, acceptance matrix.
 **Exit:** reproducible build/test, clean CI, documented environment, PR review workflow. **Evidence:** merged PRs and CI runs.
-**Current:** foundation, product documentation, and PR #15 quality hardening are merged. DevExpress was not found on the development machine on 2026-12-03; installation and licence verification remain a P3 blocker.
+**Current:** foundation, product documentation, and PR #15 quality hardening are merged. .NET 10 and CLI WinForms build support are verified. DevExpress WinForms 26.1.7 and a local package feed are installed and target-compatible; the installed Universal Trial does not authorize creating this application under its EULA. A non-trial license or written permission has been requested and is pending, so authorization remains the P3 blocker.
 
 ### P1 — Domain modeling and OOP rules
 **Goal:** stable business language independent of database/UI.
@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival is implemented on the current verified branch; user-facing workflows remain pending.
+**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival and onboarding-v2 tag transfer merged in PR #18; recovery fault hardening merged in PR #19. User-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -82,7 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
-**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. P3.2 and dashboard presentation remain blocked because no DevExpress installation or licence evidence was found on the development machine.
+**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. DevExpress WinForms 26.1.7 is installed and compatible with the .NET 10 target, but the available trial does not authorize development of this application. The shell and dashboard presentation await non-trial authorization. The development-phase model also remains deferred; the UI must not infer a phase.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.
@@ -177,11 +177,10 @@ These are **milestones**, not calendar promises. Do not assign dates until task 
 Each work package is a candidate PR, not a fixed PR count. Prefer small PRs that are independently testable. For dependent changes, branch from a merged `main` where possible; if stacking is necessary, declare the dependency and retarget after the base merges. Avoid merging a stacked PR only into a feature branch when the intended target is `main`.
 
 Suggested immediate sequence:
-1. Reconcile documentation into `main`; confirm foundation and project aggregate are present.
-2. P1.2 milestone/task rules with xUnit and UML.
-3. P1.3 knowledge/decisions/evidence vocabulary.
-4. P1.4 progress semantics and domain review.
-5. P2.1 persistence mapping and ERD.
+1. Reconcile current-status documentation with merged PRs #18/#19 and verified source state.
+2. Resolve DevExpress authorization for project development; do not use the installed trial to create or build the application.
+3. Implement the P3 WinForms shell, project workspace, and offline dashboard on a feature branch.
+4. Continue with the user-facing P4–P10 workflows and finish with P11 end-to-end acceptance.
 
 ## 7. Nonfunctional and security gates
 
@@ -205,7 +204,7 @@ Suggested immediate sequence:
 
 | Risk | Mitigation / decision point |
 | --- | --- |
-| DevExpress not installed or licensed | Verify environment before P3 UI work; document blocker; do not substitute controls silently |
+| DevExpress trial installed, development license pending | Obtain authorization that permits project development before P3 UI work; do not use the trial to create or build the application or silently substitute controls |
 | MVP scope too broad for semester | Deliver vertical slices at M2/M3/M4; defer optional polish without falsely declaring full MVP |
 | Domain design incompatible with EF Core | Review mapping strategy during P2 without leaking EF into Domain |
 | AI privacy and costs | Opt-in context, size limits, local templates, safe failure |
@@ -228,4 +227,6 @@ Suggested immediate sequence:
 - PRs #11–#14: project/task P2.3 repository, rehydration, concurrency, and dependency slices — merged.
 - PR #15 (`audit/p0-p2-engineering-hardening`): dependency, migration, concurrency, initialization, graph-performance, CI, test, and documentation hardening — merged after a successful verification check.
 - PR #17 (`feat/complete-persistence-services`): remaining backend services, persistence, timeline, prompts, onboarding v1, and recovery core — merged after successful CI.
-- No DevExpress UI, user-facing end-to-end journey, recovery/onboarding UI, OpenAI call, or complete application-service layer is claimed.
+- PR #18 (`feat/soft-archive-onboarding-v2`): recoverable child archival and onboarding schema v2/tag compatibility — merged.
+- PR #19 (`test/recovery-fault-hardening`): recovery interruption/write-failure and rollback hardening — merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
+- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. No DevExpress UI or F01–F11 end-to-end journey is accepted; no live OpenAI account call is claimed. Recovery/onboarding UI and the development-phase model remain pending.

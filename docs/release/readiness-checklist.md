@@ -11,7 +11,8 @@
 
 ## Blocking before release
 
-- [ ] Verify DevExpress WinForms version and licence.
+- [x] Verify installed DevExpress WinForms version (26.1.7) and `net10.0-windows` compatibility.
+- [ ] Obtain non-trial authorization or written permission to develop this application with DevExpress; the installed Universal Trial EULA prohibits creating applications.
 - [ ] Build the `net10.0-windows` executable and composition root.
 - [ ] Implement loading/empty/error/conflict/consent/recovery states.
 - [x] Implement non-destructive child-record archive/restore semantics.
@@ -22,7 +23,7 @@
 - [ ] Capture genuine product screenshots.
 - [ ] Complete every F01–F11 manual journey and attach evidence.
 - [ ] Choose and test packaging/installer strategy.
-- [x] PR #18 merged after successful CI as `c8e26950f296bb8d23733d23af73df91e649dc2f`.
-- [ ] Review and merge the current recovery-hardening PR; record its CI URL and merged commit.
+- [x] PR #18 merged as `c8e26950f296bb8d23733d23af73df91e649dc2f`.
+- [x] PR #19 recovery-hardening merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
 
 Unchecked items are release blockers, not optional polish.

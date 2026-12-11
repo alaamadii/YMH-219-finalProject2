@@ -19,4 +19,4 @@
 - Do not expose direct file paths, raw SQL or database entities to UI. Do not claim user-facing CRUD is ready.
 
 ## Next slice
-Application use cases, search, activity transactions, and recoverable child archival now exist. The next vertical is the user-facing desktop presentation after DevExpress installation and licence verification; the presence of backend stores alone is not end-to-end acceptance.
+Application use cases, search, activity transactions, and recoverable child archival now exist. The next vertical is the user-facing desktop presentation. DevExpress WinForms 26.1.7 is installed and target-compatible, but the available Universal Trial does not authorize creating this application; non-trial authorization or written permission is pending. Backend stores alone are not end-to-end acceptance.

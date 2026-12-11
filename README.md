@@ -6,7 +6,7 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 
 ## Current implementation
 
-The repository contains the backend foundation merged through PR #17 plus the locally verified archive and onboarding-v2 follow-up on the current feature branch:
+The repository contains the backend foundation merged through PR #17, recoverable child-record archival and onboarding-v2 support merged through PR #18, and recovery fault hardening merged through PR #19:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
 - Application-layer persistence contracts and immutable read models.
@@ -27,14 +27,14 @@ The repository contains the backend foundation merged through PR #17 plus the lo
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress was not found on the development machine on 2026-12-05, so P3 UI work remains blocked on installation and licence verification. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. A non-trial license or written permission has been requested and is pending, so P3 UI work remains blocked. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 
 - .NET SDK 10
 - Git
 - Visual Studio 2026 recommended for future WinForms development
-- DevExpress WinForms installation and license verification before P3 UI work
+- DevExpress WinForms authorization that permits project development before P3 UI work
 
 ## Build, test, and audit
 
