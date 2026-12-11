@@ -2,7 +2,7 @@
 
 ## Current supported workflow
 
-The repository currently builds and tests the backend on Windows. It does not yet produce a runnable desktop executable because the required DevExpress WinForms installation and licence have not been verified.
+The repository currently builds and tests the backend on Windows. .NET 10 WinForms CLI build support and DevExpress WinForms 26.1.7 compatibility are verified. The development machine has DevExpress components and a local NuGet feed installed, but the available Universal Trial does not authorize creating this application under its EULA. A non-trial license or written permission is pending, so the repository does not yet produce a runnable desktop executable.
 
 Prerequisites:
 
@@ -10,7 +10,7 @@ Prerequisites:
 - .NET SDK 10.0.402 or a compatible .NET 10 SDK
 - Git
 - Network access for the first NuGet restore and vulnerability audit
-- DevExpress WinForms compatible with .NET 10 for future UI work
+- DevExpress WinForms 26.1.7 with authorization that permits this project's development
 
 ```powershell
 git clone https://github.com/alaamadii/theProbrain.git
