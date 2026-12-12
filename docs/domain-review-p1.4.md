@@ -4,7 +4,7 @@
 
 ## Local Phase 1 verification — 2026-12-12
 
-The Phase 1-focused test selection passed **76/76** locally in Release configuration. It covers `SoftwareProjectTests`, `ProjectDevelopmentPhaseTests`, `PlanningDomainTests`, `KnowledgeDomainTests`, and `ProjectProgressTests`. The complete repository suite passes **164/164**. This is local evidence only; the current task explicitly excludes push/merge, so it does not replace CI or owner review.
+The Phase 1-focused test selection passed **76/76** locally in Release configuration. It covers `SoftwareProjectTests`, `ProjectDevelopmentPhaseTests`, `PlanningDomainTests`, `KnowledgeDomainTests`, and `ProjectProgressTests`. The complete repository suite passes **164/164**. Full-suite coverage measured with Microsoft `dotnet-coverage` is **94.59% lines / 78.26% branches** overall and **95.48% lines / 82.93% branches** for `ProjectBrain.Domain`. The Cobertura reports were written to the system temporary directory, not committed. This is local evidence only; the current task explicitly excludes push/merge, so it does not replace CI or owner review.
 
 | Requirement area | Result | Evidence |
 | --- | --- | --- |
