@@ -21,6 +21,12 @@ public sealed class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbCont
             CreatedAtUtc = project.CreatedAtUtc,
             UpdatedAtUtc = project.UpdatedAtUtc
         });
+        db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
+        {
+            ProjectId = project.Id,
+            Phase = (int)ProjectDevelopmentPhase.Unknown,
+            UpdatedAtUtc = project.UpdatedAtUtc
+        });
         db.ActivityEvents.Add(SqliteActivityEventStore.Row(
             project.Id,
             ActivityKind.Created,

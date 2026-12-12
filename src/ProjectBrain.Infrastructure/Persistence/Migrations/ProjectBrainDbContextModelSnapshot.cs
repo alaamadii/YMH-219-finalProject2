@@ -325,6 +325,33 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ProjectDevelopmentPhaseRow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Phase")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1L);
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("project_development_phases", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_project_development_phase", "Phase BETWEEN 0 AND 4");
+
+                            t.HasCheckConstraint("ck_project_development_phase_revision", "Revision > 0");
+                        });
+                });
+
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ProjectRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -536,6 +563,17 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ProjectDevelopmentPhaseRow", b =>
+                {
+                    b.HasOne("ProjectBrain.Infrastructure.Persistence.ProjectRow", "Project")
+                        .WithOne("DevelopmentPhase")
+                        .HasForeignKey("ProjectBrain.Infrastructure.Persistence.ProjectDevelopmentPhaseRow", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.TaskDependencyRow", b =>
                 {
                     b.HasOne("ProjectBrain.Infrastructure.Persistence.TaskRow", null)
@@ -579,6 +617,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ProjectBrain.Infrastructure.Persistence.ProjectRow", b =>
                 {
+                    b.Navigation("DevelopmentPhase")
+                        .IsRequired();
+
                     b.Navigation("Milestones");
 
                     b.Navigation("Tasks");
