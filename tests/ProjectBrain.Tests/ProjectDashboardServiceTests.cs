@@ -31,8 +31,10 @@ public sealed class ProjectDashboardServiceTests(ITestOutputHelper output)
             var blocked = ProjectTask.Create(first.Id, "Blocked", priority: TaskPriority.Critical, now: T0);
             blocked.ChangeStatus(PlanningTaskStatus.Blocked, "Waiting for approval", T0);
             var completed = ProjectTask.Create(first.Id, "Completed", now: T0);
+            completed.ChangeStatus(PlanningTaskStatus.InProgress, now: T0);
             completed.ChangeStatus(PlanningTaskStatus.Completed, now: T0);
             var verified = ProjectTask.Create(first.Id, "Verified", now: T0);
+            verified.ChangeStatus(PlanningTaskStatus.InProgress, now: T0);
             verified.ChangeStatus(PlanningTaskStatus.Completed, now: T0);
             verified.ChangeStatus(PlanningTaskStatus.Verified, now: T0);
             await tasks.AddAsync(planned);
