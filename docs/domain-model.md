@@ -28,7 +28,23 @@ classDiagram
     Completed
     Archived
   }
+  class ProjectDevelopmentPhaseState {
+    +Guid ProjectId
+    +ProjectDevelopmentPhase Phase
+    +DateTimeOffset UpdatedAtUtc
+    +ChangePhase(next, now)
+  }
+  class ProjectDevelopmentPhase {
+    <<enumeration>>
+    Unknown
+    Requirements
+    Design
+    Implementation
+    Testing
+  }
   SoftwareProject --> ProjectLifecycle
+  SoftwareProject "1" --> "1" ProjectDevelopmentPhaseState
+  ProjectDevelopmentPhaseState --> ProjectDevelopmentPhase
 ```
 
 ## Invariants
@@ -42,10 +58,10 @@ classDiagram
 - Invalid edits must not partially modify the aggregate.
 
 ## Important distinctions
-ProjectLifecycle is a **project lifecycle**, not the current software development phase (requirements, design, implementation, testing). Phase and progress are future domain concepts, not inferred from this enum.
+`ProjectLifecycle` is the administrative lifecycle, not the software-development phase. `ProjectDevelopmentPhaseState` is a separate project-owned model. It starts at `Unknown`, advances one step through Requirements, Design, Implementation, and Testing, and permits one-step rework from Design, Implementation, or Testing. It cannot be inferred from lifecycle or task counts.
 
-## Deferred
-Milestones, ProjectTask, dependency graph, evidence, persistence mapping, rehydration by EF Core, event timeline and project ownership enforcement are **not implemented** here. EF Core mapping will need a deliberate constructor/property access design in B2.
+## P1.1 slice boundary and later repository status
+This P1.1 slice originally excluded milestones, tasks, dependencies, evidence, persistence, and timeline behavior. Those later domain and backend slices now exist elsewhere in the repository; their presence does not enlarge P1.1 or make the desktop product accepted. The P1.4 phase model is intentionally domain-only here; persistence and application/UI exposure require a later scoped change.
 
 ## Verification
-Unit tests cover creation, validation, archive/restore, state changes, timestamps and atomic invalid edits. CI results are required before declaring tests passing.
+Unit tests cover project creation, validation, archive/restore, lifecycle changes, phase progression/rework, timestamps, and atomic invalid edits. Local tests pass; CI and owner merge evidence are still required before declaring repository acceptance.

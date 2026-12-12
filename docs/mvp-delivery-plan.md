@@ -1,7 +1,7 @@
 # Project Brain Lite — MVP delivery master plan
 
 **Status:** Active execution baseline; backend implementation is locally verified, while the DevExpress desktop release remains blocked.
-**Updated:** 2026-12-11
+**Updated:** 2026-12-12
 **Audience:** project owner, contributors, university reviewer
 **Canonical requirements:** [Product Scope v1.0](product-scope-v1.md) · [Acceptance Matrix](acceptance-matrix.md) · [Documentation Standards](development/documentation-standards.md)
 
@@ -54,7 +54,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P0.3 GitHub Actions restore/build/test, PR template, branch policy, code formatting and baseline dependency audit.
 - P0.4 Product scope, architecture overview, security baseline, ADR process, acceptance matrix.
 **Exit:** reproducible build/test, clean CI, documented environment, PR review workflow. **Evidence:** merged PRs and CI runs.
-**Current:** foundation, product documentation, and PR #15 quality hardening are merged. .NET 10 and CLI WinForms build support are verified. DevExpress WinForms 26.1.7 and a local package feed are installed and target-compatible; the installed Universal Trial does not authorize creating this application under its EULA. A non-trial license or written permission has been requested and is pending, so authorization remains the P3 blocker.
+**Current:** foundation, product documentation, and PR #15 quality hardening are merged. .NET 10 and CLI WinForms build support are verified. DevExpress WinForms 26.1.7 and a local package feed are installed and target-compatible; the installed Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that no free student licence is offered, so an authorized full licence or separate written authorization remains the P3 blocker.
 
 ### P1 — Domain modeling and OOP rules
 **Goal:** stable business language independent of database/UI.
@@ -64,7 +64,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P1.3 KnowledgeEntry, TechnicalDecision, EvidenceReference and activity event vocabulary.
 - P1.4 Define project development phase separately from project lifecycle; deterministic progress rules; ownership invariants; UML diagrams and domain test matrix.
 **Exit:** documented entities and invariants, unit tests for transitions, invalid inputs, cycles and cross-project relationships. **Do not** implement EF Core here.
-**Current:** P1.1–P1.4 domain slices merged in PRs #4, #6, #7 and #8. Development-phase representation and final workflow transition policy remain intentionally deferred.
+**Current:** P1.1–P1.3 and the initial deterministic-progress/ownership portion of P1.4 merged in PRs #4, #6, #7 and #8. The approved development-phase sequence, one-step rework rules, and exhaustive task-status transition matrix are now implemented and verified locally with the Phase 1 domain tests. Phase 1 implementation is complete locally; CI and owner merge evidence remain pending because this task explicitly excludes push/merge. Development-phase persistence and application/UI exposure are later-phase work and were not added here.
 
 ### P2 — SQLite and EF Core persistence
 **Goal:** durable project-scoped records.
@@ -82,7 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
-**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. DevExpress WinForms 26.1.7 is installed and compatible with the .NET 10 target, but the available trial does not authorize development of this application. The shell and dashboard presentation await non-trial authorization. The development-phase model also remains deferred; the UI must not infer a phase.
+**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. DevExpress WinForms 26.1.7 is installed and compatible with the .NET 10 target, but the available trial does not authorize development of this application. The shell and dashboard presentation require an authorized full licence or separate written authorization. The domain development-phase model exists, but persistence and application exposure remain later-phase work; the current dashboard must not infer a phase.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.
@@ -204,7 +204,7 @@ Suggested immediate sequence:
 
 | Risk | Mitigation / decision point |
 | --- | --- |
-| DevExpress trial installed, development license pending | Obtain authorization that permits project development before P3 UI work; do not use the trial to create or build the application or silently substitute controls |
+| DevExpress trial installed; no free student licence offered | Obtain an authorized full licence or separate written authorization before P3 UI work; do not use the trial to create or build the application or silently substitute controls |
 | MVP scope too broad for semester | Deliver vertical slices at M2/M3/M4; defer optional polish without falsely declaring full MVP |
 | Domain design incompatible with EF Core | Review mapping strategy during P2 without leaking EF into Domain |
 | AI privacy and costs | Opt-in context, size limits, local templates, safe failure |
@@ -229,4 +229,4 @@ Suggested immediate sequence:
 - PR #17 (`feat/complete-persistence-services`): remaining backend services, persistence, timeline, prompts, onboarding v1, and recovery core — merged after successful CI.
 - PR #18 (`feat/soft-archive-onboarding-v2`): recoverable child archival and onboarding schema v2/tag compatibility — merged.
 - PR #19 (`test/recovery-fault-hardening`): recovery interruption/write-failure and rollback hardening — merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
-- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. No DevExpress UI or F01–F11 end-to-end journey is accepted; no live OpenAI account call is claimed. Recovery/onboarding UI and the development-phase model remain pending.
+- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. The domain development-phase model and legal task transitions are implemented locally; persistence/application exposure of phase remains pending. No DevExpress UI or F01–F11 end-to-end journey is accepted, and no live OpenAI account call is claimed.

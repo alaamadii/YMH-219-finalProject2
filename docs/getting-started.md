@@ -2,7 +2,7 @@
 
 ## Current supported workflow
 
-The repository currently builds and tests the backend on Windows. .NET 10 WinForms CLI build support and DevExpress WinForms 26.1.7 compatibility are verified. The development machine has DevExpress components and a local NuGet feed installed, but the available Universal Trial does not authorize creating this application under its EULA. A non-trial license or written permission is pending, so the repository does not yet produce a runnable desktop executable.
+The repository currently builds and tests the backend on Windows. .NET 10 WinForms CLI build support and DevExpress WinForms 26.1.7 compatibility are verified. The development machine has DevExpress components and a local NuGet feed installed, but the available Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that it does not offer a free student licence. An authorized full licence or separate written authorization is therefore required, and the repository does not yet produce a runnable desktop executable.
 
 Prerequisites:
 
