@@ -88,6 +88,36 @@ public sealed class ProjectDevelopmentPhaseTests
         => Assert.Throws<ArgumentException>(() =>
             ProjectDevelopmentPhaseState.Create(Guid.Empty, T0));
 
+    [Fact]
+    public void Rehydrate_PreservesPersistedIdentityPhaseAndTimestamp()
+    {
+        var state = ProjectDevelopmentPhaseState.Rehydrate(
+            ProjectId,
+            ProjectDevelopmentPhase.Implementation,
+            T0);
+
+        Assert.Equal(ProjectId, state.ProjectId);
+        Assert.Equal(ProjectDevelopmentPhase.Implementation, state.Phase);
+        Assert.Equal(T0, state.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public void Rehydrate_RejectsInvalidPersistedState()
+    {
+        Assert.Throws<ArgumentException>(() => ProjectDevelopmentPhaseState.Rehydrate(
+            Guid.Empty,
+            ProjectDevelopmentPhase.Unknown,
+            T0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProjectDevelopmentPhaseState.Rehydrate(
+            ProjectId,
+            (ProjectDevelopmentPhase)999,
+            T0));
+        Assert.Throws<ArgumentException>(() => ProjectDevelopmentPhaseState.Rehydrate(
+            ProjectId,
+            ProjectDevelopmentPhase.Unknown,
+            T0.ToOffset(TimeSpan.FromHours(3))));
+    }
+
     private static ProjectDevelopmentPhaseState CreateStateAt(ProjectDevelopmentPhase phase)
     {
         var state = ProjectDevelopmentPhaseState.Create(ProjectId, T0);

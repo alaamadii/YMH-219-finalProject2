@@ -13,6 +13,7 @@
 ## Boundaries and risks
 - This document began as the first P2.3 slice. Project/task rehydration, revision updates and dependency transactions are merged; the project-content follow-up adds validated persistence for the remaining original schema records.
 - Every persisted domain type now has an explicit validated reconstruction API. Stores never call `Create` when loading existing identity or timestamps.
+- Development phase uses a dedicated Application port and one-to-one SQLite store with validated rehydration, independent revision conflicts, archived-project guards, and transactional activity events. See [development-phase persistence](persistence-p2.3-development-phase.md).
 - Reads do not mutate or validate stored domain lifecycle; DTOs are read-only snapshots. Application services must enforce archived-project restrictions on future child writes.
 - SQLite is single-writer; context-per-operation is not a substitute for optimistic concurrency, transaction handling or cross-process locks.
 - CI integration tests use a migrated on-disk SQLite database; they verify add/read, stable bounded listing and duplicate-ID rejection.

@@ -11,8 +11,18 @@ public sealed class ProjectRow
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
     public long Revision { get; set; } = 1;
+    public ProjectDevelopmentPhaseRow DevelopmentPhase { get; set; } = null!;
     public List<MilestoneRow> Milestones { get; set; } = [];
     public List<TaskRow> Tasks { get; set; } = [];
+}
+
+public sealed class ProjectDevelopmentPhaseRow
+{
+    public Guid ProjectId { get; set; }
+    public int Phase { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+    public long Revision { get; set; } = 1;
+    public ProjectRow Project { get; set; } = null!;
 }
 
 public sealed class MilestoneRow

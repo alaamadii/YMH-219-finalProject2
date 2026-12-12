@@ -3,7 +3,7 @@
 ## Verified backend
 
 - [x] Release build succeeds with zero warnings.
-- [x] 131 automated tests pass locally.
+- [x] 172 automated tests pass locally.
 - [x] Formatter and EF migration parity pass.
 - [x] NuGet vulnerability audit reports no known vulnerable packages.
 - [x] Real SQLite restart, migration, concurrency, isolation, backup/restore, import, and provider-mock tests exist.
@@ -25,5 +25,7 @@
 - [ ] Choose and test packaging/installer strategy.
 - [x] PR #18 merged as `c8e26950f296bb8d23733d23af73df91e649dc2f`.
 - [x] PR #19 recovery-hardening merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
+- [x] PR #21 Phase 1 completion merged as `96e81c0059236d7e400ea156dc9ab91afb9c4218` after successful CI.
+- [ ] Merge the locally verified P2 development-phase persistence branch after review and successful CI.
 
 Unchecked items are release blockers, not optional polish.

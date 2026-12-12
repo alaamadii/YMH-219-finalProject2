@@ -124,6 +124,60 @@ public sealed class PersistenceSchemaTests
     }
 
     [Fact]
+    public async Task DevelopmentPhase_RejectsInvalidValue()
+    {
+        var (connection, db) = await OpenAsync();
+        await using (connection)
+        await using (db)
+        {
+            var project = Project();
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+            db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
+            {
+                ProjectId = project.Id,
+                Phase = 999,
+                UpdatedAtUtc = Now
+            });
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        }
+    }
+
+    [Fact]
+    public async Task DevelopmentPhase_EnforcesProjectOwnershipAndCascades()
+    {
+        var (connection, db) = await OpenAsync();
+        await using (connection)
+        await using (db)
+        {
+            db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
+            {
+                ProjectId = Guid.NewGuid(),
+                Phase = 0,
+                UpdatedAtUtc = Now
+            });
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            db.ChangeTracker.Clear();
+
+            var project = Project();
+            db.Projects.Add(project);
+            db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
+            {
+                ProjectId = project.Id,
+                Phase = 0,
+                UpdatedAtUtc = Now
+            });
+            await db.SaveChangesAsync();
+
+            db.Projects.Remove(project);
+            await db.SaveChangesAsync();
+
+            Assert.Empty(await db.ProjectDevelopmentPhases.AsNoTracking().ToListAsync());
+        }
+    }
+
+    [Fact]
     public async Task Dependency_RejectsSelfReference()
     {
         var (connection, db) = await OpenAsync();

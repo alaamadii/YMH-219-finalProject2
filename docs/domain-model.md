@@ -61,7 +61,7 @@ classDiagram
 `ProjectLifecycle` is the administrative lifecycle, not the software-development phase. `ProjectDevelopmentPhaseState` is a separate project-owned model. It starts at `Unknown`, advances one step through Requirements, Design, Implementation, and Testing, and permits one-step rework from Design, Implementation, or Testing. It cannot be inferred from lifecycle or task counts.
 
 ## P1.1 slice boundary and later repository status
-This P1.1 slice originally excluded milestones, tasks, dependencies, evidence, persistence, and timeline behavior. Those later domain and backend slices now exist elsewhere in the repository; their presence does not enlarge P1.1 or make the desktop product accepted. The P1.4 phase model is intentionally domain-only here; persistence and application/UI exposure require a later scoped change.
+This P1.1 slice originally excluded milestones, tasks, dependencies, evidence, persistence, and timeline behavior. Those later domain and backend slices now exist elsewhere in the repository; their presence does not enlarge P1.1 or make the desktop product accepted. The P1.4 phase model now has a separate P2 persistence store; application/UI exposure remains later work.
 
 ## Verification
 Unit tests cover project creation, validation, archive/restore, lifecycle changes, phase progression/rework, timestamps, and atomic invalid edits. Local tests pass; CI and owner merge evidence are still required before declaring repository acceptance.

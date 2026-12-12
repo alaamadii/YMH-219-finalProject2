@@ -1,6 +1,6 @@
 # P2.2 — Versioned SQLite initialization
 
-**Status:** Initial implementation merged in PR #10 and hardening merged in PR #15. The project-content follow-up adds a third forward-only migration, locally verified on fresh and legacy upgrade paths.
+**Status:** Initial implementation merged in PR #10 and hardening merged in PR #15. The current branch adds separate forward-only schema and data migrations for development phase, locally verified on fresh and legacy upgrade paths.
 
 ## Startup sequence
 1. Resolve a per-user location under `LocalApplicationData/ProjectBrainLite/projectbrain.db`. Callers may pass an explicit path for isolated testing.
@@ -11,7 +11,7 @@
 6. Request WAL journal mode after migrations. SQLite may retain WAL sidecar files; never copy only the main DB file for backup while a connection is active. Failed opens are removed from the connection pool so a corrupt file is not left locked.
 
 ## Initial schema
-`202611030001_InitialSchema` defines the original schema. `20261105061737_HardenPersistenceModel` adds project/task revision tokens and stronger text/state constraints without rewriting the applied initial migration. `20261203165021_CompleteProjectContentPersistence` adds revision tokens and positive-value constraints for mutable milestone, knowledge, and decision aggregates. `20261204151534_AddActivityTimeline` adds the project-owned immutable activity table without manufacturing historical rows. `20261205075437_AddKnowledgeTags` adds normalized project/knowledge-owned tags without changing existing knowledge content. `20261205125549_AddContentSoftArchive` adds nullable child archive timestamps so existing rows remain active. A test-only `EnsureCreated` path remains for isolated schema tests; production startup uses migration history.
+`202611030001_InitialSchema` defines the original schema. `20261105061737_HardenPersistenceModel` adds project/task revision tokens and stronger text/state constraints without rewriting the applied initial migration. `20261203165021_CompleteProjectContentPersistence` adds revision tokens and positive-value constraints for mutable milestone, knowledge, and decision aggregates. `20261204151534_AddActivityTimeline` adds the project-owned immutable activity table without manufacturing historical rows. `20261205075437_AddKnowledgeTags` adds normalized project/knowledge-owned tags without changing existing knowledge content. `20261205125549_AddContentSoftArchive` adds nullable child archive timestamps so existing rows remain active. `20261212125228_AddProjectDevelopmentPhase` creates the one-to-one constrained phase table, and `20261212125340_BackfillProjectDevelopmentPhase` separately initializes existing projects to Unknown using recorded timestamps. A test-only `EnsureCreated` path remains for isolated schema tests; production startup uses migration history.
 
 ## Security and reliability
 - Connection strings use `SqliteConnectionStringBuilder`, not string interpolation.

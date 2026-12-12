@@ -158,7 +158,7 @@ public sealed class DatabaseRecoveryTests
             {
                 await using var db = new ProjectBrainDbContext(LocalDatabase.Options(path));
                 Assert.True(await db.Database.CanConnectAsync());
-                Assert.Equal(6, (await db.Database.GetAppliedMigrationsAsync()).Count());
+                Assert.Equal(8, (await db.Database.GetAppliedMigrationsAsync()).Count());
             }
         }
         finally

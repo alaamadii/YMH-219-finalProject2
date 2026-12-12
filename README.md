@@ -6,13 +6,14 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 
 ## Current implementation
 
-The repository contains the backend foundation merged through PR #17, recoverable child-record archival and onboarding-v2 support merged through PR #18, and recovery fault hardening merged through PR #19:
+The repository contains the backend foundation merged through PR #19 and the completed Phase 1 domain policy merged through PR #21. The current Phase 2 branch adds restart-safe development-phase persistence pending review and owner merge:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
 - A project-owned development-phase model (`Unknown → Requirements → Design → Implementation → Testing`) with one-step rework transitions, kept distinct from project lifecycle.
 - An enforced task transition matrix that rejects unapproved status jumps without partial mutation.
+- Restart-safe development-phase persistence with its own optimistic revision, forward-only schema/backfill migrations, and transactional activity events.
 - Application-layer persistence contracts and immutable read models.
-- SQLite and EF Core 10 mappings, constraints, indexes, six forward migrations, initialization, pre-migration backups, and WAL configuration.
+- SQLite and EF Core 10 mappings, constraints, indexes, eight forward migrations, initialization, pre-migration backups, and WAL configuration.
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
 - Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
 - Recoverable child-record archival for milestones, tasks, knowledge, decisions, and evidence, with active-query filtering, relationship guards, preserved tags, and transactional timeline events.

@@ -7,6 +7,7 @@ namespace ProjectBrain.Infrastructure.Persistence;
 public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext> options) : DbContext(options)
 {
     public DbSet<ProjectRow> Projects => Set<ProjectRow>();
+    public DbSet<ProjectDevelopmentPhaseRow> ProjectDevelopmentPhases => Set<ProjectDevelopmentPhaseRow>();
     public DbSet<MilestoneRow> Milestones => Set<MilestoneRow>();
     public DbSet<TaskRow> Tasks => Set<TaskRow>();
     public DbSet<TaskDependencyRow> TaskDependencies => Set<TaskDependencyRow>();
@@ -32,6 +33,20 @@ public sealed class ProjectBrainDbContext(DbContextOptions<ProjectBrainDbContext
             b.Property(x => x.Description).HasMaxLength(2000).IsRequired();
             b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
             b.HasIndex(x => x.UpdatedAtUtc);
+        });
+        modelBuilder.Entity<ProjectDevelopmentPhaseRow>(b =>
+        {
+            b.ToTable("project_development_phases", t =>
+            {
+                t.HasCheckConstraint("ck_project_development_phase", "Phase BETWEEN 0 AND 4");
+                t.HasCheckConstraint("ck_project_development_phase_revision", "Revision > 0");
+            });
+            b.HasKey(x => x.ProjectId);
+            b.Property(x => x.Revision).HasDefaultValue(1L).IsConcurrencyToken();
+            b.HasOne(x => x.Project)
+                .WithOne(x => x.DevelopmentPhase)
+                .HasForeignKey<ProjectDevelopmentPhaseRow>(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<MilestoneRow>(b =>
         {
