@@ -12,7 +12,7 @@
 ## Blocking before release
 
 - [x] Verify installed DevExpress WinForms version (26.1.7) and `net10.0-windows` compatibility.
-- [ ] Obtain non-trial authorization or written permission to develop this application with DevExpress; the installed Universal Trial EULA prohibits creating applications.
+- [ ] Obtain an authorized full DevExpress licence or separate written authorization; support confirmed on 2026-12-11 that no free student licence is offered, and the installed Universal Trial EULA prohibits creating applications.
 - [ ] Build the `net10.0-windows` executable and composition root.
 - [ ] Implement loading/empty/error/conflict/consent/recovery states.
 - [x] Implement non-destructive child-record archive/restore semantics.

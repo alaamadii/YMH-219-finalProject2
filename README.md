@@ -9,6 +9,8 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 The repository contains the backend foundation merged through PR #17, recoverable child-record archival and onboarding-v2 support merged through PR #18, and recovery fault hardening merged through PR #19:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
+- A project-owned development-phase model (`Unknown → Requirements → Design → Implementation → Testing`) with one-step rework transitions, kept distinct from project lifecycle.
+- An enforced task transition matrix that rejects unapproved status jumps without partial mutation.
 - Application-layer persistence contracts and immutable read models.
 - SQLite and EF Core 10 mappings, constraints, indexes, six forward migrations, initialization, pre-migration backups, and WAL configuration.
 - Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
@@ -27,7 +29,7 @@ The repository contains the backend foundation merged through PR #17, recoverabl
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. A non-trial license or written permission has been requested and is pending, so P3 UI work remains blocked. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. On 2026-12-11, DevExpress support confirmed that it does not offer a free student licence; UI work therefore remains blocked unless an authorized full licence or separate written authorization is obtained. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
 ## Requirements
 

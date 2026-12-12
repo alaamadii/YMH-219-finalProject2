@@ -25,8 +25,10 @@ public sealed class ProjectProgressTests
         var blocked = ProjectTask.Create(ProjectId, "Blocked", now: T0);
         blocked.ChangeStatus(TaskStatus.Blocked, "Waiting", T0.AddMinutes(1));
         var completed = ProjectTask.Create(ProjectId, "Completed", now: T0);
+        completed.ChangeStatus(TaskStatus.InProgress, now: T0);
         completed.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(1));
         var verified = ProjectTask.Create(ProjectId, "Verified", now: T0);
+        verified.ChangeStatus(TaskStatus.InProgress, now: T0);
         verified.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(1));
         verified.ChangeStatus(TaskStatus.Verified, now: T0.AddMinutes(2));
         var result = ProjectProgressCalculator.Calculate(ProjectId, [planned, blocked, completed, verified]);
@@ -44,6 +46,7 @@ public sealed class ProjectProgressTests
     public void ReopeningWorkReducesProgress()
     {
         var task = ProjectTask.Create(ProjectId, "Reopen", now: T0);
+        task.ChangeStatus(TaskStatus.InProgress, now: T0);
         task.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(1));
         Assert.Equal(100m, ProjectProgressCalculator.Calculate(ProjectId, [task]).CompletionPercent);
         task.ChangeStatus(TaskStatus.InProgress, now: T0.AddMinutes(2));

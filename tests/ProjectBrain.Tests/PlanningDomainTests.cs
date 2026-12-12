@@ -9,6 +9,34 @@ public sealed class PlanningDomainTests
     private static readonly DateTimeOffset T0 = new(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid ProjectId = Guid.Parse("b4e7a8a8-10ac-4f1d-b6a8-93d6d7484f1d");
 
+    public static TheoryData<TaskStatus, TaskStatus> ApprovedTaskStatusTransitions => new()
+    {
+        { TaskStatus.Planned, TaskStatus.InProgress },
+        { TaskStatus.Planned, TaskStatus.Blocked },
+        { TaskStatus.InProgress, TaskStatus.Blocked },
+        { TaskStatus.InProgress, TaskStatus.Completed },
+        { TaskStatus.Blocked, TaskStatus.InProgress },
+        { TaskStatus.Completed, TaskStatus.Verified },
+        { TaskStatus.Completed, TaskStatus.InProgress },
+        { TaskStatus.Verified, TaskStatus.InProgress }
+    };
+
+    public static TheoryData<TaskStatus, TaskStatus> RejectedTaskStatusTransitions => new()
+    {
+        { TaskStatus.Planned, TaskStatus.Completed },
+        { TaskStatus.Planned, TaskStatus.Verified },
+        { TaskStatus.InProgress, TaskStatus.Planned },
+        { TaskStatus.InProgress, TaskStatus.Verified },
+        { TaskStatus.Blocked, TaskStatus.Planned },
+        { TaskStatus.Blocked, TaskStatus.Completed },
+        { TaskStatus.Blocked, TaskStatus.Verified },
+        { TaskStatus.Completed, TaskStatus.Planned },
+        { TaskStatus.Completed, TaskStatus.Blocked },
+        { TaskStatus.Verified, TaskStatus.Planned },
+        { TaskStatus.Verified, TaskStatus.Blocked },
+        { TaskStatus.Verified, TaskStatus.Completed }
+    };
+
     [Fact]
     public void Milestone_StoresProjectScopeAndNormalizedDetails()
     {
@@ -53,6 +81,38 @@ public sealed class PlanningDomainTests
         task.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(3));
         task.ChangeStatus(TaskStatus.Verified, now: T0.AddMinutes(4));
         Assert.Equal(TaskStatus.Verified, task.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(ApprovedTaskStatusTransitions))]
+    public void Task_AllowsApprovedStatusTransition(TaskStatus current, TaskStatus next)
+    {
+        var task = CreateTaskInStatus(current);
+
+        task.ChangeStatus(
+            next,
+            next == TaskStatus.Blocked ? "Waiting for input" : null,
+            T0.AddMinutes(1));
+
+        Assert.Equal(next, task.Status);
+    }
+
+    [Theory]
+    [MemberData(nameof(RejectedTaskStatusTransitions))]
+    public void Task_RejectsUnapprovedStatusTransitionWithoutMutation(TaskStatus current, TaskStatus next)
+    {
+        var task = CreateTaskInStatus(current);
+        var originalReason = task.BlockReason;
+        var originalUpdatedAtUtc = task.UpdatedAtUtc;
+
+        Assert.Throws<InvalidOperationException>(() => task.ChangeStatus(
+            next,
+            next == TaskStatus.Blocked ? "Waiting for input" : null,
+            T0.AddMinutes(1)));
+
+        Assert.Equal(current, task.Status);
+        Assert.Equal(originalReason, task.BlockReason);
+        Assert.Equal(originalUpdatedAtUtc, task.UpdatedAtUtc);
     }
 
     [Fact]
@@ -132,6 +192,7 @@ public sealed class PlanningDomainTests
         var graph = new ProjectTaskGraph(ProjectId, [first, second]);
         graph.AddDependency(second.Id, first.Id);
         Assert.False(graph.IsReady(second.Id));
+        first.ChangeStatus(TaskStatus.InProgress, now: T0);
         first.ChangeStatus(TaskStatus.Completed, now: T0.AddMinutes(1));
         Assert.True(graph.IsReady(second.Id));
         second.ChangeStatus(TaskStatus.Blocked, "External approval", T0.AddMinutes(1));
@@ -159,5 +220,34 @@ public sealed class PlanningDomainTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ProjectTask.Create(ProjectId, "A", priority: (TaskPriority)99));
         var milestone = Milestone.Create(ProjectId, "M", now: T0);
         Assert.Throws<ArgumentOutOfRangeException>(() => milestone.ChangeStatus((MilestoneStatus)99, T0.AddMinutes(1)));
+    }
+
+    private static ProjectTask CreateTaskInStatus(TaskStatus status)
+    {
+        var task = ProjectTask.Create(ProjectId, "Transition test", now: T0);
+        switch (status)
+        {
+            case TaskStatus.Planned:
+                break;
+            case TaskStatus.InProgress:
+                task.ChangeStatus(TaskStatus.InProgress, now: T0);
+                break;
+            case TaskStatus.Blocked:
+                task.ChangeStatus(TaskStatus.Blocked, "Waiting", T0);
+                break;
+            case TaskStatus.Completed:
+                task.ChangeStatus(TaskStatus.InProgress, now: T0);
+                task.ChangeStatus(TaskStatus.Completed, now: T0);
+                break;
+            case TaskStatus.Verified:
+                task.ChangeStatus(TaskStatus.InProgress, now: T0);
+                task.ChangeStatus(TaskStatus.Completed, now: T0);
+                task.ChangeStatus(TaskStatus.Verified, now: T0);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status));
+        }
+
+        return task;
     }
 }

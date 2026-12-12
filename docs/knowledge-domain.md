@@ -51,11 +51,11 @@ classDiagram
 - Evidence is an immutable, user-entered reference: kind, label, absolute HTTP(S) URL and optional task ID. Embedded URL credentials are rejected. **Reference presence is not verification.**
 - Invalid edits validate before mutation, preserving previous state.
 
-## Security and limitations
+## Security, P1.3 boundary, and later repository status
 - URLs are stored, not fetched or opened by the domain. HTTP URLs are allowed as references, not as approved network destinations; future UI must warn or enforce HTTPS when opening.
 - No automatic validation of external links, no evidence verification service, no file attachment upload, no secret scanning of free text.
-- ProjectId and optional TaskId are identifiers, not proof that referenced records exist or belong to the same project. Future application/persistence layers must enforce foreign keys and project ownership.
-- No database, migrations, UI, search, CRUD services, AI, timeline or network calls are included in P1.3.
+- In the P1.3 domain slice, ProjectId and optional TaskId are identifiers rather than proof that referenced rows exist or share ownership. Later application/persistence slices now enforce foreign keys and project ownership.
+- Persistence, project-scoped search/tags, recoverable archival, activity transactions, and onboarding transfer now exist as later backend slices. They are not part of P1.3 and do not imply UI or end-to-end acceptance. No DevExpress UI or external evidence-validation network call exists.
 
 ## Acceptance tests
 - Create and update notes with correct project scoping and bounded fields.

@@ -266,6 +266,7 @@ public sealed class OnboardingPackageTests
         var milestone = Milestone.Create(project.Id, "MVP", "First release", now: T0);
         var firstTask = ProjectTask.Create(project.Id, "Foundation", "Build core", now: T0);
         firstTask.AssignMilestone(milestone, T0);
+        firstTask.ChangeStatus(ProjectBrain.Domain.Planning.TaskStatus.InProgress, now: T0);
         firstTask.ChangeStatus(ProjectBrain.Domain.Planning.TaskStatus.Completed, now: T0);
         var secondTask = ProjectTask.Create(project.Id, "UI", "Build UI", TaskPriority.High, T0);
         secondTask.AssignMilestone(milestone, T0);

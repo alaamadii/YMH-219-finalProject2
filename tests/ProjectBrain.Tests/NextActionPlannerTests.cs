@@ -40,6 +40,7 @@ public sealed class NextActionPlannerTests
         var prerequisite = ProjectTask.Create(ProjectId, "Foundation", now: T0);
         var dependent = ProjectTask.Create(ProjectId, "Dependent", priority: TaskPriority.Critical, now: T0);
         var completed = ProjectTask.Create(ProjectId, "Already done", now: T0);
+        completed.ChangeStatus(PlanningTaskStatus.InProgress, now: T0);
         completed.ChangeStatus(PlanningTaskStatus.Completed, now: T0);
         var dependency = new TaskDependency(dependent.Id, prerequisite.Id);
 
@@ -50,6 +51,7 @@ public sealed class NextActionPlannerTests
         Assert.Single(before);
         Assert.Equal(prerequisite.Id, before[0].TaskId);
 
+        prerequisite.ChangeStatus(PlanningTaskStatus.InProgress, now: T0);
         prerequisite.ChangeStatus(PlanningTaskStatus.Completed, now: T0.AddMinutes(1));
         var after = NextActionPlanner.Plan(
             ProjectId,
