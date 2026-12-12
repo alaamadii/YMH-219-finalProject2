@@ -27,6 +27,7 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [P2.2 initialization and migrations](architecture/persistence-p2.2.md)
 - [P2.3 repository slices](architecture/persistence-p2.3.md)
 - [P2.3 project-content persistence follow-up](architecture/persistence-p2.3-project-content.md)
+- [P2.3 development-phase persistence](architecture/persistence-p2.3-development-phase.md)
 - [P3.1 project workspace application service](architecture/application-p3.1-project-workspace.md)
 - [P3.3 offline dashboard read model](architecture/application-p3.3-dashboard.md)
 - [P4 planning application workflows](architecture/application-p4-planning-workflows.md)

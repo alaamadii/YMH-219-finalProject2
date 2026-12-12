@@ -64,7 +64,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P1.3 KnowledgeEntry, TechnicalDecision, EvidenceReference and activity event vocabulary.
 - P1.4 Define project development phase separately from project lifecycle; deterministic progress rules; ownership invariants; UML diagrams and domain test matrix.
 **Exit:** documented entities and invariants, unit tests for transitions, invalid inputs, cycles and cross-project relationships. **Do not** implement EF Core here.
-**Current:** P1.1–P1.3 and the initial deterministic-progress/ownership portion of P1.4 merged in PRs #4, #6, #7 and #8. The approved development-phase sequence, one-step rework rules, and exhaustive task-status transition matrix are now implemented and verified locally with the Phase 1 domain tests. Phase 1 implementation is complete locally; CI and owner merge evidence remain pending because this task explicitly excludes push/merge. Development-phase persistence and application/UI exposure are later-phase work and were not added here.
+**Current:** P1.1–P1.3 and the initial deterministic-progress/ownership portion of P1.4 merged in PRs #4, #6, #7 and #8. The approved development-phase sequence, one-step rework rules, and exhaustive task-status transition matrix were merged in PR #21 after successful CI. Phase 1 is complete. Development-phase persistence is implemented on the current P2 branch; application/UI exposure remains later work.
 
 ### P2 — SQLite and EF Core persistence
 **Goal:** durable project-scoped records.
@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival and onboarding-v2 tag transfer merged in PR #18; recovery fault hardening merged in PR #19. User-facing workflows remain pending.
+**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival and onboarding-v2 tag transfer merged in PR #18; recovery fault hardening merged in PR #19. The current branch adds the one-to-one development-phase store, schema/backfill migrations, transactional events, and real-SQLite restart/upgrade coverage pending review and merge. User-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -82,7 +82,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P3.2 DevExpress WinForms shell, navigation, project switcher, empty/error/loading states and keyboard navigation.
 - P3.3 Project overview queries: lifecycle, development phase, last update and truthful missing-data states.
 **Exit:** two projects created, switched, archived/recovered and retained after restart. No AI required. Capture real screenshots for user guide.
-**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. DevExpress WinForms 26.1.7 is installed and compatible with the .NET 10 target, but the available trial does not authorize development of this application. The shell and dashboard presentation require an authorized full licence or separate written authorization. The domain development-phase model exists, but persistence and application exposure remain later-phase work; the current dashboard must not infer a phase.
+**Current:** P3.1 project workflows and the P3.3 offline dashboard read model are implemented and locally verified without UI. The representative warm backend query measured 11.01 ms. DevExpress WinForms 26.1.7 is installed and compatible with the .NET 10 target, but the available trial does not authorize development of this application. The shell and dashboard presentation require an authorized full licence or separate written authorization. The development-phase model and P2 persistence store exist, but application exposure remains P3 work; the current dashboard must not infer a phase.
 
 ### P4 — Planning, progress and What's Next
 **Goal:** reliable work state and explainable next steps.
@@ -177,10 +177,10 @@ These are **milestones**, not calendar promises. Do not assign dates until task 
 Each work package is a candidate PR, not a fixed PR count. Prefer small PRs that are independently testable. For dependent changes, branch from a merged `main` where possible; if stacking is necessary, declare the dependency and retarget after the base merges. Avoid merging a stacked PR only into a feature branch when the intended target is `main`.
 
 Suggested immediate sequence:
-1. Reconcile current-status documentation with merged PRs #18/#19 and verified source state.
-2. Resolve DevExpress authorization for project development; do not use the installed trial to create or build the application.
-3. Implement the P3 WinForms shell, project workspace, and offline dashboard on a feature branch.
-4. Continue with the user-facing P4–P10 workflows and finish with P11 end-to-end acceptance.
+1. Review and merge the P2 development-phase persistence branch after all gates and CI pass.
+2. Expose persisted development phase through the P3 application/dashboard contracts without introducing a presentation framework.
+3. Resolve DevExpress authorization; do not use the installed trial to create or build the application.
+4. After authorization, implement the P3 WinForms shell and continue the user-facing P4–P10 workflows before P11 end-to-end acceptance.
 
 ## 7. Nonfunctional and security gates
 
@@ -229,4 +229,6 @@ Suggested immediate sequence:
 - PR #17 (`feat/complete-persistence-services`): remaining backend services, persistence, timeline, prompts, onboarding v1, and recovery core — merged after successful CI.
 - PR #18 (`feat/soft-archive-onboarding-v2`): recoverable child archival and onboarding schema v2/tag compatibility — merged.
 - PR #19 (`test/recovery-fault-hardening`): recovery interruption/write-failure and rollback hardening — merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
-- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. The domain development-phase model and legal task transitions are implemented locally; persistence/application exposure of phase remains pending. No DevExpress UI or F01–F11 end-to-end journey is accepted, and no live OpenAI account call is claimed.
+- PR #20 (`docs/reconcile-current-status`): project status and DevExpress licensing evidence reconciliation — merged.
+- PR #21 (`feat/phase1-domain-completion`): development-phase domain model and legal task transitions — merged as `96e81c0059236d7e400ea156dc9ab91afb9c4218` after successful CI.
+- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. The current P2 branch adds persisted development phase; its application/dashboard exposure remains pending. No DevExpress UI or F01–F11 end-to-end journey is accepted, and no live OpenAI account call is claimed.

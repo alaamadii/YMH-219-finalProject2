@@ -7,7 +7,7 @@ No F01–F11 capability is complete end to end because the desktop UI does not y
 | ID | Capability | Observable acceptance evidence | Planned phase |
 | --- | --- | --- | --- |
 | F01 | Multiple projects | Two isolated projects survive restart and archive/recovery | B3 |
-| F02 | Dashboard | Phase (explicitly Unknown until the domain phase is persisted and exposed by the application), progress, blockers, recent activity from persisted data, no AI dependency | B3 |
+| F02 | Dashboard | Phase (explicitly Unknown until the persisted phase is exposed by the application), progress, blockers, recent activity from persisted data, no AI dependency | B3 |
 | F03 | Tasks and milestones | CRUD, state transitions, dependency cycle rejection, persistence | B1/B4 |
 | F04 | Evidence and verification | Completed and Verified remain distinct; external links not presumed checked | B4/B5 |
 | F05 | Knowledge and decisions | Project-scoped searchable records and rationale | B5 |

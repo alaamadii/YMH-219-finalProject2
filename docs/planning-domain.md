@@ -71,4 +71,4 @@ classDiagram
 - Verify timestamp monotonicity and no partial update after invalid input.
 
 ## Verification evidence
-Merged PR #6 supplied the initial CI evidence. Audit PR #15 passed CI with 71 total tests and was merged. The exhaustive transition matrix is verified locally by table-driven tests on the current branch; current CI and owner merge evidence remain pending.
+Merged PR #6 supplied the initial CI evidence. Audit PR #15 passed CI with 71 total tests and was merged. The exhaustive transition matrix was verified by table-driven tests and merged in PR #21 after successful CI.

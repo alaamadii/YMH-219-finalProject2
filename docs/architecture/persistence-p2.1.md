@@ -21,6 +21,7 @@ erDiagram
   PROJECTS ||--o{ KNOWLEDGE : owns
   PROJECTS ||--o{ DECISIONS : owns
   PROJECTS ||--o{ EVIDENCE : owns
+  PROJECTS ||--|| PROJECT_DEVELOPMENT_PHASES : tracks
   MILESTONES o|--o{ TASKS : groups
   TASKS ||--o{ TASK_DEPENDENCIES : depends
   TASKS o|--o{ EVIDENCE : supports
@@ -31,7 +32,7 @@ Tests run against **real SQLite in-memory connections** with FK enforcement; ver
 
 ## Deferred
 - P2.2 is implemented for versioned initialization and pre-migration backup; user-facing restore/retention remains deferred to P10.
-- P2.3 now has local stores for every original schema record. Complete application use cases, deletion/archive policy, activity transactions, and user-facing workflows remain outstanding.
+- P2.3 now has local stores for every original schema record and the later development-phase domain state. Application exposure of phase and user-facing workflows remain later work.
 - Performance benchmarks and concurrency/load tests before release.
 - Evidence ownership FK, task cycle validation and project-scoped queries need end-to-end application-level verification.
 - No user-facing database CRUD/UI is delivered by this PR.

@@ -34,12 +34,12 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 ## Implemented backend
 
 - Project, planning, knowledge, decision, evidence, and activity domain models.
-- EF Core SQLite schema with six forward migrations, constraints, indexes, initialization locking, integrity checking, WAL, and pre-migration backups.
+- EF Core SQLite schema with eight forward migrations, constraints, indexes, initialization locking, integrity checking, WAL, and pre-migration backups.
 - Project-scoped stores, optimistic revisions, cycle-safe dependencies, archived-project write guards, recoverable child archival, and transactional activity events.
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
 - Strict single-project onboarding JSON v2 with sanitization, bounds, knowledge-tag remapping, v1 import compatibility, new-identity import, and no overwrite.
-- 131 automated unit and real-SQLite tests as of 2026-12-05.
+- 172 automated unit and real-SQLite tests as of 2026-12-12.
 
 ## Unimplemented release boundary
 
