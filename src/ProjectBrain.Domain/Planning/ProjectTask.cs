@@ -90,12 +90,29 @@ public sealed class ProjectTask
         var reason = PlanningValidation.Optional(blockReason, nameof(blockReason), 1000);
         if (next == TaskStatus.Blocked && reason.Length == 0)
             throw new ArgumentException("A blocked task requires a reason.", nameof(blockReason));
-        if (next == TaskStatus.Verified && Status != TaskStatus.Completed)
-            throw new InvalidOperationException("Only a completed task can be verified.");
-        if (next == Status && (next != TaskStatus.Blocked || reason == BlockReason)) return;
+        if (next == Status)
+        {
+            if (next != TaskStatus.Blocked || reason == BlockReason) return;
+            var blockedUpdateTimestamp = PlanningValidation.Utc(now ?? DateTimeOffset.UtcNow, UpdatedAtUtc);
+            BlockReason = reason;
+            UpdatedAtUtc = blockedUpdateTimestamp;
+            return;
+        }
+        if (!IsAllowedTransition(Status, next))
+            throw new InvalidOperationException($"Task status cannot change from {Status} to {next}.");
         var timestamp = PlanningValidation.Utc(now ?? DateTimeOffset.UtcNow, UpdatedAtUtc);
         Status = next;
         BlockReason = next == TaskStatus.Blocked ? reason : null;
         UpdatedAtUtc = timestamp;
     }
+
+    private static bool IsAllowedTransition(TaskStatus current, TaskStatus next) => (current, next) switch
+    {
+        (TaskStatus.Planned, TaskStatus.InProgress or TaskStatus.Blocked) => true,
+        (TaskStatus.InProgress, TaskStatus.Blocked or TaskStatus.Completed) => true,
+        (TaskStatus.Blocked, TaskStatus.InProgress) => true,
+        (TaskStatus.Completed, TaskStatus.Verified or TaskStatus.InProgress) => true,
+        (TaskStatus.Verified, TaskStatus.InProgress) => true,
+        _ => false
+    };
 }
