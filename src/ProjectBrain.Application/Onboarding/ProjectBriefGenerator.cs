@@ -37,6 +37,7 @@ public static class ProjectBriefGenerator
         builder.AppendLine();
         builder.AppendLine("## Current state");
         builder.AppendLine(CultureInfo.InvariantCulture, $"- Lifecycle: {package.Project.Lifecycle}");
+        builder.AppendLine(CultureInfo.InvariantCulture, $"- Development phase: {package.Project.DevelopmentPhase ?? ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown}");
         builder.AppendLine(CultureInfo.InvariantCulture, $"- Tasks: {package.Tasks.Count}");
         builder.AppendLine(CultureInfo.InvariantCulture, $"- Completed: {completed}");
         builder.AppendLine(CultureInfo.InvariantCulture, $"- Verified: {verified}");

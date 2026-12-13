@@ -3,6 +3,7 @@ using ProjectBrain.Application.Planning;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Domain.Activity;
 using ProjectBrain.Domain.Planning;
+using ProjectBrain.Domain.Projects;
 using PlanningTaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
 
 namespace ProjectBrain.Application.Dashboard;
@@ -18,7 +19,8 @@ public sealed record ProjectDashboard(
     IReadOnlyList<ActivityEvent> RecentActivity,
     DateTimeOffset LastUpdatedAtUtc,
     bool PlanningDataComplete,
-    string? MissingDataReason);
+    string? MissingDataReason,
+    ProjectDevelopmentPhase DevelopmentPhase);
 
 /// <summary>Offline dashboard composition from project-scoped persisted facts.</summary>
 public sealed class ProjectDashboardService
@@ -28,17 +30,20 @@ public sealed class ProjectDashboardService
     private readonly IMilestoneStore milestoneStore;
     private readonly ITaskStore taskStore;
     private readonly IActivityEventStore activityStore;
+    private readonly IProjectDevelopmentPhaseStore phaseStore;
 
     public ProjectDashboardService(
         IProjectRepository projectRepository,
         IMilestoneStore milestoneStore,
         ITaskStore taskStore,
-        IActivityEventStore activityStore)
+        IActivityEventStore activityStore,
+        IProjectDevelopmentPhaseStore phaseStore)
     {
         this.projectRepository = projectRepository ?? throw new ArgumentNullException(nameof(projectRepository));
         this.milestoneStore = milestoneStore ?? throw new ArgumentNullException(nameof(milestoneStore));
         this.taskStore = taskStore ?? throw new ArgumentNullException(nameof(taskStore));
         this.activityStore = activityStore ?? throw new ArgumentNullException(nameof(activityStore));
+        this.phaseStore = phaseStore ?? throw new ArgumentNullException(nameof(phaseStore));
     }
 
     public async Task<ProjectDashboard> GetAsync(
@@ -61,13 +66,16 @@ public sealed class ProjectDashboardService
         var dependenciesTask = taskStore.ListDependenciesAsync(projectId, cancellationToken);
         var activityTask = activityStore.ListAsync(
             projectId, limit: recentActivityLimit, cancellationToken: cancellationToken);
-        await Task.WhenAll(projectTask, milestonesTask, tasksTask, dependenciesTask, activityTask);
+        var phaseTask = phaseStore.LoadAsync(projectId, cancellationToken);
+        await Task.WhenAll(projectTask, milestonesTask, tasksTask, dependenciesTask, activityTask, phaseTask);
 
         var project = await projectTask ?? throw new ProjectNotFoundException(projectId);
         var milestones = await milestonesTask;
         var tasks = await tasksTask;
         var dependencies = await dependenciesTask;
         var activity = await activityTask;
+        var phase = await phaseTask ?? throw new InvalidDataException(
+            "Project development phase is missing from persisted project state.");
         var complete = tasks.Count < MaximumPlanningRows && milestones.Count < MaximumPlanningRows;
 
         var progress = complete ? CalculateProgress(tasks) : null;
@@ -92,7 +100,8 @@ public sealed class ProjectDashboardService
             project.UpdatedAtUtc,
             tasks.Count == 0 ? project.UpdatedAtUtc : tasks.Max(item => item.UpdatedAtUtc),
             milestones.Count == 0 ? project.UpdatedAtUtc : milestones.Max(item => item.Aggregate.UpdatedAtUtc),
-            activity.Count == 0 ? project.UpdatedAtUtc : activity.Max(item => item.OccurredAtUtc)
+            activity.Count == 0 ? project.UpdatedAtUtc : activity.Max(item => item.OccurredAtUtc),
+            phase.Aggregate.UpdatedAtUtc
         }.Max();
 
         return new ProjectDashboard(
@@ -104,7 +113,8 @@ public sealed class ProjectDashboardService
             activity,
             lastUpdated,
             complete,
-            complete ? null : "Planning data exceeds the 200-row dashboard safety bound; open the detailed views for complete results.");
+            complete ? null : "Planning data exceeds the 200-row dashboard safety bound; open the detailed views for complete results.",
+            phase.Aggregate.Phase);
     }
 
     private static ProjectProgress CalculateProgress(IReadOnlyList<TaskSnapshot> tasks) => new(

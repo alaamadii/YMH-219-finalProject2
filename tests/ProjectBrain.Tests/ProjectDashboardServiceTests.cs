@@ -42,11 +42,19 @@ public sealed class ProjectDashboardServiceTests(ITestOutputHelper output)
             await tasks.AddAsync(completed);
             await tasks.AddAsync(verified);
             await tasks.AddAsync(ProjectTask.Create(second.Id, "Foreign", now: T0));
+            var phaseStore = new SqliteProjectDevelopmentPhaseStore(database.Factory);
+            var firstPhase = await phaseStore.LoadAsync(first.Id);
+            Assert.NotNull(firstPhase);
+            firstPhase.Aggregate.ChangePhase(ProjectDevelopmentPhase.Requirements, T0.AddMinutes(1));
+            await phaseStore.SaveAsync(firstPhase.Aggregate, firstPhase.Revision);
 
             var service = CreateService(database);
             var dashboard = await service.GetAsync(first.Id);
 
             Assert.Equal(first.Id, dashboard.Project.Id);
+            Assert.Equal(ProjectDevelopmentPhase.Requirements, dashboard.DevelopmentPhase);
+            Assert.Equal(ProjectDevelopmentPhase.Unknown, (await service.GetAsync(second.Id)).DevelopmentPhase);
+            Assert.Equal(T0.AddMinutes(1), dashboard.LastUpdatedAtUtc);
             Assert.True(dashboard.PlanningDataComplete);
             Assert.Null(dashboard.MissingDataReason);
             Assert.NotNull(dashboard.Progress);
@@ -155,7 +163,8 @@ public sealed class ProjectDashboardServiceTests(ITestOutputHelper output)
         new SqliteProjectRepository(database.Factory),
         new SqliteMilestoneStore(database.Factory),
         new SqliteTaskStore(database.Factory),
-        new SqliteActivityEventStore(database.Factory));
+        new SqliteActivityEventStore(database.Factory),
+        new SqliteProjectDevelopmentPhaseStore(database.Factory));
 
     private sealed class TestDatabase : IDisposable
     {

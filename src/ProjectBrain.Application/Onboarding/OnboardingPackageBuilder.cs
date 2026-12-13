@@ -18,7 +18,8 @@ public static class OnboardingPackageBuilder
         IReadOnlyList<TechnicalDecision> decisions,
         IReadOnlyList<EvidenceReference> evidence,
         DateTimeOffset exportedAtUtc,
-        IReadOnlyList<OnboardingKnowledgeTag>? knowledgeTags = null)
+        IReadOnlyList<OnboardingKnowledgeTag>? knowledgeTags = null,
+        ProjectDevelopmentPhaseState? developmentPhase = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(milestones);
@@ -27,8 +28,11 @@ public static class OnboardingPackageBuilder
         ArgumentNullException.ThrowIfNull(knowledge);
         ArgumentNullException.ThrowIfNull(decisions);
         ArgumentNullException.ThrowIfNull(evidence);
+        ArgumentNullException.ThrowIfNull(developmentPhase);
         if (exportedAtUtc.Offset != TimeSpan.Zero)
             throw new ArgumentException("Export timestamp must be UTC.", nameof(exportedAtUtc));
+        if (developmentPhase.ProjectId != project.Id)
+            throw new ArgumentException("Development phase belongs to another project.", nameof(developmentPhase));
 
         var findings = new List<SecretRiskFinding>();
         string Clean(string value, string source)
@@ -47,7 +51,9 @@ public static class OnboardingPackageBuilder
                 Clean(project.Description, "Project description"),
                 project.Lifecycle,
                 project.CreatedAtUtc,
-                project.UpdatedAtUtc),
+                project.UpdatedAtUtc,
+                developmentPhase.Phase,
+                developmentPhase.UpdatedAtUtc),
             milestones.Select(item => new OnboardingMilestone(
                 item.Id,
                 item.ProjectId,

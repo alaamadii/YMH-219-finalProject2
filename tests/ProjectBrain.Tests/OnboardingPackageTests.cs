@@ -27,6 +27,9 @@ public sealed class OnboardingPackageTests
         try
         {
             var source = CreateSource();
+            var sourcePhase = ProjectDevelopmentPhaseState.Create(source.Project.Id, T0);
+            sourcePhase.ChangePhase(ProjectDevelopmentPhase.Requirements, T0.AddMinutes(1));
+            sourcePhase.ChangePhase(ProjectDevelopmentPhase.Design, T0.AddMinutes(2));
             var preview = OnboardingPackageBuilder.Build(
                 source.Project,
                 [source.Milestone],
@@ -36,9 +39,10 @@ public sealed class OnboardingPackageTests
                 [source.Decision],
                 [source.Evidence],
                 T0.AddHours(1),
-                [new OnboardingKnowledgeTag(source.Knowledge.Id, " Architecture ")]);
+                [new OnboardingKnowledgeTag(source.Knowledge.Id, " Architecture ")],
+                sourcePhase);
             Assert.True(preview.RequiresReview);
-            Assert.Equal(2, preview.Package.SchemaVersion);
+            Assert.Equal(OnboardingPackageValidator.CurrentSchemaVersion, preview.Package.SchemaVersion);
             Assert.DoesNotContain("sk-abcdefghijklmnopqrstuvwx", preview.Package.Knowledge[0].Content, StringComparison.Ordinal);
             Assert.Contains("[REDACTED SECRET RISK]", preview.Package.Knowledge[0].Content, StringComparison.Ordinal);
 
@@ -46,6 +50,7 @@ public sealed class OnboardingPackageTests
             await codec.WriteAsync(preview.Package, packagePath);
             var roundTrip = await codec.ReadAsync(packagePath);
             Assert.Equal(source.Project.Id, roundTrip.Project.Id);
+            Assert.Equal(ProjectDevelopmentPhase.Design, roundTrip.Project.DevelopmentPhase);
             Assert.Equal(2, roundTrip.Tasks.Count);
             Assert.Equal("architecture", Assert.Single(roundTrip.KnowledgeTags!).Name);
 
@@ -62,6 +67,13 @@ public sealed class OnboardingPackageTests
             Assert.Equal(2, await target.Projects.CountAsync());
             Assert.NotNull(await target.Projects.FindAsync(result.ImportedProjectId));
             Assert.NotNull(await target.Projects.FindAsync(unrelated.Id));
+            var importedPhase = await target.ProjectDevelopmentPhases.AsNoTracking()
+                .SingleAsync(item => item.ProjectId == result.ImportedProjectId);
+            Assert.Equal((int)ProjectDevelopmentPhase.Design, importedPhase.Phase);
+            Assert.Equal(T0.AddMinutes(2), importedPhase.UpdatedAtUtc);
+            Assert.Equal((int)ProjectDevelopmentPhase.Unknown,
+                (await target.ProjectDevelopmentPhases.AsNoTracking()
+                    .SingleAsync(item => item.ProjectId == unrelated.Id)).Phase);
             var importedTasks = await target.Tasks.AsNoTracking()
                 .Where(task => task.ProjectId == result.ImportedProjectId)
                 .ToArrayAsync();
@@ -112,7 +124,8 @@ public sealed class OnboardingPackageTests
             var current = OnboardingPackageBuilder.Build(
                 source.Project, [source.Milestone], [source.FirstTask, source.SecondTask],
                 [new TaskDependency(source.SecondTask.Id, source.FirstTask.Id)], [source.Knowledge],
-                [source.Decision], [source.Evidence], T0.AddHours(1)).Package;
+                [source.Decision], [source.Evidence], T0.AddHours(1),
+                developmentPhase: ProjectDevelopmentPhaseState.Create(source.Project.Id, T0)).Package;
             var legacy = current with { SchemaVersion = 1, KnowledgeTags = null };
             var legacyJson = JsonSerializer.Serialize(legacy);
             var invalidLegacyPath = Path.Combine(root, "legacy-v1-with-v2-field.json");
@@ -124,6 +137,9 @@ public sealed class OnboardingPackageTests
 
             var document = JsonNode.Parse(legacyJson)!.AsObject();
             Assert.True(document.Remove(nameof(OnboardingPackage.KnowledgeTags)));
+            var legacyProject = document[nameof(OnboardingPackage.Project)]!.AsObject();
+            Assert.True(legacyProject.Remove(nameof(OnboardingProject.DevelopmentPhase)));
+            Assert.True(legacyProject.Remove(nameof(OnboardingProject.DevelopmentPhaseUpdatedAtUtc)));
             await File.WriteAllTextAsync(path, document.ToJsonString());
 
             var read = await codec.ReadAsync(path);
@@ -136,6 +152,8 @@ public sealed class OnboardingPackageTests
             await using var db = factory.CreateDbContext();
             Assert.Single(await db.Projects.ToListAsync());
             Assert.Empty(await db.KnowledgeTags.ToListAsync());
+            Assert.Equal((int)ProjectDevelopmentPhase.Unknown,
+                (await db.ProjectDevelopmentPhases.SingleAsync()).Phase);
         }
         finally
         {
@@ -154,7 +172,8 @@ public sealed class OnboardingPackageTests
             var package = OnboardingPackageBuilder.Build(
                 source.Project, [source.Milestone], [source.FirstTask, source.SecondTask],
                 [new TaskDependency(source.SecondTask.Id, source.FirstTask.Id)], [source.Knowledge],
-                [source.Decision], [source.Evidence], T0.AddHours(1)).Package;
+                [source.Decision], [source.Evidence], T0.AddHours(1),
+                developmentPhase: ProjectDevelopmentPhaseState.Create(source.Project.Id, T0)).Package;
             var codec = new JsonOnboardingPackageCodec();
             await codec.WriteAsync(package, path);
             await Assert.ThrowsAsync<IOException>(() => codec.WriteAsync(package, path));
@@ -190,7 +209,8 @@ public sealed class OnboardingPackageTests
             var package = OnboardingPackageBuilder.Build(
                 source.Project, [source.Milestone], [source.FirstTask, source.SecondTask],
                 [new TaskDependency(source.SecondTask.Id, source.FirstTask.Id)], [source.Knowledge],
-                [source.Decision], [source.Evidence], T0.AddHours(1)).Package;
+                [source.Decision], [source.Evidence], T0.AddHours(1),
+                developmentPhase: ProjectDevelopmentPhaseState.Create(source.Project.Id, T0)).Package;
             await LocalDatabase.InitializeAsync(targetPath);
             var factory = new ProjectBrainContextFactory(targetPath);
             var importer = new SqliteOnboardingImportService(factory);
@@ -241,7 +261,8 @@ public sealed class OnboardingPackageTests
         var preview = OnboardingPackageBuilder.Build(
             source.Project, [source.Milestone], [source.FirstTask, source.SecondTask],
             [new TaskDependency(source.SecondTask.Id, source.FirstTask.Id)], [source.Knowledge],
-            [source.Decision], [source.Evidence], T0.AddHours(1));
+            [source.Decision], [source.Evidence], T0.AddHours(1),
+            developmentPhase: ProjectDevelopmentPhaseState.Create(source.Project.Id, T0));
         var actions = NextActionPlanner.Plan(
             source.Project.Id,
             [Snapshot(source.FirstTask), Snapshot(source.SecondTask)],
@@ -253,10 +274,35 @@ public sealed class OnboardingPackageTests
             "Run dotnet restore, build, and test.");
 
         Assert.Contains("Completed: 1", brief.Content, StringComparison.Ordinal);
+        Assert.Contains("Development phase: Unknown", brief.Content, StringComparison.Ordinal);
         Assert.Contains("Verified: 0", brief.Content, StringComparison.Ordinal);
         Assert.Contains("Storage (Accepted)", brief.Content, StringComparison.Ordinal);
         Assert.Contains("UI [StartTask]", brief.Content, StringComparison.Ordinal);
         Assert.Contains("not independent proof", brief.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PhaseExport_RejectsCrossProjectStateAndMalformedPhase()
+    {
+        var source = CreateSource();
+        Assert.Throws<ArgumentNullException>(() => OnboardingPackageBuilder.Build(
+            source.Project, [], [], [], [], [], [], T0.AddHours(1)));
+        var foreignPhase = ProjectDevelopmentPhaseState.Create(Guid.NewGuid(), T0);
+        Assert.Throws<ArgumentException>(() => OnboardingPackageBuilder.Build(
+            source.Project, [], [], [], [], [], [], T0.AddHours(1),
+            developmentPhase: foreignPhase));
+
+        var package = OnboardingPackageBuilder.Build(
+            source.Project, [], [], [], [], [], [], T0.AddHours(1),
+            developmentPhase: ProjectDevelopmentPhaseState.Create(source.Project.Id, T0)).Package;
+        Assert.Throws<InvalidDataException>(() => OnboardingPackageValidator.Validate(package with
+        {
+            Project = package.Project with { DevelopmentPhase = (ProjectDevelopmentPhase)99 }
+        }));
+        Assert.Throws<InvalidDataException>(() => OnboardingPackageValidator.Validate(package with
+        {
+            Project = package.Project with { DevelopmentPhaseUpdatedAtUtc = T0.AddHours(2) }
+        }));
     }
 
     private static SourceData CreateSource()

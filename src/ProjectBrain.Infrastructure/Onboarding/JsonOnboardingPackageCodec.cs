@@ -90,6 +90,11 @@ public sealed class JsonOnboardingPackageCodec : IOnboardingPackageCodec
         if (package.SchemaVersion == OnboardingPackageValidator.MinimumSupportedSchemaVersion &&
             document.RootElement.TryGetProperty(nameof(OnboardingPackage.KnowledgeTags), out _))
             throw new InvalidDataException("Schema v1 cannot contain a KnowledgeTags field.");
+        if (package.SchemaVersion < OnboardingPackageValidator.CurrentSchemaVersion &&
+            document.RootElement.TryGetProperty(nameof(OnboardingPackage.Project), out var project) &&
+            (project.TryGetProperty(nameof(OnboardingProject.DevelopmentPhase), out _) ||
+             project.TryGetProperty(nameof(OnboardingProject.DevelopmentPhaseUpdatedAtUtc), out _)))
+            throw new InvalidDataException("Legacy schemas cannot contain development phase fields.");
         _ = OnboardingPackageValidator.Validate(package);
         return package;
     }

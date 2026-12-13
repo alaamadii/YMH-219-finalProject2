@@ -23,7 +23,9 @@ public sealed record OnboardingProject(
     string Description,
     ProjectLifecycle Lifecycle,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    ProjectDevelopmentPhase? DevelopmentPhase = null,
+    DateTimeOffset? DevelopmentPhaseUpdatedAtUtc = null);
 
 public sealed record OnboardingMilestone(
     Guid Id,
