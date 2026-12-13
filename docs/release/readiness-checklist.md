@@ -1,5 +1,7 @@
 # Release-readiness checklist
 
+The installed DevExpress 26.1.7 Universal Trial is insufficient for creating this application under official WinForms EULA §1.4, despite the academic PDF's trial recommendation. An eligible development and distribution entitlement or written vendor clarification is required before the desktop work and release checks below. Package restore is not a license acceptance result. The 172-test item below is an older baseline; the latest verified backend cycle recorded 180/180 Release tests, with no desktop tests or screenshots.
+
 ## Verified backend
 
 - [x] Release build succeeds with zero warnings.

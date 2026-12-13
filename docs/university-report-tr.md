@@ -1,5 +1,7 @@
 # Üniversite Proje Raporu Taslağı
 
+> **13 Aralık 2026 masaüstü durumu:** Üniversitenin dört sayfalık yönergesi DevExpress'in 30 günlük deneme sürümünü önerir. Ancak resmi [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml), deneme lisansıyla uygulama veya proje oluşturulmasını yasaklar. Kurulu 26.1.7 Trial ve bağımsız paket derlemesi geliştirme yetkisi kanıtı değildir. Bu nedenle aşağıdaki 180/180 test sonucu önceki backend çevrimine aittir; DevExpress arayüzü, gerçek ekran görüntüleri, çalıştırılabilir masaüstü uygulaması ve canlı kabul testi tamamlanmış sayılmamaktadır. Uygun lisans veya yazılı üretici izni edinildiğinde arayüz ve kurulum bölümleri gerçek uygulama kanıtıyla güncellenmelidir.
+
 **Kapak bilgileri:** Üniversite, bölüm, ders, danışman, öğrenci adı/numarası ve teslim tarihi öğrenci tarafından doldurulacaktır. Bu bilgiler depoda doğrulanamadığı için uydurulmamıştır.
 
 ## Özet ve problem tanımı
@@ -106,9 +108,17 @@ Aşama sırası `Unknown → Requirements → Design → Implementation → Test
 
 DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik, temiz makine ve gerçek Windows ACL/izin senaryoları tamamlanmalıdır.
 
+## Kurulum ve çalıştırma durumu
+
+Mevcut depoda .NET 10 backend çözümü `dotnet restore ProjectBrainLite.slnx`, `dotnet build ProjectBrainLite.slnx --configuration Release` ve `dotnet test ProjectBrainLite.slnx --configuration Release` komutlarıyla incelenebilir. Bu komutlar masaüstü uygulamasını başlatmaz. DevExpress WinForms yürütülebilir dosyası, publish profili ve temiz makine kurulum adımları henüz üretilemez; önce uygulama geliştirmesine izin veren lisans ve M7-M16 uygulaması gereklidir. Veri ve yedekler varsayılan olarak şifrelenmediğinden demo gerçek kişisel veriyle yapılmamalıdır.
+
 ## Ekran görüntüleri
 
-Bu bölüme yalnızca çalışan DevExpress uygulamasından alınan gerçek ekran görüntüleri eklenecektir. Mevcut aşamada görüntü eklenmemiştir; yapay veya başka uygulamaya ait görseller kanıt olarak kullanılmayacaktır.
+Bu bölüme yalnızca çalışan DevExpress uygulamasından alınan gerçek ekran görüntüleri eklenecektir. Mevcut aşamada görüntü eklenmemiştir; yapay veya başka uygulamaya ait görseller kanıt olarak kullanılmayacaktır. Uygun lisansla geliştirilen uygulama gerçek Windows ortamında açıldıktan sonra şu ekranlar yakalanmalıdır: (1) proje seçimi ve Dashboard, (2) yeni proje ve geliştirme aşaması, (3) kilometre taşı/görev listesi ile durum ve bağımlılık doğrulaması, (4) bilgi/karar/kanıt ve doğrulama, (5) proje timeline, (6) yerel istem önizlemesi ve dış API onay uyarısı, (7) onboarding dışa/içe aktarma, (8) yedekleme/geri yükleme onayı ve sonuç bildirimi. Görüntülerde lisans anahtarı, API anahtarı ve gerçek hassas proje verisi bulunmamalıdır.
+
+## Yapay zekâ araçlarının geliştirmede kullanımı
+
+Bu geliştirme çevriminde kod ve belge incelemesi için yapay zekâ destekli Codex ajanları kullanılmıştır; backend uygulama ve test kanıtları Git geçmişiyle doğrulanmalıdır. Bu beyan, uygulamanın isteğe bağlı OpenAI özelliğinden ayrıdır. Gerçek OpenAI API çağrısı yapılmamıştır. Akademik teslimde öğrencinin kendi katkısı ve araç kullanımı ayrıca doğru biçimde belirtilmelidir.
 
 ## Kaynak kod, GitHub ve başvurular
 

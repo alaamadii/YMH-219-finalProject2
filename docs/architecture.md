@@ -43,4 +43,6 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 
 ## Unimplemented release boundary
 
+The academic PDF recommends trial use, but official DevExpress WinForms EULA §1.4 prohibits creating applications/projects with that trial. Installed 26.1.7 binaries and a successful independent package restore are compatibility evidence only; no desktop composition or service wiring has been accepted in this repository.
+
 The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress WinForms 26.1.7 and its local package feed are installed and target-compatible, but the available Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that no free student licence is offered, so an authorized full licence or separate written authorization blocks UI development.

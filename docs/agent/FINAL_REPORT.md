@@ -1,5 +1,9 @@
 # Project Brain Lite backend completion report
 
+## Desktop completion addendum, 2026-12-13
+
+M7-M16 were requested and local implementation was authorized by the user, but no DevExpress desktop implementation can be accepted with the installed 26.1.7 Universal Trial: official [WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating applications/projects under a trial. The university PDF recommends a trial, creating a direct conflict. The package restore and independent test project build are compatibility evidence; actual application control rendering, runtime license behavior, executable, screenshots, and UI workflows remain unverified. The backend's 180/180 result below is historical. An eligible license or written vendor authorization is the dependency for M7-M16. The PDF, Turkish report, presentation, and demo script must retain this distinction. No desktop completion or new full-suite result is claimed in this addendum.
+
 Date: 2026-12-13. Feature branch: `feat/backend-completion-20261213`. Starting merge: PR #22, `ba30825e6a8249bb7497f39930b2aeac77809bb4`. The starting tree was clean. PR #22 reported 172 passing tests; its source contains eight migration classes. The final local Release suite passes **180/180 tests**, with eight migrations and no EF model drift.
 
 ## Completed milestones

@@ -1,5 +1,7 @@
 # PR roadmap and delivery tracking
 
+**2026-12-13 desktop checkpoint:** DevExpress WinForms 26.1.7 Trial is installed and package compatibility was checked, but official [WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating applications/projects with the trial. The university project PDF recommends trial use; vendor entitlement remains the gate for P3 UI through P11 desktop acceptance. No UI work is marked complete by the installation or independent test build. The previous backend cycle passed 180 Release tests.
+
 This tracker complements the [MVP master plan](../mvp-delivery-plan.md) and [acceptance matrix](../acceptance-matrix.md). **Do not mark implementation complete until the PR is merged and acceptance evidence is recorded.**
 
 | Work package | Scope | Dependency | Status / evidence |

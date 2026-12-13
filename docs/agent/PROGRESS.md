@@ -12,12 +12,13 @@
 
 ## Active
 
-- None within authorized backend scope.
+- M7-M16: requested DevExpress desktop implementation, integration, verification, and executable preparation are blocked by the installed trial's EULA §1.4 restriction. The original four local commits remain on `feat/backend-completion-20261213`.
+- The original four-page university PDF has been reviewed. It requires DevExpress WinForms, C#/Visual Studio 2026, a non-Access database, AI, GitHub history, a written report, screenshots, and a live demo.
 
 ## Pending
 
-- Authorized DevExpress UI, executable application, packaging, screenshots, Windows ACL and clean-machine verification.
+- Desktop build, live control initialization, all functional UI workflows, test/review gates, publish verification, screenshots, Windows ACL, and clean-machine verification remain pending an eligible license.
 
-## Blocked outside scope
+## Manual acceptance still required
 
-- DevExpress presentation, executable Windows application, packaging, screenshots, and desktop acceptance require authorized DevExpress use.
+- Genuine product screenshots, high-DPI/keyboard/screen-reader behavior, trial behavior, and clean-machine installation need actual interactive evidence. Do not infer them from a successful build.

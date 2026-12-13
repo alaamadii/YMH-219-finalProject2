@@ -1,5 +1,7 @@
 # Project Brain Lite — Sunum içeriği
 
+> **Lisans ve gösterim notu (13 Aralık 2026):** Akademik föy 30 günlük DevExpress denemesini önerirken resmi WinForms EULA §1.4 denemeyle uygulama/proje oluşturmayı yasaklıyor. Kurulu 26.1.7 Trial ile masaüstü uygulaması tamamlanmadı; aşağıdaki 180 test önceki backend sonucudur. Canlı arayüz ve ekran görüntüsü ancak uygun lisans ve gerçek doğrulamadan sonra gösterilebilir.
+
 > Durum: 2026-12-13 itibarıyla backend uygulanmıştır. DevExpress WinForms arayüzü, çalıştırılabilir masaüstü uygulaması ve gerçek ekran görüntüleri henüz yoktur.
 
 ## 1. Problem ve çözüm

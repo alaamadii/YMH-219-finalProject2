@@ -1,5 +1,7 @@
 # Canlı demo senaryosu — hazırlık
 
+**13 Aralık 2026 güncellemesi:** Üniversite föyündeki 30 günlük deneme önerisi, DevExpress WinForms EULA §1.4'ün denemeyle uygulama/proje oluşturma yasağıyla çelişiyor. 26.1.7 Trial kurulu olsa da masaüstü uygulaması ve gerçek ekran görüntüsü henüz yoktur. Aşağıdaki senaryo yalnızca doğrulanmış backend gösterimidir; gerçek OpenAI çağrısı, lisans dosyası veya kullanıcı verisi gösterilmemelidir.
+
 Bu dosya sunum konuşmacısına gerçek backend kanıtı ile gelecekteki UI gösterimini ayırmak için hazırlanmıştır. Depoda çalıştırılabilir masaüstü kabuğu bulunmadığından şu anki canlı teknik gösterim test/komut satırı temellidir.
 
 1. `dotnet --info` ile .NET 10 ortamını gösterin; `ProjectBrainLite.slnx` içindeki Domain, Application, Infrastructure ve Tests projelerini açın.

@@ -32,6 +32,10 @@ The repository contains the backend foundation merged through PR #19, Phase 1 do
 
 The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. On 2026-12-11, DevExpress support confirmed that it does not offer a free student licence; UI work therefore remains blocked unless an authorized full licence or separate written authorization is obtained. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
 
+## Desktop completion and licensing checkpoint
+
+The university's four-page project handout explicitly recommends the DevExpress 30-day trial, but [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating an application or project with a trial license. DevExpress 26.1.7 Trial is installed and package restoration succeeded locally; neither establishes permission to implement or distribute this application. The desktop project, user workflows, executable, screenshots, and live UI acceptance remain pending an eligible license or written authorization. The repository's prior backend result is 180 passing Release tests and eight migrations; see the current [handoff](docs/agent/HANDOFF.md) for evidence and limits.
+
 ## Requirements
 
 - .NET SDK 10
