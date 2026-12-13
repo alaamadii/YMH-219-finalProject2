@@ -40,6 +40,7 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
         var parent = Path.GetDirectoryName(backupPath)
             ?? throw new ArgumentException("Backup path must have a parent directory.", nameof(destinationPath));
         Directory.CreateDirectory(parent);
+        var temporaryPath = backupPath + ".partial-" + Guid.NewGuid().ToString("N");
         await using var operationLock = await LocalDatabase.AcquireDatabaseLockAsync(databasePath, cancellationToken);
         EnsureSourceDatabaseExists();
 
@@ -47,19 +48,20 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
         {
             await CopyDatabaseOnlineAsync(
                 databasePath,
-                backupPath,
+                temporaryPath,
                 DatabaseRecoveryFaultPoint.BackupDestinationCreated,
                 completedFaultPoint: null,
                 cancellationToken);
-            await ValidateDatabaseAsync(backupPath, requireCurrentSchema: true, cancellationToken);
-            DeleteDatabaseSidecars(backupPath);
+            await ValidateDatabaseAsync(temporaryPath, requireCurrentSchema: true, cancellationToken);
+            DeleteDatabaseSidecars(temporaryPath);
+            File.Move(temporaryPath, backupPath, overwrite: false);
             var file = new FileInfo(backupPath);
             return new DatabaseBackupResult(backupPath, timeProvider.GetUtcNow(), file.Length);
         }
         catch
         {
-            TryDeleteExactFile(backupPath);
-            TryDeleteDatabaseSidecars(backupPath);
+            TryDeleteExactFile(temporaryPath);
+            TryDeleteDatabaseSidecars(temporaryPath);
             throw;
         }
     }
@@ -173,6 +175,13 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
             if (!string.Equals(Convert.ToString(result, CultureInfo.InvariantCulture), "ok", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("SQLite integrity validation failed.");
         }
+        await using (var foreignKeys = connection.CreateCommand())
+        {
+            foreignKeys.CommandText = "PRAGMA foreign_key_check";
+            await using var violations = await foreignKeys.ExecuteReaderAsync(cancellationToken);
+            if (await violations.ReadAsync(cancellationToken))
+                throw new InvalidDataException("SQLite foreign-key validation failed.");
+        }
 
         if (!requireCurrentSchema) return;
         await using var modelContext = new ProjectBrainDbContext(LocalDatabase.Options(databasePath));
@@ -213,7 +222,11 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        command.CommandTimeout = 1;
+        await using var result = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await result.ReadAsync(cancellationToken) || result.GetInt32(0) != 0 ||
+            (result.GetInt32(1) >= 0 && result.GetInt32(1) != result.GetInt32(2)))
+            throw new IOException("SQLite WAL checkpoint did not complete; restore was not applied.");
     }
 
     private string ValidateBackupPath(string path, bool mustExist)

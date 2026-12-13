@@ -98,6 +98,40 @@ public sealed class DatabaseInitializationTests
     }
 
     [Fact]
+    public async Task Initialize_RejectsExistingForeignKeyViolationBeforeMigration()
+    {
+        var root = CreateTemporaryDirectory();
+        var path = Path.Combine(root, "projectbrain.db");
+        try
+        {
+            await LocalDatabase.InitializeAsync(path);
+            var project = ProjectBrain.Domain.Projects.SoftwareProject.Create("Orphan parent");
+            await new SqliteProjectRepository(new ProjectBrainContextFactory(path)).AddAsync(project);
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                ForeignKeys = false,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var delete = connection.CreateCommand();
+                delete.CommandText = "DELETE FROM projects";
+                await delete.ExecuteNonQueryAsync();
+            }
+
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                LocalDatabase.InitializeAsync(path));
+            Assert.Contains("foreign-key", failure.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Empty(Directory.GetFiles(root, "*.pre-migration-*.bak"));
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
     public async Task Initialize_UpgradesInitialSchemaWithBackupAndPreservesData()
     {
         var root = CreateTemporaryDirectory();

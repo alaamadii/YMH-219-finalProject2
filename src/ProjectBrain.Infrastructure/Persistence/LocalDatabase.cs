@@ -67,6 +67,13 @@ public static class LocalDatabase
                     StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("SQLite integrity check failed; database was not migrated.");
             }
+            await using (var foreignKeys = db.Database.GetDbConnection().CreateCommand())
+            {
+                foreignKeys.CommandText = "PRAGMA foreign_key_check";
+                await using var violations = await foreignKeys.ExecuteReaderAsync(cancellationToken);
+                if (await violations.ReadAsync(cancellationToken))
+                    throw new InvalidOperationException("SQLite foreign-key check failed; database was not migrated.");
+            }
 
             var pending = await db.Database.GetPendingMigrationsAsync(cancellationToken);
             if (existingDatabase && pending.Any())
