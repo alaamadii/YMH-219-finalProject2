@@ -1,12 +1,18 @@
 # Üniversite Proje Raporu Taslağı
 
-> **13 Aralık 2026 masaüstü durumu:** Üniversitenin dört sayfalık yönergesi DevExpress'in 30 günlük deneme sürümünü önerir. Ancak resmi [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml), deneme lisansıyla uygulama veya proje oluşturulmasını yasaklar. Kurulu 26.1.7 Trial ve bağımsız paket derlemesi geliştirme yetkisi kanıtı değildir. Bu nedenle aşağıdaki 180/180 test sonucu önceki backend çevrimine aittir; DevExpress arayüzü, gerçek ekran görüntüleri, çalıştırılabilir masaüstü uygulaması ve canlı kabul testi tamamlanmış sayılmamaktadır. Uygun lisans veya yazılı üretici izni edinildiğinde arayüz ve kurulum bölümleri gerçek uygulama kanıtıyla güncellenmelidir.
+> **13 Aralık 2026 masaüstü durumu:** Üniversitenin dört sayfalık yönergesi DevExpress'in 30 günlük deneme sürümünü önerir. Ancak resmi [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml), deneme lisansıyla uygulama veya proje oluşturulmasını yasaklar. Bu nedenle gerçek uygulama DevExpress bağımlılığı olmadan standart WinForms ile geliştirilmiştir. Bu yol üniversitenin **zorunlu DevExpress ölçütünü karşılamaz**; üniversitenin alternatif arayüzü kabul ettiği varsayılmamıştır. Güncel Release testleri 185/185 geçti, win-x64 yürütülebilir dosyası açılıp çıkış kodu 0 ile kapandı. Gerçek ekran görüntüleri ve bütün F01–F11 adımlarının manuel kabulü henüz tamamlanmadı.
 
 **Kapak bilgileri:** Üniversite, bölüm, ders, danışman, öğrenci adı/numarası ve teslim tarihi öğrenci tarafından doldurulacaktır. Bu bilgiler depoda doğrulanamadığı için uydurulmamıştır.
 
 ## Özet ve problem tanımı
 
-Birden çok yazılım projesinde görevler, karar gerekçeleri ve geliştiriciye aktarılan bağlam farklı dosyalara dağılabilir. Project Brain Lite, bu bilgileri proje kimliği altında ilişkilendirerek çevrim dışı durum takibi, karar hafızası, öneri ve oryantasyon paketi üretimi sağlamayı amaçlar. Bu rapor, 2026-12-13 tarihindeki **backend** durumunu anlatır; masaüstü arayüzü henüz yapılmamıştır.
+Birden çok yazılım projesinde görevler, karar gerekçeleri ve geliştiriciye aktarılan bağlam farklı dosyalara dağılabilir. Project Brain Lite, bu bilgileri proje kimliği altında ilişkilendirerek çevrim dışı durum takibi, karar hafızası, öneri ve oryantasyon paketi üretimi sağlar. Bu rapor, 2026-12-13 tarihindeki backend ve standart WinForms masaüstü uygulamasının doğrulanmış durumunu anlatır.
+
+## Masaüstü iş akışları ve katman sınırı
+
+`src/ProjectBrain.Desktop/DesktopServices.cs` başlangıçta `LocalDatabase.InitializeAsync` çağrısını bekler, ardından SQLite store nesnelerini ve `ProjectWorkspaceService`, `PlanningWorkspaceService`, `KnowledgeWorkspaceService`, `ProjectDashboardService` servislerini oluşturur. `Program.cs` hata durumunda kullanıcıya başlangıç uyarısı gösterir; veritabanını silmez. `Ui/MainForm.cs` seçili proje kimliğini tek yerde tutar ve eski asenkron sorgu sonuçlarının başka projeye ait sekmeye çizilmesini engeller. Domain, Application ve Infrastructure katmanları sunum kontrollerine bağımlı değildir; ileride lisanslı başka bir sunum katmanı aynı servisleri kullanabilir.
+
+Sekmeler: Dashboard; projeler ve geliştirme aşaması; kilometre taşları, görevler, bağımlılıklar ve arşivleme; bilgi, etiketler ve teknik kararlar; kanıt bağlantıları ve faaliyet zaman çizelgesi; dört çevrim dışı istem türü, önizleme ve kopyalama; proje özeti, JSON dışa/içe aktarma; yedekleme, geri yükleme ve Windows Credential Manager anahtar ayarı. `ChangeTaskStatusAsync` geçiş kurallarını, `AddDependencyAsync` döngü engelini uygular; arayüz bu kuralları yeniden yazmaz. Kanıt eklenmesi görevi otomatik `Verified` yapmaz. OpenAI iyileştirmesi yalnızca açık onaydan sonra başlatılır; gerçek API çağrısı yapılmamıştır.
 
 ## Hedefler ve teknoloji yığını
 
@@ -14,7 +20,7 @@ Birden çok yazılım projesinde görevler, karar gerekçeleri ve geliştiriciye
 - Bağımlılık döngülerini engellemek; `Completed` ile `Verified` durumlarını ayırmak; belirlenimci ilerleme ve sonraki adım önerileri üretmek.
 - SQLite üzerinde proje yalıtımı, sürüm kontrollü yazma, migration, yedekleme/geri yükleme ve yeniden başlatma sonrası kalıcılık sağlamak.
 - Yerel istem taslaklarını çevrim dışı üretmek; isteğe bağlı OpenAI iyileştirmesini açık onaya bağlamak.
-- C# / .NET SDK 10.0.402, EF Core 10, SQLite, xUnit, Git/GitHub kullanmak. Visual Studio 2026 ve DevExpress WinForms hedeflenen arayüz ortamıdır; bu depoda arayüz projesi yoktur.
+- C# / .NET SDK 10.0.402, standart Windows Forms, EF Core 10, SQLite, xUnit, Git/GitHub kullanmak. `ProjectBrain.Desktop` sunum projesi `net10.0-windows` hedefler. Akademik föydeki DevExpress şartı henüz karşılanmamıştır.
 
 ## Proje adı
 
@@ -102,19 +108,19 @@ Aşama sırası `Unknown → Requirements → Design → Implementation → Test
 
 ## Test ve performans
 
-2026-12-13 tarihinde `dotnet test ProjectBrainLite.slnx --configuration Release --no-restore --verbosity quiet` komutu ile **180/180 test** geçmiştir. Testler domain kuralları, gerçek SQLite migration/yeniden başlatma, iki bağımsız projenin tam backend yaşam döngüsü, proje yalıtımı, concurrency, bağımlılık döngüleri, geri alınabilir arşivleme, bilgi etiketi aktarımı, timeline, yedek/geri yükleme, bozuk yabancı anahtar, meşgul WAL checkpoint, yedek hedefi yarış durumu, onboarding v1/v2/v3 ve sahte HTTP ile OpenAI hata durumlarını kapsar. 150 görev ve 20 kilometre taşı içeren temsili veri kümesinde sıcak dashboard backend çağrısı önceki ölçümde 11,01 ms bulunmuştur; bu çevrimde yeniden ölçülmemiştir.
+2026-12-13 tarihinde `dotnet test ProjectBrainLite.slnx --configuration Release --no-restore --verbosity quiet` komutu ile **185/185 test** geçmiştir: 180 backend ve beş masaüstü testi. Masaüstü testleri ilk SQLite başlatması, yeniden açılma, iki proje arasında veri yalıtımı, bozuk veritabanının korunması, yeni kimlikli içe aktarma ve gerçek WinForms mesaj döngüsünde proje değiştirmeyi kapsar. Backend testleri domain kuralları, migration, concurrency, bağımlılık döngüleri, arşivleme, timeline, yedek/geri yükleme ve sahte HTTP ile OpenAI hata durumlarını kapsar. Önceki 150 görev/20 kilometre taşı ölçümünde sıcak dashboard backend çağrısı 11,01 ms bulunmuştur; bu çevrimde yeniden ölçülmemiştir.
 
 ## Mevcut sınırlamalar ve gelecek çalışma
 
-DevExpress WinForms uygulaması, kurulum paketi, gerçek ekran görüntüleri ve F01–F11 kullanıcı kabul testleri henüz yoktur; bu nedenle proje tamamlanmış masaüstü ürünü olarak sunulamaz. DevExpress sürüm/lisans doğrulamasından sonra sunum katmanı, erişilebilirlik, temiz makine ve gerçek Windows ACL/izin senaryoları tamamlanmalıdır.
+Standart WinForms masaüstü uygulaması ve yerel publish çıktısı vardır; DevExpress arayüzü, gerçek ekran görüntüleri ve F01–F11 manuel kullanıcı kabul kayıtları yoktur. Klavye, yüksek DPI, ekran okuyucu, temiz makine ve gerçek Windows ACL/izin senaryoları ayrıca doğrulanmalıdır. DevExpress şartı için uygun lisans ve akademik karar gereklidir.
 
 ## Kurulum ve çalıştırma durumu
 
-Mevcut depoda .NET 10 backend çözümü `dotnet restore ProjectBrainLite.slnx`, `dotnet build ProjectBrainLite.slnx --configuration Release` ve `dotnet test ProjectBrainLite.slnx --configuration Release` komutlarıyla incelenebilir. Bu komutlar masaüstü uygulamasını başlatmaz. DevExpress WinForms yürütülebilir dosyası, publish profili ve temiz makine kurulum adımları henüz üretilemez; önce uygulama geliştirmesine izin veren lisans ve M7-M16 uygulaması gereklidir. Veri ve yedekler varsayılan olarak şifrelenmediğinden demo gerçek kişisel veriyle yapılmamalıdır.
+Mevcut .NET 10 çözümü `dotnet restore ProjectBrainLite.slnx`, `dotnet build ProjectBrainLite.slnx --configuration Release` ve `dotnet test ProjectBrainLite.slnx --configuration Release` komutlarıyla incelenebilir. Windows için `dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64` çalıştırılır. Yürütülebilir dosya `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe` içindedir; .NET 10 Windows Desktop Runtime ve aynı klasördeki bağımlılıklar gereklidir. Veritabanı ilk açılışta `%LOCALAPPDATA%/ProjectBrainLite/projectbrain.db` konumunda oluşturulur. Yerel başlatma doğrulandı; temiz makine kurulumu doğrulanmadı. Veri ve yedekler varsayılan olarak şifreli değildir; demo gerçek kişisel veriyle yapılmamalıdır.
 
 ## Ekran görüntüleri
 
-Bu bölüme yalnızca çalışan DevExpress uygulamasından alınan gerçek ekran görüntüleri eklenecektir. Mevcut aşamada görüntü eklenmemiştir; yapay veya başka uygulamaya ait görseller kanıt olarak kullanılmayacaktır. Uygun lisansla geliştirilen uygulama gerçek Windows ortamında açıldıktan sonra şu ekranlar yakalanmalıdır: (1) proje seçimi ve Dashboard, (2) yeni proje ve geliştirme aşaması, (3) kilometre taşı/görev listesi ile durum ve bağımlılık doğrulaması, (4) bilgi/karar/kanıt ve doğrulama, (5) proje timeline, (6) yerel istem önizlemesi ve dış API onay uyarısı, (7) onboarding dışa/içe aktarma, (8) yedekleme/geri yükleme onayı ve sonuç bildirimi. Görüntülerde lisans anahtarı, API anahtarı ve gerçek hassas proje verisi bulunmamalıdır.
+Bu bölüme yalnızca çalışan gerçek uygulamadan alınan ekran görüntüleri eklenecektir. Standart WinForms görüntüleri DevExpress gereksinimini karşıladığı iddiasıyla sunulmamalıdır. Mevcut aşamada görüntü eklenmemiştir. Uygulama gerçek Windows ortamında açıldıktan sonra şu ekranlar yakalanmalıdır: (1) proje seçimi ve Dashboard, (2) yeni proje ve geliştirme aşaması, (3) kilometre taşı/görev listesi ile durum ve bağımlılık doğrulaması, (4) bilgi/karar/kanıt ve doğrulama, (5) proje timeline, (6) yerel istem önizlemesi ve dış API onay uyarısı, (7) onboarding dışa/içe aktarma, (8) yedekleme/geri yükleme onayı ve sonuç bildirimi. Görüntülerde lisans anahtarı, API anahtarı ve gerçek hassas proje verisi bulunmamalıdır.
 
 ## Yapay zekâ araçlarının geliştirmede kullanımı
 
@@ -126,4 +132,4 @@ Kaynak depo: [alaamadii/theProbrain](https://github.com/alaamadii/theProbrain). 
 
 ## Sonuç
 
-Veri modeli, uygulama servisleri, kalıcılık, doğrulama ve otomatik backend kabul yolculuğu uygulanmıştır. Üniversite teslimi için DevExpress arayüzü, çalıştırılabilir masaüstü uygulaması, gerçek ekran görüntüleri, kurulum ve canlı kullanıcı kabul gösterimi gereklidir.
+Veri modeli, uygulama servisleri, kalıcılık, doğrulama ve standart WinForms masaüstü iş akışları uygulanmıştır. Yerel yürütülebilir dosya ve otomatik test kanıtı vardır. Üniversite teslimi için DevExpress şartının çözülmesi, gerçek ekran görüntüleri, temiz makine kurulumu ve canlı kullanıcı kabul gösterimi gereklidir.

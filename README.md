@@ -30,18 +30,18 @@ The repository contains the backend foundation merged through PR #19, Phase 1 do
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. On 2026-12-11, DevExpress support confirmed that it does not offer a free student licence; UI work therefore remains blocked unless an authorized full licence or separate written authorization is obtained. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The repository now includes a standard WinForms desktop application in `src/ProjectBrain.Desktop`. Its tabs provide a project selector and dashboard; project editing, lifecycle and phase; milestones, tasks, dependencies, statuses and archive/restore; knowledge, decisions, evidence and timeline; offline prompts and consented optional AI; project brief and JSON import/export; backups and credential settings. Actions call the existing application services and SQLite stores. The Release suite passed 185/185 tests, including a real WinForms message-loop project-switch smoke test. DevExpress WinForms 26.1.7 Trial is installed, but [its EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) bars creating this application with the trial. The academic DevExpress criterion remains open.
 
 ## Desktop completion and licensing checkpoint
 
-The university's four-page project handout explicitly recommends the DevExpress 30-day trial, but [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating an application or project with a trial license. DevExpress 26.1.7 Trial is installed and package restoration succeeded locally; neither establishes permission to implement or distribute this application. The desktop project, user workflows, executable, screenshots, and live UI acceptance remain pending an eligible license or written authorization. The repository's prior backend result is 180 passing Release tests and eight migrations; see the current [handoff](docs/agent/HANDOFF.md) for evidence and limits.
+The university's four-page project handout recommends the DevExpress 30-day trial, but [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating an application or project with a trial license. This application uses **standard WinForms without DevExpress**. A paid license or written vendor authorization and university acceptance of the final UI are unresolved. Real screenshots, full keyboard/high-DPI checks, and clean-machine installation remain manual delivery checks.
 
 ## Requirements
 
 - .NET SDK 10
 - Git
 - Visual Studio 2026 recommended for future WinForms development
-- DevExpress WinForms authorization that permits project development before P3 UI work
+- An eligible DevExpress license is required only for DevExpress integration and academic compliance; the authorized standard WinForms path has no DevExpress dependency
 
 ## Build, test, and audit
 
@@ -53,14 +53,19 @@ dotnet test ProjectBrainLite.slnx --configuration Release --no-build
 dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
 dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
 dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
+dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64
 ```
+
+Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe` on Windows with the .NET 10 Windows Desktop Runtime installed. The application creates its SQLite database under `%LOCALAPPDATA%/ProjectBrainLite/projectbrain.db` on first launch. Keep the complete publish directory together. OpenAI enhancement is optional and needs a user-provided key stored in Windows Credential Manager; local prompts work offline. The published executable was opened and closed locally with exit code 0; a clean-machine installation has not been verified.
 
 ## Structure
 
 - `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
 - `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
 - `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
+- `src/ProjectBrain.Desktop`: standard WinForms presentation and composition root; no DevExpress package reference.
 - `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests.
+- `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition and real form smoke tests.
 - `docs`: product scope, architecture, security, delivery tracking, and audit evidence.
 
 ## Development workflow

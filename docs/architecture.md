@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TB
-  UI[DevExpress WinForms\nnot yet implemented] --> APP[Application\nuse cases, ports, read models]
+  UI[Standard WinForms Desktop\nDevExpress option pending] --> APP[Application\nuse cases, ports, read models]
   APP --> DOMAIN[Domain\nentities, invariants, deterministic rules]
   INFRA[Infrastructure\nSQLite, files, credentials, OpenAI] --> APP
   INFRA --> DOMAIN
@@ -13,13 +13,13 @@ flowchart TB
   TESTS --> INFRA
 ```
 
-Domain has no EF Core, filesystem, UI, or network dependency. Application orchestrates use cases and declares ports. Infrastructure implements those ports. The future WinForms project is the composition and presentation boundary; event handlers must delegate to Application services.
+Domain has no EF Core, filesystem, UI, or network dependency. Application orchestrates use cases and declares ports. Infrastructure implements those ports. `ProjectBrain.Desktop` is the composition and presentation boundary; event handlers delegate to Application services.
 
 ## Runtime data flow
 
 ```mermaid
 flowchart LR
-  USER[Engineer] -->|future UI commands| USE[Application services]
+  USER[Engineer] -->|WinForms UI commands| USE[Application services]
   USE --> RULES[Domain rules]
   USE --> PORTS[Application ports]
   PORTS --> DB[(Per-user SQLite)]
@@ -38,11 +38,15 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 - Project-scoped stores, optimistic revisions, cycle-safe dependencies, archived-project write guards, recoverable child archival, and transactional activity events.
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
-- Strict single-project onboarding JSON v2 with sanitization, bounds, knowledge-tag remapping, v1 import compatibility, new-identity import, and no overwrite.
-- 172 automated unit and real-SQLite tests as of 2026-12-12.
+- Strict single-project onboarding JSON v3 with phase and tag transfer, sanitization, bounds, v1/v2 import compatibility, new-identity import, and no overwrite.
+- 185 automated unit, real-SQLite, and WinForms smoke tests in the current Release suite.
 
-## Unimplemented release boundary
+## Desktop presentation and remaining release boundary
 
-The academic PDF recommends trial use, but official DevExpress WinForms EULA §1.4 prohibits creating applications/projects with that trial. Installed 26.1.7 binaries and a successful independent package restore are compatibility evidence only; no desktop composition or service wiring has been accepted in this repository.
+`DesktopServices.CreateAsync` awaits `LocalDatabase.InitializeAsync` before constructing stores and services. `MainForm` centrally tracks the selected project and guards asynchronous project views against stale results. Views cover project/dashboard, planning, knowledge/decisions, evidence/timeline, prompts, onboarding, and backup/settings. The UI uses the existing application rules for revision checks, task transitions, dependency cycles, archive/restore, sanitization, and recovery. Release tests passed 185/185, including a real form message-loop switch between two SQLite projects. The win-x64 executable opened and closed locally with exit code 0.
 
-The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress WinForms 26.1.7 and its local package feed are installed and target-compatible, but the available Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that no free student licence is offered, so an authorized full licence or separate written authorization blocks UI development.
+Manual dialog traversal, accessibility/high-DPI checks, real screenshots, clean-machine installation, and academic acceptance of a standard WinForms alternative remain open. DevExpress is not referenced by the desktop project; the trial does not authorize application development under the current EULA.
+
+The academic PDF recommends trial use, but official DevExpress WinForms EULA §1.4 prohibits creating applications/projects with that trial. Installed 26.1.7 binaries and a successful independent package restore are compatibility evidence only. The user authorized a standard WinForms implementation without DevExpress; this can satisfy desktop workflow goals but cannot satisfy the PDF's DevExpress interface requirement. Desktop composition and service wiring remain subject to build and runtime verification.
+
+The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, packaging, genuine screenshots, and full F01–F11 manual acceptance were not implemented in the backend baseline. Standard WinForms presentation work is now authorized and underway. DevExpress WinForms 26.1.7 and its local package feed are installed and target-compatible, but the Universal Trial does not authorize creating a DevExpress application under its EULA. DevExpress support confirmed on 2026-12-11 that no free student licence is offered; suitable licensing is required for the academic DevExpress criterion.

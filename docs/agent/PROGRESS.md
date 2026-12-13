@@ -12,13 +12,14 @@
 
 ## Active
 
-- M7-M16: requested DevExpress desktop implementation, integration, verification, and executable preparation are blocked by the installed trial's EULA §1.4 restriction. The original four local commits remain on `feat/backend-completion-20261213`.
+- M7-M13: standard WinForms desktop project, application-service composition, shell, project/planning/knowledge/evidence/timeline, prompts, onboarding, and recovery screens implemented. The installed DevExpress trial's EULA §1.4 restriction blocks DevExpress integration.
+- M14-M16: DPI-aware UI and accessible names added; 185/185 Release tests passed, including five desktop tests; win-x64 publish succeeded and the executable opened a window and closed with exit code 0. Independent review findings on stale project rendering, API-key masking, and refresh behavior were addressed.
 - The original four-page university PDF has been reviewed. It requires DevExpress WinForms, C#/Visual Studio 2026, a non-Access database, AI, GitHub history, a written report, screenshots, and a live demo.
 
 ## Pending
 
-- Desktop build, live control initialization, all functional UI workflows, test/review gates, publish verification, screenshots, Windows ACL, and clean-machine verification remain pending an eligible license.
+- Full manual traversal of every desktop dialog, screenshots, Windows ACL, keyboard/high-DPI/screen-reader checks, and clean-machine installation remain pending. DevExpress control initialization and academic compliance remain pending an eligible license and university acceptance.
 
 ## Manual acceptance still required
 
-- Genuine product screenshots, high-DPI/keyboard/screen-reader behavior, trial behavior, and clean-machine installation need actual interactive evidence. Do not infer them from a successful build.
+- Genuine product screenshots, high-DPI/keyboard/screen-reader behavior, and clean-machine installation need actual interactive evidence. Trial behavior needs verification only if licensed DevExpress integration becomes possible. Do not infer these from a successful build.

@@ -1,8 +1,8 @@
 # Project Brain Lite — Sunum içeriği
 
-> **Lisans ve gösterim notu (13 Aralık 2026):** Akademik föy 30 günlük DevExpress denemesini önerirken resmi WinForms EULA §1.4 denemeyle uygulama/proje oluşturmayı yasaklıyor. Kurulu 26.1.7 Trial ile masaüstü uygulaması tamamlanmadı; aşağıdaki 180 test önceki backend sonucudur. Canlı arayüz ve ekran görüntüsü ancak uygun lisans ve gerçek doğrulamadan sonra gösterilebilir.
+> **Lisans ve gösterim notu (13 Aralık 2026):** Akademik föy 30 günlük DevExpress denemesini önerirken resmi WinForms EULA §1.4 denemeyle uygulama/proje oluşturmayı yasaklıyor. Uygulama standart WinForms ile geliştirilmiştir; zorunlu DevExpress ölçütünü karşılamaz. Güncel Release testi 185/185 geçmiştir. Yürütülebilir dosya yerel Windows ortamında açılıp çıkış kodu 0 ile kapanmıştır. Tüm modal iş akışlarının manuel gösterimi ve gerçek ekran görüntüleri hâlâ gereklidir.
 
-> Durum: 2026-12-13 itibarıyla backend uygulanmıştır. DevExpress WinForms arayüzü, çalıştırılabilir masaüstü uygulaması ve gerçek ekran görüntüleri henüz yoktur.
+> Durum: 2026-12-13 itibarıyla backend ve standart WinForms masaüstü uygulaması vardır. DevExpress arayüzü ve gerçek ekran görüntüleri yoktur.
 
 ## 1. Problem ve çözüm
 
@@ -10,7 +10,7 @@ Projelerde görev durumu, karar gerekçesi ve oryantasyon bilgisi dağınık kal
 
 ## 2. Mimari
 
-Domain iş kurallarını, Application kullanım senaryolarını ve arayüz sözleşmelerini, Infrastructure EF Core/SQLite ile dosya ve AI adaptörlerini içerir. Gelecekteki DevExpress WinForms katmanı Application servislerini çağıracaktır; bugün sunum katmanı depoda yoktur.
+Domain iş kurallarını, Application kullanım senaryolarını ve arayüz sözleşmelerini, Infrastructure EF Core/SQLite ile dosya ve AI adaptörlerini içerir. `ProjectBrain.Desktop` standart WinForms sunum ve bağımlılık oluşturma katmanıdır; Application servislerini çağırır. Gelecekte lisanslı DevExpress kontrolleri bu katmanda değerlendirilebilir.
 
 ## 3. Nesne yönelimli ilkeler
 
