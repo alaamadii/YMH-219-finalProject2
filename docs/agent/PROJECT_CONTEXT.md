@@ -1,0 +1,7 @@
+# Project context
+
+Academic reference: `D:/universty/NTP lab/the final project.pdf` (four pages). It calls for C#/Visual Studio 2026, WinForms with DevExpress, a non-Access database, GitHub history/README, AI integration, OOP, CRUD, validation, a Turkish report, and a live demo. The report must cover technology, ERD, OOP, screenshots, challenges, conclusions and links. Student details and screenshots cannot be supplied from repository evidence.
+
+The repository targets .NET 10 with Domain, Application, Infrastructure and xUnit test projects. SQLite is managed through EF Core 10. Core workflows are local and offline; OpenAI enhancement is optional, consented and separated from offline prompt generation. The planned presentation layer is DevExpress WinForms and is not present. The current DevExpress trial is not licensed for this application's development per existing project records.
+
+Accepted constraints: [ADR-0001](../architecture/decisions/0001-local-first-mvp.md) defines offline single-user operation and project-specific sanitized exports. [ADR-0002](../architecture/decisions/0002-revision-concurrency-and-migration-hardening.md) defines integer revision concurrency and forward-only incremental migrations. Existing [architecture](../architecture.md), [product scope](../product-scope-v1.md), [acceptance matrix](../acceptance-matrix.md), and [security baseline](../security/security-baseline.md) remain the detailed references.

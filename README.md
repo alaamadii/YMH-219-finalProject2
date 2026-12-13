@@ -6,7 +6,7 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 
 ## Current implementation
 
-The repository contains the backend foundation merged through PR #19 and the completed Phase 1 domain policy merged through PR #21. The current Phase 2 branch adds restart-safe development-phase persistence pending review and owner merge:
+The repository contains the backend foundation merged through PR #19, Phase 1 domain policy merged through PR #21, and restart-safe development-phase persistence merged through PR #22. This local feature branch integrates phase use cases and backend acceptance coverage:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
 - A project-owned development-phase model (`Unknown → Requirements → Design → Implementation → Testing`) with one-step rework transitions, kept distinct from project lifecycle.
@@ -26,7 +26,7 @@ The repository contains the backend foundation merged through PR #19 and the com
 - Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
 - Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
 - Recovery fault hardening with automatic post-replacement rollback, deterministic interruption/write-failure coverage, and temporary-artifact cleanup.
-- Deterministic project briefs and strict, sanitized, single-project onboarding JSON v2 with knowledge-tag transfer, transactional new-identity import, and safe v1 import compatibility.
+- Deterministic project briefs and strict, sanitized, single-project onboarding JSON v3 with development phase and knowledge-tag transfer, transactional new-identity import, and safe v1/v2 import compatibility.
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 

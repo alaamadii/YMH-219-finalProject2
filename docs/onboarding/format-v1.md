@@ -1,6 +1,6 @@
 # Onboarding package format v1
 
-Version 1 is a legacy, import-only UTF-8 JSON document containing exactly one project and selected project-owned content. `SchemaVersion` must be `1`; unknown properties, comments, trailing commas, excessive nesting, and files over 5 MiB are rejected. New exports use [schema v2](format-v2.md).
+Version 1 is a legacy, import-only UTF-8 JSON document containing exactly one project and selected project-owned content. `SchemaVersion` must be `1`; unknown properties, comments, trailing commas, excessive nesting, and files over 5 MiB are rejected. New exports use [schema v3](format-v3.md).
 
 Top-level fields:
 

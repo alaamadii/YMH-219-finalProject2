@@ -1,6 +1,6 @@
 # P2.3 development-phase persistence
 
-**Status:** Implemented and verified locally on the Phase 2 persistence branch. CI and owner merge evidence remain pending.
+**Status:** Merged in PR #22 at `ba30825e6a8249bb7497f39930b2aeac77809bb4`. Application integration is in the current local feature branch.
 
 ## Boundary
 
