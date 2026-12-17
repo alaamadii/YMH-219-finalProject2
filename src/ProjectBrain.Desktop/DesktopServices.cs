@@ -1,3 +1,4 @@
+using System.Net.Http;
 using ProjectBrain.Application.Activity;
 using ProjectBrain.Application.AI;
 using ProjectBrain.Application.Dashboard;
@@ -19,6 +20,7 @@ public sealed class DesktopServices : IDisposable
 {
     private readonly HttpClient httpClient = new();
 
+    private readonly HttpClient localClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromMinutes(4) };
     private DesktopServices(string databasePath)
     {
         DatabasePath = databasePath;
@@ -45,6 +47,7 @@ public sealed class DesktopServices : IDisposable
         OnboardingImport = new SqliteOnboardingImportService(factory);
         Recovery = new LocalDatabaseRecoveryService(databasePath);
         CredentialStore = new WindowsCredentialStore();
+        LocalAi = new OllamaPromptEnhancer(localClient);
         AiEnhancer = new OpenAiPromptEnhancer(httpClient, CredentialStore);
     }
 
@@ -60,6 +63,7 @@ public sealed class DesktopServices : IDisposable
     public IOnboardingImportService OnboardingImport { get; }
     public IDatabaseRecoveryService Recovery { get; }
     public IAiCredentialStore CredentialStore { get; }
+    public OllamaPromptEnhancer LocalAi { get; }
     public IAiPromptEnhancer AiEnhancer { get; }
     public IProjectAggregateStore ProjectAggregates { get; }
     public IProjectDevelopmentPhaseStore PhaseStore { get; }
@@ -133,5 +137,5 @@ public sealed class DesktopServices : IDisposable
         }
     }
 
-    public void Dispose() => httpClient.Dispose();
+    public void Dispose() { localClient.Dispose(); httpClient.Dispose(); }
 }
