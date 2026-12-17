@@ -4,6 +4,16 @@
 
 Project Brain Lite is a local-first Windows desktop product under active development for organizing software-project knowledge, progress, technical decisions, onboarding context, and optional user-controlled AI assistance.
 
+## Use a project folder
+
+1. Start the desktop app and choose **Open project folder**. For an existing manually created project, select it and choose **Link this project**.
+2. Open **Resume** to see the tracked phase, documented phase, recent notes and activity. **Requirements** and **Next steps** cite the source document and line. **Files** previews Markdown and common source files. Use **Rescan** after editing the repository.
+3. Select a recommended task and choose **Draft Codex prompt**. Use **Generate Codex draft** to regenerate after editing the goal or prompt type. The editable prompt uses short excerpts, matching paths and recent session notes. **Copy prompt** copies the reviewed text.
+4. Use **Add note** or **Save conversation** before switching projects. The app reopens the last project. The **Notes & conversations** library supports search, editing, and archiving.
+5. **Analyze with Ollama** summarizes project documents on this computer. Review the result before saving a handoff. **Refine with Ollama** sends the visible draft to the local model. Install Ollama, start it and run `ollama pull qwen2.5-coder:1.5b` once. The app calls loopback port 11434. Document excerpts provide context at request time.
+
+Folder scanning lists up to 12,000 entries and reads up to 64 Markdown files, prioritizing handoffs, progress and task lists. The scanner reads up to 32K characters per document, skips hidden entries, linked children and common dependency/build directories, and shows partial-scan notices. Folder links and the startup project are local preferences beside the database. Notes, conversations, tasks and saved AI handoffs are in the SQLite backup. Reconnect the project folder after moving to another computer.
+
 ## Current implementation
 
 The repository contains the backend foundation merged through PR #19, Phase 1 domain policy merged through PR #21, and restart-safe development-phase persistence merged through PR #22. This local feature branch integrates phase use cases and backend acceptance coverage:
@@ -30,7 +40,7 @@ The repository contains the backend foundation merged through PR #19, Phase 1 do
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
 - xUnit domain and real-SQLite integration tests.
 
-The repository now includes a standard WinForms desktop application in `src/ProjectBrain.Desktop`. Its tabs provide a project selector and dashboard; project editing, lifecycle and phase; milestones, tasks, dependencies, statuses and archive/restore; knowledge, decisions, evidence and timeline; offline prompts and consented optional AI; project brief and JSON import/export; backups and credential settings. Actions call the existing application services and SQLite stores. The Release suite passed 185/185 tests, including a real WinForms message-loop project-switch smoke test. DevExpress WinForms 26.1.7 Trial is installed, but [its EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) bars creating this application with the trial. The academic DevExpress criterion remains open.
+The repository includes a standard WinForms desktop application in `src/ProjectBrain.Desktop`. Its nine screens use a native navigation rail, central project selector, and the approved visual references in `docs/ui-design/`. The dashboard, project cards, task board, knowledge detail view, evidence timeline, prompt editor, onboarding, and backup/settings screens call the existing application services and SQLite stores. Project editing, lifecycle/phase, milestones, dependencies, archive/restore, and explicit task verification remain available. Release tests exercise project switching and the folder-to-Codex workflow through a real WinForms message loop. DevExpress WinForms 26.1.7 Trial is installed, but [its EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) bars creating this application with the trial. The academic DevExpress criterion remains open.
 
 ## Desktop completion and licensing checkpoint
 

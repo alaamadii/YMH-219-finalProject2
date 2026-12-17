@@ -1,5 +1,11 @@
 # Progress
 
+## Approved UI design checkpoint (2026-12-13)
+
+All nine approved files in `docs/ui-design/` were reviewed and mapped in `docs/agent/UI_DESIGN_PLAN.md` before application edits. The standard WinForms shell now has a navigation rail and centralized `UiTheme`; Dashboard/Projects, planning board, knowledge/detail, evidence/timeline, prompt, onboarding, and backup/settings views follow the reference structure while retaining existing services and actions. Independent review found and prompted fixes for implicit task selection, incomplete evidence paging, clipped settings controls, high-contrast pairings, hidden filtered creations, prompt no-task selection, and edit drafts after revision conflicts. The final build/test/publish and interactive visual acceptance evidence should be recorded below after verification.
+
+The visual refinement pass replaces emoji-like marks with native Segoe Fluent Icons (MDL2 fallback), groups and rebalances navigation, refreshes the cool neutral surfaces and action hierarchy, and restructures the first-launch empty state. A focused desktop smoke assertion now checks that all eight navigation entries carry icon images. Release test run: 185/185 passed; `dotnet format --verify-no-changes` passed. Full manual traversal, DPI, keyboard, and accessibility acceptance remains pending.
+
 ## Completed
 
 - M0: fetched `origin/main`, confirmed PR #22 merge `ba30825`, created feature branch from clean tree, reconciled documentation and eight migrations. PR #22 verification recorded 172 tests; this cycle's final suite has 180.

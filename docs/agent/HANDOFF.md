@@ -1,5 +1,9 @@
 # Handoff checkpoint
 
+## Approved UI design checkpoint (2026-12-13)
+
+The nine approved `docs/ui-design/` references were reviewed before application edits; `docs/agent/UI_DESIGN_PLAN.md` maps every screen and six dialog/state flows. The standard WinForms presentation now uses a shared design system and visual structure while preserving the existing Application services and SQLite behavior. The earlier 185-test result applies to the prior UI; the redesigned UI requires final Release verification, publish, visual screenshots, and manual DPI/keyboard/dialog review. DevExpress remains an unmet academic requirement. Do not reapply the old desktop stash over this work.
+
 ## Desktop completion checkpoint (2026-12-13)
 
 The user authorized M7-M17 local desktop work using **standard WinForms without DevExpress**. The desktop project now contains the application shell, real service integration, project/planning/knowledge/evidence/timeline workflows, offline and optional consented AI prompts, onboarding, and backup/settings. Release tests passed 185/185; win-x64 publish produced `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe`, which opened a window and closed with exit code 0. The original four-page university PDF explicitly requires DevExpress, but official [WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits building the application with the installed trial. The academic DevExpress criterion remains unmet. No real OpenAI call, push, merge, deployment, or proprietary binary redistribution was performed.
