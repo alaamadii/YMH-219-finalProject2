@@ -1030,6 +1030,7 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
         };
         memo.LookAndFeel.UseDefaultLookAndFeel = true;
         memo.Properties.ReadOnly = readOnly;
+        memo.Properties.HideSelection = true;
         memo.Properties.WordWrap = true;
         memo.Properties.ScrollBars = ScrollBars.Vertical;
         memo.Properties.BorderStyle = BorderStyles.Simple;

@@ -229,6 +229,8 @@ public sealed partial class MainForm
                 folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
             if (!IsCurrent(page, projectId)) return;
             editor.Text = draft.Content;
+            editor.SelectionStart = 0;
+            editor.SelectionLength = 0;
             if (draft.RequiresReview) XtraMessageBox.Show(this, "Potential secrets were redacted. Review the prompt before using it.",
                 "Review prompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -456,6 +458,16 @@ public sealed partial class MainForm
             briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
+            var linkedFolder = Bindings.GetFolder(projectId.Value);
+            if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+            {
+                briefActions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                        await AnalyzeFolderAsync(projectId.Value, scan, page);
+                }), ButtonVariant.Ai, "Ollama"));
+            }
         }
         briefLayout.Controls.Add(briefActions, 0, 2);
         briefCard.Controls.Add(briefLayout);
@@ -497,9 +509,12 @@ public sealed partial class MainForm
 
         async Task BriefAsync()
         {
-            var brief = await services.CreateBriefAsync(projectId!.Value);
+            var scan = await GetFolderAnalysisAsync(projectId!.Value);
+            var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
             if (!IsCurrent(page, projectId.Value)) return;
             preview.Text = brief.Content;
+            preview.SelectionStart = 0;
+            preview.SelectionLength = 0;
             if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
         }
         async Task SaveBriefAsync()

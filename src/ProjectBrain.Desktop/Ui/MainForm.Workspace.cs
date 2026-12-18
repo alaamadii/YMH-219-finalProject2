@@ -69,6 +69,19 @@ public sealed partial class MainForm
             });
             await RefreshProjectsAsync();
             tabs.SelectedTabPage = Page("Workspace");
+
+            // If this project has no tasks or milestones recorded yet, automatically run Smart Project Analysis
+            if (selectedProjectId is Guid linkedId)
+            {
+                var existingTasks = await services.Planning.ListTasksAsync(linkedId, 5, 0);
+                var existingMilestones = await services.Planning.ListMilestonesAsync(linkedId, 5, 0);
+                if (existingTasks.Count == 0 && existingMilestones.Count == 0)
+                {
+                    var initialScan = await GetFolderAnalysisAsync(linkedId);
+                    if (initialScan is not null && Directory.Exists(initialScan.Root))
+                        await AnalyzeFolderAsync(linkedId, initialScan, Page("Workspace"));
+                }
+            }
         }
         finally { openingFolder = false; }
     }
@@ -113,6 +126,7 @@ public sealed partial class MainForm
         var project = await services.Projects.GetAsync(id);
         var currentPhase = await services.Phases.GetAsync(id);
         var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
         var installedModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
         var preferredModel = ReadPreferredOllamaModel();
         if (!IsCurrent(page, id)) return;
@@ -121,12 +135,14 @@ public sealed partial class MainForm
             project.Name,
             scan,
             existingTasks,
+            existingMilestones,
             preferredModel,
             useLocalAi: installedModels.Count > 0);
         if (!IsCurrent(page, id)) return;
 
         using var dialog = new ProjectIntelligenceDialog(
             project.Name,
+            project.Description,
             currentPhase.Phase,
             initialReport,
             installedModels,
@@ -135,7 +151,8 @@ public sealed partial class MainForm
             {
                 if (!string.IsNullOrWhiteSpace(chosenModel)) SavePreferredOllamaModel(chosenModel);
                 var freshTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
-                return await services.ProjectAnalyst.AnalyzeProjectAsync(project.Name, scan, freshTasks, chosenModel, useAi);
+                var freshMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
+                return await services.ProjectAnalyst.AnalyzeProjectAsync(project.Name, scan, freshTasks, freshMilestones, chosenModel, useAi);
             });
 
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -143,25 +160,69 @@ public sealed partial class MainForm
             SavePreferredOllamaModel(dialog.SelectedModel);
 
         var selection = dialog.BuildSelection();
-        var summary = await ApplyIntelligenceSelectionAsync(id, selection);
-        if (IsCurrent(page, id)) await RefreshCurrentPageAsync();
+        var summary = await ApplyIntelligenceSelectionAsync(id, scan, selection);
+        if (IsCurrent(page, id)) await RefreshProjectsAsync();
         XtraMessageBox.Show(this, summary, "Project Intelligence Applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    private async Task<string> ApplyIntelligenceSelectionAsync(Guid projectId, ProjectIntelligenceSelection selection)
+    private async Task<string> ApplyIntelligenceSelectionAsync(Guid projectId, FolderAnalysis scan, ProjectIntelligenceSelection selection)
     {
+        var project = await services.Projects.GetAsync(projectId);
+        var purposeUpdated = false;
+        if (selection.UpdateProjectPurpose && !string.IsNullOrWhiteSpace(selection.Report.ProjectPurpose))
+        {
+            project = await services.Projects.UpdateDetailsAsync(projectId, project.Revision, project.Name, selection.Report.ProjectPurpose);
+            purposeUpdated = true;
+        }
+        if (project.Lifecycle == ProjectBrain.Domain.Projects.ProjectLifecycle.Planned &&
+            (selection.SelectedTasks.Count > 0 || selection.SelectedMilestones.Count > 0))
+        {
+            project = await services.Projects.ChangeLifecycleAsync(projectId, project.Revision, ProjectBrain.Domain.Projects.ProjectLifecycle.Active);
+        }
+
+        // 1. Create selected Milestones and index all project milestones by title
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
+        var milestoneMap = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existingMs in existingMilestones)
+            milestoneMap[existingMs.Title] = existingMs.Id;
+
+        var createdMilestones = 0;
+        foreach (var ms in selection.SelectedMilestones)
+        {
+            if (milestoneMap.ContainsKey(ms.Title)) continue;
+            var createdMs = await services.Planning.CreateMilestoneAsync(projectId, ms.Title, ms.Description);
+            if (ms.Status == ProjectBrain.Domain.Planning.MilestoneStatus.InProgress)
+                await services.Planning.ChangeMilestoneStatusAsync(projectId, createdMs.Id, createdMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.InProgress);
+            else if (ms.Status == ProjectBrain.Domain.Planning.MilestoneStatus.Completed)
+            {
+                var inProgressMs = await services.Planning.ChangeMilestoneStatusAsync(projectId, createdMs.Id, createdMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.InProgress);
+                await services.Planning.ChangeMilestoneStatusAsync(projectId, inProgressMs.Id, inProgressMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.Completed);
+            }
+            milestoneMap[createdMs.Title] = createdMs.Id;
+            createdMilestones++;
+        }
+
+        // 2. Create selected Tasks and link them to matching milestones
         var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
         var createdTasks = 0;
-        var createdDecisions = 0;
-        var phaseUpdated = false;
-
         foreach (var item in selection.SelectedTasks)
         {
             if (existingTasks.Any(t => string.Equals(t.Title, item.Title, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
+            Guid? milestoneId = null;
+            if (!string.IsNullOrWhiteSpace(item.MilestoneTitle) && milestoneMap.TryGetValue(item.MilestoneTitle, out var exactMsId))
+                milestoneId = exactMsId;
+            else if (!string.IsNullOrWhiteSpace(item.MilestoneTitle))
+            {
+                var partial = milestoneMap.FirstOrDefault(kv =>
+                    kv.Key.Contains(item.MilestoneTitle, StringComparison.OrdinalIgnoreCase) ||
+                    item.MilestoneTitle.Contains(kv.Key, StringComparison.OrdinalIgnoreCase));
+                if (partial.Value != Guid.Empty) milestoneId = partial.Value;
+            }
+
             var description = $"{item.Description}\nSource: {item.Source}";
-            var created = await services.Planning.CreateTaskAsync(projectId, item.Title, description, item.Priority);
+            var created = await services.Planning.CreateTaskAsync(projectId, item.Title, description, item.Priority, milestoneId: milestoneId);
 
             if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Current)
             {
@@ -181,6 +242,8 @@ public sealed partial class MainForm
             createdTasks++;
         }
 
+        // 3. Update Development Phase step-by-step
+        var phaseUpdated = false;
         if (selection.UpdateDevelopmentPhase && selection.Report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown)
         {
             var phaseState = await services.Phases.GetAsync(projectId);
@@ -195,32 +258,43 @@ public sealed partial class MainForm
             }
         }
 
+        // 4. Create selected Technical Decisions (and mark adopted ones Accepted so Project Brief surfaces them)
+        var createdDecisions = 0;
         foreach (var decision in selection.SelectedDecisions)
         {
-            await services.Knowledge.CreateDecisionAsync(
+            var createdDec = await services.Knowledge.CreateDecisionAsync(
                 projectId,
                 decision.Title,
                 decision.Context,
                 decision.Rationale,
-                "Extracted from repository documentation and code analysis.",
+                "Extracted from repository documentation and codebase analysis.",
                 $"Source: {decision.Source}");
+            if (decision.AcceptOnSync)
+                await services.Knowledge.ChangeDecisionStatusAsync(projectId, createdDec.Id, createdDec.Revision, ProjectBrain.Domain.Knowledge.DecisionStatus.Accepted);
             createdDecisions++;
         }
 
+        // 5. Save Executive Summary & Codebase Architecture Overview Note
         if (selection.SaveSummaryNote && !string.IsNullOrWhiteSpace(selection.Report.ExecutiveSummary))
         {
+            var modulesSummary = scan.Modules.Count > 0
+                ? "\nModules:\n" + string.Join("\n", scan.Modules.Take(6).Select(m => $"- {m.Name} ({m.RootPath}, {m.FileCount} files)"))
+                : string.Empty;
             var noteBody = $"{selection.Report.ExecutiveSummary}\n\n" +
                 $"Provider: {selection.Report.Provider} ({selection.Report.Model})\n" +
                 $"Recommended phase: {selection.Report.RecommendedPhase} — {selection.Report.PhaseReason}\n" +
-                (selection.Report.TechStack.Count > 0 ? $"Tech stack: {string.Join(", ", selection.Report.TechStack)}\n" : string.Empty);
+                (selection.Report.TechStack.Count > 0 ? $"Tech stack: {string.Join(", ", selection.Report.TechStack)}" : string.Empty) +
+                modulesSummary;
             await services.Knowledge.CreateKnowledgeAsync(projectId, "Note / AI Project Intelligence", noteBody);
         }
 
         return $"Synced project intelligence:\n" +
+            $"• Project purpose: {(purposeUpdated ? "updated" : "unchanged")}\n" +
+            $"• {createdMilestones} milestone(s) added\n" +
             $"• {createdTasks} task(s) added to your board\n" +
             $"• {createdDecisions} technical decision(s) recorded\n" +
             $"• Development phase: {(phaseUpdated ? $"updated to {selection.Report.RecommendedPhase}" : "unchanged")}\n" +
-            $"• Executive summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
+            $"• Architecture & summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
     }
 
     private async Task CaptureMemoryAsync(Guid projectId, bool conversation)

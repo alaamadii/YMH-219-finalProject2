@@ -7,22 +7,23 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using ProjectBrain.Application.AI;
 using ProjectBrain.Desktop.Ui.Controls;
-using ProjectBrain.Domain.Planning;
 using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Desktop.Ui;
 
 internal sealed record ProjectIntelligenceSelection(
     ProjectIntelligenceReport Report,
+    IReadOnlyList<ExtractedMilestoneItem> SelectedMilestones,
     IReadOnlyList<ExtractedTaskItem> SelectedTasks,
     IReadOnlyList<ExtractedDecisionItem> SelectedDecisions,
+    bool UpdateProjectPurpose,
     bool UpdateDevelopmentPhase,
     bool SaveSummaryNote);
 
 /// <summary>
-/// DevExpress XtraForm displaying AI + Deep Scan project intelligence (summary, detected tech stack,
-/// Git state, recommended development phase, and categorized checkable GridControls for Next,
-/// Current, Completed, Blocked tasks, and Decisions) so the user can review and sync into SQLite.
+/// DevExpress XtraForm displaying AI + Deep Scan project intelligence (project purpose, summary,
+/// detected tech stack &amp; Git state, recommended phase, and categorized checkable GridControls for
+/// Milestones, Next, Current, Completed, Blocked tasks, and Decisions) for one-click SQLite sync.
 /// </summary>
 internal sealed class ProjectIntelligenceDialog : XtraForm
 {
@@ -32,6 +33,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     private readonly DevExpressButton deepScanButton;
     private readonly LabelControl providerBadgeLabel;
     private readonly LabelControl noticeLabel;
+    private readonly TextEdit purposeEditor;
+    private readonly CheckEdit updatePurposeCheck;
     private readonly MemoEdit summaryEditor;
     private readonly CheckEdit updatePhaseCheck;
     private readonly CheckEdit saveSummaryCheck;
@@ -40,13 +43,16 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     private readonly DevExpressButton applyButton;
 
     private ProjectIntelligenceReport currentReport;
+    private readonly List<MilestoneRowModel> milestoneRows = [];
     private readonly List<TaskRowModel> taskRows = [];
     private readonly List<DecisionRowModel> decisionRows = [];
     private readonly List<GridControl> activeGrids = [];
     private readonly ProjectDevelopmentPhase currentProjectPhase;
+    private readonly bool currentDescriptionEmpty;
 
     public ProjectIntelligenceDialog(
         string projectName,
+        string currentDescription,
         ProjectDevelopmentPhase currentPhase,
         ProjectIntelligenceReport initialReport,
         IReadOnlyList<string> installedModels,
@@ -55,13 +61,14 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     {
         this.runAnalysisAsync = runAnalysisAsync;
         currentProjectPhase = currentPhase;
+        currentDescriptionEmpty = string.IsNullOrWhiteSpace(currentDescription);
         currentReport = initialReport;
 
         var p = UiTheme.Current;
         Text = $"Smart Project Intelligence — {projectName}";
         StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(1060, 760);
-        MinimumSize = new Size(860, 620);
+        Size = new Size(1080, 790);
+        MinimumSize = new Size(880, 640);
         Font = UiTheme.Body();
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = p.Canvas;
@@ -169,12 +176,12 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
-            Padding = new Padding(20, 12, 20, 12),
+            Padding = new Padding(20, 10, 20, 10),
             BackColor = p.Canvas
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 146));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 210));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // 2a. Tech stack + Git + AI notice strip
@@ -198,7 +205,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         noticeLabel = new LabelControl
         {
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Width = 960,
+            Width = 980,
             UseMnemonic = false,
             Visible = false,
             Margin = new Padding(0, 4, 0, 0)
@@ -213,7 +220,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         metaStack.Controls.Add(noticeLabel);
         body.Controls.Add(metaStack, 0, 0);
 
-        // 2b. Summary & Recommended Phase card
+        // 2b. Purpose, Executive Summary & Recommended Phase card
         var summaryCard = UiTheme.Card(new Padding(14, 10, 14, 10), accentStripe: p.AiAccent);
         summaryCard.Dock = DockStyle.Fill;
         summaryCard.Margin = new Padding(0, 0, 0, 10);
@@ -222,27 +229,48 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 5,
             BackColor = p.Surface,
             Margin = Padding.Empty
         };
         summaryGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+
+        updatePurposeCheck = new CheckEdit
+        {
+            Dock = DockStyle.Fill,
+            Text = "Update project purpose / description (populates Overview & Project Brief)",
+            Checked = currentDescriptionEmpty,
+            AccessibleName = "Update project purpose"
+        };
+        updatePurposeCheck.Properties.Appearance.ForeColor = p.TextPrimary;
+        updatePurposeCheck.Properties.Appearance.Font = UiTheme.Body(8.8f, FontStyle.Bold);
+        updatePurposeCheck.Properties.Appearance.Options.UseForeColor = true;
+        updatePurposeCheck.Properties.Appearance.Options.UseFont = true;
+        summaryGrid.Controls.Add(updatePurposeCheck, 0, 0);
+
+        purposeEditor = UiTheme.TextInput(placeholder: "Concise project purpose...");
+        purposeEditor.Dock = DockStyle.Fill;
+        purposeEditor.Margin = new Padding(0, 2, 0, 4);
+        purposeEditor.AccessibleName = "Project purpose";
+        summaryGrid.Controls.Add(purposeEditor, 0, 1);
 
         var sumTitle = new LabelControl { Text = "EXECUTIVE PROJECT STATUS (EDITABLE)", UseMnemonic = false };
-        sumTitle.Appearance.Font = UiTheme.Mono(8f, FontStyle.Bold);
+        sumTitle.Appearance.Font = UiTheme.Mono(7.8f, FontStyle.Bold);
         sumTitle.Appearance.ForeColor = p.AiAccent;
         sumTitle.Appearance.Options.UseFont = true;
         sumTitle.Appearance.Options.UseForeColor = true;
-        summaryGrid.Controls.Add(sumTitle, 0, 0);
+        summaryGrid.Controls.Add(sumTitle, 0, 2);
 
         summaryEditor = UiTheme.MemoInput(readOnly: false, monospace: false);
         summaryEditor.Dock = DockStyle.Fill;
-        summaryEditor.Margin = new Padding(0, 4, 0, 4);
+        summaryEditor.Margin = new Padding(0, 2, 0, 4);
         summaryEditor.AccessibleName = "Executive project status summary";
-        summaryGrid.Controls.Add(summaryEditor, 0, 1);
+        summaryGrid.Controls.Add(summaryEditor, 0, 3);
 
         updatePhaseCheck = new CheckEdit
         {
@@ -253,7 +281,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         updatePhaseCheck.Properties.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
         updatePhaseCheck.Properties.Appearance.Options.UseForeColor = true;
         updatePhaseCheck.Properties.Appearance.Options.UseFont = true;
-        summaryGrid.Controls.Add(updatePhaseCheck, 0, 2);
+        summaryGrid.Controls.Add(updatePhaseCheck, 0, 4);
 
         summaryCard.Controls.Add(summaryGrid);
         body.Controls.Add(summaryCard, 0, 1);
@@ -303,7 +331,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         };
         saveSummaryCheck = new CheckEdit
         {
-            Text = "Save executive summary as a project note",
+            Text = "Save architecture & status summary note",
             Checked = true,
             Margin = new Padding(0, 0, 16, 0)
         };
@@ -367,14 +395,21 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             }
         }
 
-        var updatedReport = currentReport with { ExecutiveSummary = summaryEditor.Text.Trim() };
+        var updatedReport = currentReport with
+        {
+            ProjectPurpose = purposeEditor.Text.Trim(),
+            ExecutiveSummary = summaryEditor.Text.Trim()
+        };
+        var selectedMilestones = milestoneRows.Where(r => r.Apply).Select(r => r.Item).ToArray();
         var selectedTasks = taskRows.Where(r => r.Apply).Select(r => r.Item).ToArray();
         var selectedDecisions = decisionRows.Where(r => r.Apply).Select(r => r.Item).ToArray();
 
         return new ProjectIntelligenceSelection(
             updatedReport,
+            selectedMilestones,
             selectedTasks,
             selectedDecisions,
+            updatePurposeCheck.Checked && !string.IsNullOrWhiteSpace(updatedReport.ProjectPurpose),
             updatePhaseCheck.Checked,
             saveSummaryCheck.Checked);
     }
@@ -387,7 +422,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         applyButton.Enabled = false;
         providerBadgeLabel.Text = useAi
             ? $"Running structured local Ollama analysis ({SelectedModel ?? "auto"})..."
-            : "Running deterministic Deep Scan (Git + Markdown + Code)...";
+            : "Running deterministic Deep Scan (Git + Code Modules + Markdown)...";
         try
         {
             var report = await runAnalysisAsync(SelectedModel, useAi);
@@ -412,6 +447,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
 
     private void SetAllSelection(bool onlyUntracked, bool selectValue = true)
     {
+        foreach (var row in milestoneRows)
+            row.Apply = onlyUntracked ? !row.Item.AlreadyTracked : selectValue;
         foreach (var row in taskRows)
             row.Apply = onlyUntracked ? !row.Item.AlreadyTracked : selectValue;
         foreach (var row in decisionRows)
@@ -425,17 +462,23 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         currentReport = report;
         var p = UiTheme.Current;
 
-        providerBadgeLabel.Text = $"Source: {report.Provider} ({report.Model})   ·   {report.Tasks.Count} extracted items   ·   {report.Decisions.Count} decisions";
+        providerBadgeLabel.Text = $"Source: {report.Provider} ({report.Model})   ·   {report.Milestones.Count} milestones   ·   {report.Tasks.Count} tasks   ·   {report.Decisions.Count} decisions";
+        purposeEditor.Text = report.ProjectPurpose;
+        purposeEditor.SelectionStart = 0;
+        purposeEditor.SelectionLength = 0;
+
         summaryEditor.Text = report.ExecutiveSummary;
+        summaryEditor.SelectionStart = 0;
+        summaryEditor.SelectionLength = 0;
 
         badgesFlow.Controls.Clear();
         if (report.Git.IsGitRepository)
         {
             badgesFlow.Controls.Add(UiTheme.Badge($"git: {report.Git.Branch}", p.InfoSoft, p.Info, showDot: true));
             if (report.Git.PendingChangeCount > 0)
-                badgesFlow.Controls.Add(UiTheme.Badge($"{report.Git.PendingChangeCount} uncommitted changes", p.WarningSoft, p.Warning, showDot: true));
+                badgesFlow.Controls.Add(UiTheme.Badge($"{report.Git.PendingChangeCount} uncommitted", p.WarningSoft, p.Warning, showDot: true));
             if (report.Git.RecentCommits.Count > 0)
-                badgesFlow.Controls.Add(UiTheme.Badge($"{report.Git.RecentCommits.Count} recent commits", p.SuccessSoft, p.Success));
+                badgesFlow.Controls.Add(UiTheme.Badge($"{report.Git.RecentCommits.Count} commits", p.SuccessSoft, p.Success));
         }
         foreach (var tech in report.TechStack.Take(6))
             badgesFlow.Controls.Add(UiTheme.Badge(tech, p.SurfaceElevated, p.TextSecondary));
@@ -458,6 +501,10 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         updatePhaseCheck.Checked = phaseDiffers;
         updatePhaseCheck.Enabled = phaseDiffers;
 
+        milestoneRows.Clear();
+        foreach (var ms in report.Milestones)
+            milestoneRows.Add(new MilestoneRowModel(ms));
+
         taskRows.Clear();
         foreach (var item in report.Tasks)
             taskRows.Add(new TaskRowModel(item));
@@ -479,12 +526,15 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             var subTabs = UiTheme.SubTabs();
             subTabs.Dock = DockStyle.Fill;
 
+            AddMilestoneTab(subTabs);
             AddTaskTab(subTabs, "Next tasks", IntelligenceTaskCategory.Next);
-            AddTaskTab(subTabs, "Current (In Progress)", IntelligenceTaskCategory.Current);
-            AddTaskTab(subTabs, "Done / Completed", IntelligenceTaskCategory.Completed);
-            AddTaskTab(subTabs, "Blocked / Risks", IntelligenceTaskCategory.Blocked);
+            AddTaskTab(subTabs, "Current", IntelligenceTaskCategory.Current);
+            AddTaskTab(subTabs, "Done", IntelligenceTaskCategory.Completed);
+            AddTaskTab(subTabs, "Blocked", IntelligenceTaskCategory.Blocked);
             AddDecisionTab(subTabs);
 
+            // Focus Next tasks by default if available, otherwise Milestones
+            subTabs.SelectTab(taskRows.Any(t => t.Item.Category == IntelligenceTaskCategory.Next) ? 1 : 0);
             tabsHost.Controls.Add(subTabs);
         }
         finally
@@ -493,10 +543,18 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         }
     }
 
+    private void AddMilestoneTab(DevExpressSubTabs subTabs)
+    {
+        var items = new BindingList<MilestoneRowModel>(milestoneRows.ToList());
+        var grid = CreateSelectableGrid(items);
+        activeGrids.Add(grid);
+        subTabs.AddTab($"Milestones ({items.Count})", grid, new Padding(0));
+    }
+
     private void AddTaskTab(DevExpressSubTabs subTabs, string label, IntelligenceTaskCategory category)
     {
         var items = new BindingList<TaskRowModel>(taskRows.Where(r => r.Item.Category == category).ToList());
-        var grid = CreateSelectableGrid(items, isDecision: false);
+        var grid = CreateSelectableGrid(items);
         activeGrids.Add(grid);
         subTabs.AddTab($"{label} ({items.Count})", grid, new Padding(0));
     }
@@ -504,12 +562,12 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     private void AddDecisionTab(DevExpressSubTabs subTabs)
     {
         var items = new BindingList<DecisionRowModel>(decisionRows.ToList());
-        var grid = CreateSelectableGrid(items, isDecision: true);
+        var grid = CreateSelectableGrid(items);
         activeGrids.Add(grid);
         subTabs.AddTab($"Decisions ({items.Count})", grid, new Padding(0));
     }
 
-    private static GridControl CreateSelectableGrid(object dataSource, bool isDecision)
+    private static GridControl CreateSelectableGrid(object dataSource)
     {
         var grid = UiTheme.Grid();
         grid.BindingContext = new BindingContext();
@@ -540,14 +598,32 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             {
                 col.OptionsColumn.AllowEdit = false;
                 col.OptionsColumn.ReadOnly = true;
-                if (col.FieldName == "Priority") { col.Width = 84; col.MaxWidth = 96; }
-                else if (col.FieldName == "Tracking") { col.Width = 112; col.MaxWidth = 128; }
-                else if (col.FieldName == "Source") { col.Width = 170; }
-                else if (!isDecision && col.FieldName == "Title") { col.Width = 310; }
+                if (col.FieldName is "Priority" or "Status") { col.Width = 84; col.MaxWidth = 96; }
+                else if (col.FieldName == "Tracking") { col.Width = 110; col.MaxWidth = 124; }
+                else if (col.FieldName == "Milestone") { col.Width = 150; }
+                else if (col.FieldName == "Source") { col.Width = 160; }
+                else if (col.FieldName == "Title") { col.Width = 280; }
             }
         }
 
         return grid;
+    }
+
+    private sealed class MilestoneRowModel
+    {
+        public MilestoneRowModel(ExtractedMilestoneItem item)
+        {
+            Item = item;
+            Apply = item.SelectedByDefault;
+        }
+
+        public bool Apply { get; set; }
+        public string Title => Item.Title;
+        public string Status => Item.Status.ToString();
+        public string Tracking => Item.AlreadyTracked ? "Already tracked" : "New";
+        public string Source => Item.Source;
+        public string Description => Item.Description;
+        public ExtractedMilestoneItem Item { get; }
     }
 
     private sealed class TaskRowModel
@@ -561,6 +637,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         public bool Apply { get; set; }
         public string Title => Item.Title;
         public string Priority => Item.Priority.ToString();
+        public string Milestone => Item.MilestoneTitle ?? "—";
         public string Tracking => Item.AlreadyTracked ? "Already tracked" : "New";
         public string Source => Item.Source;
         public string Details => Item.Description;

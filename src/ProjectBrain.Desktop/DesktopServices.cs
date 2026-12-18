@@ -118,11 +118,11 @@ public sealed class DesktopServices : IDisposable
             phase);
     }
 
-    public async Task<ProjectBrief> CreateBriefAsync(Guid projectId, CancellationToken cancellationToken = default)
+    public async Task<ProjectBrief> CreateBriefAsync(Guid projectId, string? setupInstructions = null, CancellationToken cancellationToken = default)
     {
         var preview = await BuildExportAsync(projectId, cancellationToken);
         var dashboard = await Dashboard.GetAsync(projectId, cancellationToken: cancellationToken);
-        return ProjectBriefGenerator.Generate(preview.Package, dashboard.NextActions);
+        return ProjectBriefGenerator.Generate(preview.Package, dashboard.NextActions, setupInstructions);
     }
 
     private static async Task<IReadOnlyList<T>> ReadAllAsync<T>(Func<int, Task<IReadOnlyList<T>>> page)

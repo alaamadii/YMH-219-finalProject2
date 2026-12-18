@@ -30,6 +30,7 @@ public sealed partial class MainForm
         var projectId = RequireProject();
         var milestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
         var tasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var linkedFolder = Bindings.GetFolder(projectId);
         var filteredMilestones = milestones.Where(item =>
             string.IsNullOrWhiteSpace(planningQuery) ||
             item.Title.Contains(planningQuery, StringComparison.OrdinalIgnoreCase) ||
@@ -298,6 +299,15 @@ public sealed partial class MainForm
 
         filterRow.Controls.Add(Action("New task", () => RunAsync(NewTaskAsync), ButtonVariant.Primary, "Add"));
         filterRow.Controls.Add(Action("New milestone", () => RunAsync(NewMilestoneAsync), ButtonVariant.Secondary, "Milestone"));
+        if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+        {
+            filterRow.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+            {
+                var scan = await GetFolderAnalysisAsync(projectId);
+                if (scan is not null && Directory.Exists(scan.Root))
+                    await AnalyzeFolderAsync(projectId, scan, page);
+            }), ButtonVariant.Ai, "Ollama"));
+        }
 
         var actionRow = Toolbar();
         actionRow.Padding = new Padding(0, 2, 0, 4);

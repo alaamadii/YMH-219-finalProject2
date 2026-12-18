@@ -102,6 +102,8 @@ public sealed class ProjectIntelligenceTests
             Assert.Equal("Ollama + Deep Scan", report.Provider);
             Assert.Equal("project-brain-analyst:latest", report.Model);
             Assert.Equal(ProjectDevelopmentPhase.Testing, report.RecommendedPhase);
+            Assert.Contains("demo project", report.ProjectPurpose, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(report.Milestones, m => m.Title == "Core Reporting");
             Assert.Contains("redacted", report.AiNotice ?? "", StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("sk-proj-1234567890abcdef", handler.LastChatRequestBody, StringComparison.Ordinal);
             Assert.Equal("json", handler.LastFormatValue);
@@ -113,11 +115,48 @@ public sealed class ProjectIntelligenceTests
             var nextTask = Assert.Single(report.Tasks, t => t.Title == "Add PDF report exporter");
             Assert.Equal(IntelligenceTaskCategory.Next, nextTask.Category);
             Assert.Equal(TaskPriority.High, nextTask.Priority);
+            Assert.Equal("Core Reporting", nextTask.MilestoneTitle);
             Assert.True(nextTask.SelectedByDefault);
 
             Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Current && t.Title == "Wire DevExpress grid filters");
             Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Blocked && t.Title == "Resolve WAL lock timeout");
             Assert.Contains(report.Decisions, d => d.Title == "Use local SQLite store");
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void CodeOnlyProjectWithoutMarkdown_ExtractsPurposeMilestonesStubsTasksAndDecisions()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-codeonly-");
+        try
+        {
+            var forms = root.CreateSubdirectory("Forms");
+            var services = root.CreateSubdirectory("Services");
+            File.WriteAllText(Path.Combine(root.FullName, "Hesap.csproj"),
+                "<Project><PropertyGroup><UseWindowsForms>true</UseWindowsForms></PropertyGroup><ItemGroup><PackageReference Include=\"Microsoft.EntityFrameworkCore.Sqlite\" Version=\"10.0.0\" /></ItemGroup></Project>");
+            File.WriteAllText(Path.Combine(forms.FullName, "MainForm.cs"),
+                "public class MainForm { public void Export() => throw new NotImplementedException(); }");
+            File.WriteAllText(Path.Combine(services.FullName, "LedgerService.cs"),
+                "public class LedgerService { public decimal Balance() => 0m; }");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var report = OllamaProjectAnalyst.BuildDeterministicReport("Hesap", scan, []);
+
+            Assert.NotEmpty(scan.Modules);
+            Assert.Contains(scan.Modules, m => m.KeySymbols.Contains("LedgerService"));
+            Assert.NotEmpty(scan.CodeStubs);
+            Assert.False(string.IsNullOrWhiteSpace(report.ProjectPurpose));
+            Assert.False(string.IsNullOrWhiteSpace(scan.SetupHint));
+            Assert.NotEmpty(report.Milestones);
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Completed);
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Next && t.Title.Contains("MainForm.cs", StringComparison.Ordinal));
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Next && t.Title.Contains("automated unit tests", StringComparison.OrdinalIgnoreCase));
+            Assert.NotEmpty(report.Decisions);
+            Assert.All(report.Decisions, d => Assert.True(d.AcceptOnSync));
         }
         finally
         {
@@ -180,20 +219,24 @@ public sealed class ProjectIntelligenceTests
 
             var aiJson = """
                 {
+                  "purpose": "Demo project for tracking local reporting workflows.",
                   "summary": "Demo App has completed database setup and is now polishing filters and testing.",
                   "phase": "Testing",
                   "phaseReason": "Core database is ready and test coverage is being expanded.",
+                  "milestones": [
+                    { "title": "Core Reporting", "description": "Export and filter reporting views", "status": "Active", "source": "README.md" }
+                  ],
                   "completed": [
-                    { "title": "Setup database", "detail": "Checked off in README", "source": "README.md:3" }
+                    { "title": "Setup database", "detail": "Checked off in README", "source": "README.md:3", "milestone": "Core Reporting" }
                   ],
                   "current": [
-                    { "title": "Wire DevExpress grid filters", "detail": "Active UI work", "source": "src/Grid.cs" }
+                    { "title": "Wire DevExpress grid filters", "detail": "Active UI work", "source": "src/Grid.cs", "milestone": "Core Reporting" }
                   ],
                   "blocked": [
-                    { "title": "Resolve WAL lock timeout", "reason": "Concurrent backup test failing", "source": "README.md:4" }
+                    { "title": "Resolve WAL lock timeout", "reason": "Concurrent backup test failing", "source": "README.md:4", "milestone": "Core Reporting" }
                   ],
                   "next": [
-                    { "title": "Add PDF report exporter", "priority": "High", "rationale": "Needed for university demo", "source": "README.md:4" }
+                    { "title": "Add PDF report exporter", "priority": "High", "rationale": "Needed for university demo", "source": "README.md:4", "milestone": "Core Reporting" }
                   ],
                   "decisions": [
                     { "title": "Use local SQLite store", "context": "Single-user desktop", "rationale": "Zero setup and reliable backups", "source": "README.md:1" }

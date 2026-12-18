@@ -1,9 +1,17 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Application.Folders;
 
 public sealed record FolderInsight(string Text, string Source);
+
+public sealed record CodeModuleSummary(
+    string Name,
+    string RootPath,
+    int FileCount,
+    string[] SampleFiles,
+    string[] KeySymbols);
 
 public sealed record FolderAnalysis(string Root, string Phase, string[] Paths,
     FolderInsight[] Requirements, FolderInsight[] NextSteps, string[] Warnings)
@@ -18,7 +26,11 @@ public sealed record FolderAnalysis(string Root, string Phase, string[] Paths,
     public IReadOnlyList<FolderInsight> BlockedItems { get; init; } = [];
     public IReadOnlyList<FolderInsight> Decisions { get; init; } = [];
     public IReadOnlyList<FolderInsight> CodeTodos { get; init; } = [];
+    public IReadOnlyList<FolderInsight> CodeStubs { get; init; } = [];
+    public IReadOnlyList<CodeModuleSummary> Modules { get; init; } = [];
     public IReadOnlyList<string> TechStack { get; init; } = [];
+    public string? DetectedPurpose { get; init; }
+    public string? SetupHint { get; init; }
     public ProjectDevelopmentPhase InferredPhase { get; init; } = ProjectDevelopmentPhase.Unknown;
     public string InferredPhaseReason { get; init; } = string.Empty;
     public GitWorkspaceSnapshot Git { get; init; } = GitWorkspaceSnapshot.None;
@@ -28,12 +40,12 @@ public static partial class ProjectFolderScanner
 {
     private static readonly HashSet<string> Ignored = new(StringComparer.OrdinalIgnoreCase)
     {
-        "node_modules", "bin", "obj", "dist", "build", "vendor", "target", "__pycache__", "venv", "packages", ".git", ".vs"
+        "node_modules", "bin", "obj", "dist", "build", "vendor", "target", "__pycache__", "venv", ".venv", "packages", ".git", ".vs", ".next", "out", "coverage"
     };
 
     private static readonly HashSet<string> SourceExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".cs", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".sql"
+        ".cs", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".sql", ".vue", ".svelte", ".dart", ".kt", ".swift", ".php", ".rb"
     };
 
     [GeneratedRegex(@"(?://|#|/\*|--)\s*(TODO|FIXME|BUG|HACK)\b[:\s-]*(.+)", RegexOptions.IgnoreCase)]
@@ -41,6 +53,12 @@ public static partial class ProjectFolderScanner
 
     [GeneratedRegex(@"^[-*+]\s*\[(?<mark>[xX ~/\-])\]\s*(?<text>.+)$")]
     private static partial Regex CheckboxRegex();
+
+    [GeneratedRegex(@"\b(?:class|interface|record|enum|struct|def|function|export\s+default\s+function|export\s+function|export\s+const)\s+(?<name>[A-Za-z_][A-Za-z0-9_]{2,48})\b")]
+    private static partial Regex CodeSymbolRegex();
+
+    [GeneratedRegex(@"\b(NotImplementedException|NotImplementedError|unimplemented!\(|todo!\(|throw\s+new\s+Error\([""']not\s+implemented)", RegexOptions.IgnoreCase)]
+    private static partial Regex CodeStubRegex();
 
     public static FolderAnalysis Scan(string folder)
     {
@@ -83,7 +101,9 @@ public static partial class ProjectFolderScanner
         var blocked = new List<FolderInsight>();
         var decisions = new List<FolderInsight>();
         var codeTodos = new List<FolderInsight>();
+        var codeStubs = new List<FolderInsight>();
         string? phase = null;
+        string? readmePurpose = null;
 
         foreach (var path in docs.Take(64))
         {
@@ -92,6 +112,9 @@ public static partial class ProjectFolderScanner
                 var (document, truncated) = ReadText(root, path);
                 if (truncated) warnings.Add($"Read only the first 32K characters of {path}.");
                 if (document.Trim().Length > 0) excerpts.Add(new(document[..Math.Min(2000, document.Length)].Trim(), path));
+
+                if (readmePurpose is null && Path.GetFileNameWithoutExtension(path).Equals("README", StringComparison.OrdinalIgnoreCase))
+                    readmePurpose = ExtractIntroParagraph(document);
 
                 var isDecisionDoc = path.Contains("decision", StringComparison.OrdinalIgnoreCase) ||
                     path.Contains("adr", StringComparison.OrdinalIgnoreCase);
@@ -119,14 +142,12 @@ public static partial class ProjectFolderScanner
                         continue;
                     }
 
-                    // Markdown status table row parsing (e.g., | Milestone | Description | Status |)
                     if (line.StartsWith('|') && line.EndsWith('|') && !line.Contains("---", StringComparison.Ordinal))
                     {
                         ParseMarkdownTableRow(line, source, completed, current, blocked, next);
                         continue;
                     }
 
-                    // Checkbox items: [x] Done, [~]/[/] Current, [ ] Next
                     var checkbox = CheckboxRegex().Match(line);
                     if (checkbox.Success)
                     {
@@ -221,44 +242,79 @@ public static partial class ProjectFolderScanner
             }
         }
 
-        // Scan bounded source files for TODO / FIXME / BUG comments
+        // Scan bounded source files for TODO / FIXME / BUG comments, stubs, and code symbols
+        var symbolsByPath = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var sourceFiles = paths.Where(p => SourceExtensions.Contains(Path.GetExtension(p)))
             .Where(p => !p.Contains(".Designer.", StringComparison.OrdinalIgnoreCase) && !p.Contains("ModelSnapshot", StringComparison.OrdinalIgnoreCase))
-            .Take(80)
+            .Take(90)
             .ToArray();
+
         foreach (var srcPath in sourceFiles)
         {
-            if (codeTodos.Count >= 30) break;
             try
             {
                 var (sourceText, _) = ReadText(root, srcPath);
                 var lines = sourceText.Split('\n');
-                for (var i = 0; i < lines.Length && codeTodos.Count < 30; i++)
+                var fileSymbols = new List<string>();
+                for (var i = 0; i < lines.Length; i++)
                 {
-                    var match = CodeTodoRegex().Match(lines[i]);
-                    if (!match.Success) continue;
-                    var tag = match.Groups[1].Value.ToUpperInvariant();
-                    var detail = match.Groups[2].Value.Trim().TrimEnd('*', '/').Trim();
-                    if (detail.Length < 4) continue;
-                    var insight = $"{tag}: {detail}";
-                    var location = $"{srcPath}:{i + 1}";
-                    Add(codeTodos, insight, location);
-                    if (tag is "FIXME" or "BUG")
-                        Add(blocked, insight, location);
+                    var lineText = lines[i];
+                    if (fileSymbols.Count < 6)
+                    {
+                        var symMatch = CodeSymbolRegex().Match(lineText);
+                        if (symMatch.Success)
+                        {
+                            var sym = symMatch.Groups["name"].Value;
+                            if (!fileSymbols.Contains(sym, StringComparer.Ordinal))
+                                fileSymbols.Add(sym);
+                        }
+                    }
+
+                    if (codeTodos.Count < 30)
+                    {
+                        var todoMatch = CodeTodoRegex().Match(lineText);
+                        if (todoMatch.Success)
+                        {
+                            var tag = todoMatch.Groups[1].Value.ToUpperInvariant();
+                            var detail = todoMatch.Groups[2].Value.Trim().TrimEnd('*', '/').Trim();
+                            if (detail.Length >= 4)
+                            {
+                                var insight = $"{tag}: {detail}";
+                                var location = $"{srcPath}:{i + 1}";
+                                Add(codeTodos, insight, location);
+                                if (tag is "FIXME" or "BUG")
+                                    Add(blocked, insight, location);
+                            }
+                        }
+                    }
+
+                    if (codeStubs.Count < 20 && CodeStubRegex().IsMatch(lineText))
+                    {
+                        var location = $"{srcPath}:{i + 1}";
+                        Add(codeStubs, $"Unimplemented stub in {Path.GetFileName(srcPath)} (line {i + 1})", location);
+                    }
                 }
+                if (fileSymbols.Count > 0) symbolsByPath[srcPath] = fileSymbols;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                // Ignore unreadable individual source files during TODO scan.
+                // Ignore unreadable individual source files during code scan.
             }
         }
 
         var git = GitWorkspaceInspector.Inspect(root);
-        var techStack = DetectTechStack(root, paths);
+        var (techStack, manifestPurpose, setupHint) = DetectTechStackAndManifests(root, paths);
+        var modules = BuildCodeModules(paths, symbolsByPath);
         var (inferredPhase, inferredPhaseReason) = InferDevelopmentPhase(phase, paths, docs, completed, current, next, git);
 
+        var detectedPurpose = !string.IsNullOrWhiteSpace(readmePurpose)
+            ? readmePurpose
+            : !string.IsNullOrWhiteSpace(manifestPurpose)
+                ? manifestPurpose
+                : BuildInferredPurpose(new DirectoryInfo(root).Name, techStack, modules, paths.Count);
+
         if (docs.Length > 64) warnings.Add("Read the first 64 prioritized Markdown documents.");
-        if (docs.Length == 0) warnings.Add("No Markdown documents found.");
+        if (docs.Length == 0) warnings.Add("No Markdown documents found; analyzed source code structure instead.");
         if (next.Count == 0 && docs.Length > 0)
             next.Add(new($"Review {docs[0]} and record the next implementation task.", docs[0]));
 
@@ -270,11 +326,110 @@ public static partial class ProjectFolderScanner
             BlockedItems = blocked,
             Decisions = decisions,
             CodeTodos = codeTodos,
+            CodeStubs = codeStubs,
+            Modules = modules,
             TechStack = techStack,
+            DetectedPurpose = detectedPurpose,
+            SetupHint = setupHint,
             InferredPhase = inferredPhase,
             InferredPhaseReason = inferredPhaseReason,
             Git = git
         };
+    }
+
+    private static List<CodeModuleSummary> BuildCodeModules(
+        List<string> paths,
+        Dictionary<string, List<string>> symbolsByPath)
+    {
+        var sourcePaths = paths.Where(p => SourceExtensions.Contains(Path.GetExtension(p)) ||
+            p.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+            p.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ||
+            p.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (sourcePaths.Length == 0) return [];
+
+        string ModuleKey(string relativePath)
+        {
+            var parts = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length <= 1) return "Core / Root";
+            if ((parts[0].Equals("src", StringComparison.OrdinalIgnoreCase) ||
+                 parts[0].Equals("app", StringComparison.OrdinalIgnoreCase) ||
+                 parts[0].Equals("lib", StringComparison.OrdinalIgnoreCase)) && parts.Length >= 3)
+            {
+                return $"{parts[0]}/{parts[1]}";
+            }
+            return parts[0];
+        }
+
+        return sourcePaths
+            .GroupBy(ModuleKey, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Take(8)
+            .Select(group =>
+            {
+                var files = group.ToArray();
+                var symbols = files
+                    .Where(symbolsByPath.ContainsKey)
+                    .SelectMany(f => symbolsByPath[f])
+                    .Distinct(StringComparer.Ordinal)
+                    .Take(8)
+                    .ToArray();
+                var displayName = FormatModuleName(group.Key);
+                return new CodeModuleSummary(displayName, group.Key, files.Length, files.Take(5).ToArray(), symbols);
+            })
+            .ToList();
+    }
+
+    private static string FormatModuleName(string key)
+    {
+        if (key == "Core / Root") return key;
+        var leaf = key.Contains('/', StringComparison.Ordinal) ? key[(key.LastIndexOf('/') + 1)..] : key;
+        return leaf.Replace('-', ' ').Replace('_', ' ').Trim();
+    }
+
+    private static string? ExtractIntroParagraph(string markdown)
+    {
+        var lines = markdown.Split('\n');
+        var paragraph = new List<string>();
+        var inFence = false;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("```", StringComparison.Ordinal)) { inFence = !inFence; continue; }
+            if (inFence) continue;
+            if (line.Length == 0)
+            {
+                if (paragraph.Count > 0) break;
+                continue;
+            }
+            if (line.StartsWith('#') || line.StartsWith("![", StringComparison.Ordinal) || line.StartsWith("[![", StringComparison.Ordinal) || line.StartsWith('|') || line.StartsWith('>'))
+                continue;
+            if (line.StartsWith('-') || line.StartsWith('*'))
+            {
+                if (paragraph.Count > 0) break;
+                continue;
+            }
+            paragraph.Add(line.Replace("**", string.Empty, StringComparison.Ordinal));
+            if (paragraph.Count >= 3) break;
+        }
+        if (paragraph.Count == 0) return null;
+        var joined = string.Join(" ", paragraph).Trim();
+        return joined.Length >= 18 ? Shorten(joined) : null;
+    }
+
+    private static string? BuildInferredPurpose(string folderName, List<string> techStack, List<CodeModuleSummary> modules, int fileCount)
+    {
+        if (fileCount == 0) return null;
+        var stackText = techStack.Count > 0 ? string.Join(", ", techStack.Take(4)) : "software";
+        var moduleNames = modules.Where(m => !m.Name.Contains("test", StringComparison.OrdinalIgnoreCase))
+            .Take(4)
+            .Select(m => m.Name)
+            .ToArray();
+        var modulePart = moduleNames.Length > 0
+            ? $" organized around {string.Join(", ", moduleNames)}"
+            : string.Empty;
+        return $"{folderName} is a {stackText} project ({fileCount:N0} files){modulePart}.";
     }
 
     private static void ParseMarkdownTableRow(
@@ -307,25 +462,41 @@ public static partial class ProjectFolderScanner
             Add(next, label, source);
     }
 
-    private static List<string> DetectTechStack(string root, List<string> paths)
+    private static (List<string> Stack, string? ManifestPurpose, string? SetupHint) DetectTechStackAndManifests(string root, List<string> paths)
     {
         var stack = new List<string>();
-        void Tag(string name) { if (!stack.Contains(name, StringComparer.OrdinalIgnoreCase)) stack.Add(name); }
+        var setupSteps = new List<string>();
+        string? manifestPurpose = null;
 
-        if (paths.Any(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
+        void Tag(string name) { if (!stack.Contains(name, StringComparer.OrdinalIgnoreCase)) stack.Add(name); }
+        void Step(string cmd) { if (!setupSteps.Contains(cmd, StringComparer.Ordinal)) setupSteps.Add(cmd); }
+
+        var hasDotnet = paths.Any(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+        var hasPackageJson = paths.Any(p => p.EndsWith("package.json", StringComparison.OrdinalIgnoreCase));
+        var hasPython = paths.Any(p => p.EndsWith(".py", StringComparison.OrdinalIgnoreCase));
+        var hasHtml = paths.Any(p => p.EndsWith(".html", StringComparison.OrdinalIgnoreCase));
+
+        if (hasDotnet)
+        {
             Tag("C# / .NET");
+            var sln = paths.FirstOrDefault(p => p.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".sln", StringComparison.OrdinalIgnoreCase));
+            Step(sln is not null ? $"dotnet restore {sln} && dotnet build {sln}" : "dotnet restore && dotnet build");
+        }
         if (paths.Any(p => p.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase)))
             Tag("TypeScript");
         else if (paths.Any(p => p.EndsWith(".js", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase)))
             Tag("JavaScript");
-        if (paths.Any(p => p.EndsWith(".py", StringComparison.OrdinalIgnoreCase)))
+        if (hasHtml && !hasPackageJson) Tag("HTML / CSS");
+        if (hasPython)
+        {
             Tag("Python");
-        if (paths.Any(p => p.EndsWith(".java", StringComparison.OrdinalIgnoreCase)))
-            Tag("Java");
-        if (paths.Any(p => p.EndsWith(".go", StringComparison.OrdinalIgnoreCase)))
-            Tag("Go");
-        if (paths.Any(p => p.EndsWith(".rs", StringComparison.OrdinalIgnoreCase)))
-            Tag("Rust");
+            if (paths.Any(p => p.EndsWith("requirements.txt", StringComparison.OrdinalIgnoreCase)))
+                Step("pip install -r requirements.txt");
+        }
+        if (paths.Any(p => p.EndsWith(".java", StringComparison.OrdinalIgnoreCase))) Tag("Java");
+        if (paths.Any(p => p.EndsWith(".go", StringComparison.OrdinalIgnoreCase))) Tag("Go");
+        if (paths.Any(p => p.EndsWith(".rs", StringComparison.OrdinalIgnoreCase))) Tag("Rust");
+        if (paths.Any(p => p.EndsWith(".dart", StringComparison.OrdinalIgnoreCase))) Tag("Flutter / Dart");
         if (paths.Any(p => p.EndsWith("Dockerfile", StringComparison.OrdinalIgnoreCase) || p.EndsWith("docker-compose.yml", StringComparison.OrdinalIgnoreCase)))
             Tag("Docker");
         if (paths.Any(p => p.Contains("Migrations/", StringComparison.OrdinalIgnoreCase)))
@@ -333,30 +504,56 @@ public static partial class ProjectFolderScanner
         if (paths.Any(p => p.Contains("Test", StringComparison.OrdinalIgnoreCase) && SourceExtensions.Contains(Path.GetExtension(p))))
             Tag("Automated Tests");
 
-        // Inspect up to 6 .csproj or package.json files for frameworks
-        foreach (var manifest in paths.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith("package.json", StringComparison.OrdinalIgnoreCase)).Take(6))
+        foreach (var manifest in paths.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || p.EndsWith("package.json", StringComparison.OrdinalIgnoreCase)).Take(8))
         {
             try
             {
                 var (text, _) = ReadText(root, manifest);
-                if (text.Contains("DevExpress", StringComparison.OrdinalIgnoreCase)) Tag("DevExpress WinForms");
-                else if (text.Contains("UseWindowsForms", StringComparison.OrdinalIgnoreCase)) Tag("WinForms");
-                if (text.Contains("UseWPF", StringComparison.OrdinalIgnoreCase)) Tag("WPF");
-                if (text.Contains("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase)) Tag("EF Core");
-                if (text.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) Tag("SQLite");
-                if (text.Contains("xunit", StringComparison.OrdinalIgnoreCase)) Tag("xUnit");
-                if (text.Contains("\"react\"", StringComparison.OrdinalIgnoreCase)) Tag("React");
-                if (text.Contains("\"next\"", StringComparison.OrdinalIgnoreCase)) Tag("Next.js");
-                if (text.Contains("\"vue\"", StringComparison.OrdinalIgnoreCase)) Tag("Vue");
-                if (text.Contains("Microsoft.AspNetCore", StringComparison.OrdinalIgnoreCase)) Tag("ASP.NET Core");
+                if (manifest.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (text.Contains("DevExpress", StringComparison.OrdinalIgnoreCase)) Tag("DevExpress WinForms");
+                    else if (text.Contains("UseWindowsForms", StringComparison.OrdinalIgnoreCase)) Tag("WinForms");
+                    if (text.Contains("UseWPF", StringComparison.OrdinalIgnoreCase)) Tag("WPF");
+                    if (text.Contains("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase)) Tag("EF Core");
+                    if (text.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)) Tag("SQLite");
+                    if (text.Contains("SqlServer", StringComparison.OrdinalIgnoreCase)) Tag("SQL Server");
+                    if (text.Contains("Npgsql", StringComparison.OrdinalIgnoreCase)) Tag("PostgreSQL");
+                    if (text.Contains("xunit", StringComparison.OrdinalIgnoreCase)) Tag("xUnit");
+                    if (text.Contains("Microsoft.AspNetCore", StringComparison.OrdinalIgnoreCase)) Tag("ASP.NET Core");
+                }
+                else if (manifest.EndsWith("package.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    Step("npm install");
+                    using var doc = JsonDocument.Parse(text);
+                    if (manifestPurpose is null &&
+                        doc.RootElement.TryGetProperty("description", out var desc) &&
+                        desc.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(desc.GetString()))
+                    {
+                        manifestPurpose = Shorten(desc.GetString()!.Trim());
+                    }
+                    if (doc.RootElement.TryGetProperty("scripts", out var scripts) && scripts.ValueKind == JsonValueKind.Object)
+                    {
+                        if (scripts.TryGetProperty("dev", out _)) Step("npm run dev");
+                        else if (scripts.TryGetProperty("start", out _)) Step("npm start");
+                    }
+                    if (text.Contains("\"react\"", StringComparison.OrdinalIgnoreCase)) Tag("React");
+                    if (text.Contains("\"next\"", StringComparison.OrdinalIgnoreCase)) Tag("Next.js");
+                    if (text.Contains("\"vue\"", StringComparison.OrdinalIgnoreCase)) Tag("Vue");
+                    if (text.Contains("\"vite\"", StringComparison.OrdinalIgnoreCase)) Tag("Vite");
+                    if (text.Contains("\"express\"", StringComparison.OrdinalIgnoreCase)) Tag("Express");
+                    if (text.Contains("\"tailwindcss\"", StringComparison.OrdinalIgnoreCase)) Tag("Tailwind CSS");
+                    if (text.Contains("\"prisma\"", StringComparison.OrdinalIgnoreCase)) Tag("Prisma");
+                }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
-                // Ignore unreadable manifest files.
+                // Ignore unreadable or non-standard manifest files.
             }
         }
 
-        return stack;
+        var setup = setupSteps.Count > 0 ? string.Join("\n", setupSteps.Select(s => $"- `{s}`")) : null;
+        return (stack, manifestPurpose, setup);
     }
 
     private static (ProjectDevelopmentPhase Phase, string Reason) InferDevelopmentPhase(
@@ -380,7 +577,7 @@ public static partial class ProjectFolderScanner
                 return (ProjectDevelopmentPhase.Requirements, $"Explicitly documented: {explicitPhase}");
         }
 
-        var sourceCount = paths.Count(p => SourceExtensions.Contains(Path.GetExtension(p)));
+        var sourceCount = paths.Count(p => SourceExtensions.Contains(Path.GetExtension(p)) || p.EndsWith(".html", StringComparison.OrdinalIgnoreCase));
         var testCount = paths.Count(p => p.Contains("test", StringComparison.OrdinalIgnoreCase) && SourceExtensions.Contains(Path.GetExtension(p)));
         var hasDesignDocs = docs.Any(d => d.Contains("design", StringComparison.OrdinalIgnoreCase) || d.Contains("architecture", StringComparison.OrdinalIgnoreCase));
 
@@ -399,7 +596,7 @@ public static partial class ProjectFolderScanner
         if (testCount > 0 && git.RecentCommits.Take(5).Any(c => c.Subject.Contains("test", StringComparison.OrdinalIgnoreCase) || c.Subject.Contains("fix", StringComparison.OrdinalIgnoreCase)))
             return (ProjectDevelopmentPhase.Testing, $"{sourceCount} source files, {testCount} test files, and recent test/fix commits detected.");
 
-        return (ProjectDevelopmentPhase.Implementation, $"{sourceCount} source files with active work ({git.PendingChangeCount} uncommitted changes, {next.Count} remaining items).");
+        return (ProjectDevelopmentPhase.Implementation, $"{sourceCount} source files detected ({git.PendingChangeCount} uncommitted changes, {next.Count} remaining items).");
     }
 
     public static IEnumerable<string> SuggestedPaths(FolderAnalysis folder, string goal)

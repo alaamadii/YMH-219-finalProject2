@@ -2,10 +2,10 @@
 
 ## Smart Project Intelligence & Local Ollama Analyst (2026-12-18)
 
-- Upgraded `ProjectFolderScanner` and added `GitWorkspaceInspector` to inspect Git branch, recent commits, uncommitted working-tree changes, `[x]`/`[~]`/`[ ]` checklists, Markdown status tables, multilingual sections, source code `TODO`/`FIXME`/`BUG` comments, tech stack, and inferred `ProjectDevelopmentPhase`.
-- Added `IProjectIntelligenceAnalyzer` (`OllamaProjectAnalyst`) with structured JSON synthesis (`format: "json"`, `num_ctx: 8192`), secret redaction, SQLite duplicate detection, local model selection, offline Deep Scan fallback, and custom `docs/ollama/ProjectBrainAnalyst.Modelfile`.
-- Added DevExpress `ProjectIntelligenceDialog` (`XtraForm` + checkable `GridControl` tabs) wired into Workspace, Dashboard, Prompt Generator, and Backup & Settings to sync extracted Next/Current/Done/Blocked tasks, development phase, decisions, and summary notes into SQLite.
-- Added automated tests in `ProjectIntelligenceTests.cs`; full Release suite passes **192/192** (185 backend + 7 desktop), `dotnet format --verify-no-changes` passes, and `win-x64` publish succeeds.
+- Upgraded `ProjectFolderScanner` and added `GitWorkspaceInspector` to inspect Git branch, recent commits, uncommitted working-tree changes, code modules & extracted symbols, `NotImplementedException`/stub markers, project purpose, setup commands, `[x]`/`[~]`/`[ ]` checklists, Markdown status tables, multilingual sections, source code `TODO`/`FIXME`/`BUG` comments, tech stack, and inferred `ProjectDevelopmentPhase`.
+- Added `IProjectIntelligenceAnalyzer` (`OllamaProjectAnalyst`) with structured JSON synthesis (`format: "json"`, `num_ctx: 8192`) for Purpose, Milestones, Done/Current/Blocked/Next tasks (with milestone assignment), and Accepted Decisions, plus secret redaction, SQLite duplicate detection, local model selection, offline Deep Scan fallback, and custom `docs/ollama/ProjectBrainAnalyst.Modelfile`.
+- Added DevExpress `ProjectIntelligenceDialog` (`XtraForm` + checkable `GridControl` tabs) wired into Workspace, Dashboard, Board (`Tasks & Milestones`), and Onboarding (`Project Brief`), auto-triggering when linking an empty project folder and syncing Purpose, Lifecycle, Milestones, Tasks, Phase, Decisions, and Architecture notes into SQLite.
+- Added automated tests in `ProjectIntelligenceTests.cs` (including code-only projects with zero Markdown); full Release suite passes **193/193** (186 backend + 7 desktop), `dotnet format --verify-no-changes` passes, and `win-x64` publish succeeds.
 
 ## DevExpress WinForms 26.1.7 migration (2026-12-18)
 
