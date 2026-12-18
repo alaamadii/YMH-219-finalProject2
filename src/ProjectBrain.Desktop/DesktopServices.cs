@@ -48,6 +48,7 @@ public sealed class DesktopServices : IDisposable
         Recovery = new LocalDatabaseRecoveryService(databasePath);
         CredentialStore = new WindowsCredentialStore();
         LocalAi = new OllamaPromptEnhancer(localClient);
+        ProjectAnalyst = new OllamaProjectAnalyst(localClient);
         AiEnhancer = new OpenAiPromptEnhancer(httpClient, CredentialStore);
     }
 
@@ -64,6 +65,7 @@ public sealed class DesktopServices : IDisposable
     public IDatabaseRecoveryService Recovery { get; }
     public IAiCredentialStore CredentialStore { get; }
     public OllamaPromptEnhancer LocalAi { get; }
+    public IProjectIntelligenceAnalyzer ProjectAnalyst { get; }
     public IAiPromptEnhancer AiEnhancer { get; }
     public IProjectAggregateStore ProjectAggregates { get; }
     public IProjectDevelopmentPhaseStore PhaseStore { get; }

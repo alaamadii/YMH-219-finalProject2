@@ -82,18 +82,145 @@ public sealed partial class MainForm
         return await Task.Run(() => ProjectFolderScanner.Scan(folder));
     }
 
+    private string? ReadPreferredOllamaModel()
+    {
+        var path = Path.Combine(PreferencesDirectory, "ollama-model");
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var value = File.ReadAllText(path).Trim();
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private void SavePreferredOllamaModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return;
+        try
+        {
+            Directory.CreateDirectory(PreferencesDirectory);
+            File.WriteAllText(Path.Combine(PreferencesDirectory, "ollama-model"), model.Trim());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            statusItem.Caption = "Could not save the Ollama model preference.";
+        }
+    }
+
     private async Task AnalyzeFolderAsync(Guid id, FolderAnalysis scan, XtraTabPage page)
     {
-        var excerpts = string.Join("\n\n", scan.DocumentExcerpts.Take(8).Select(doc =>
-            $"[{doc.Source}]\n{doc.Text[..Math.Min(doc.Text.Length, 700)]}"));
-        var input = $"Documented phase: {scan.Phase}\n{excerpts}";
-        var reviewed = ProjectBrain.Application.Prompts.SecretRiskRedactor.Redact(input, "Folder summary");
-        var answer = await services.LocalAi.AnalyzeAsync(reviewed.Value);
+        var project = await services.Projects.GetAsync(id);
+        var currentPhase = await services.Phases.GetAsync(id);
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var installedModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
+        var preferredModel = ReadPreferredOllamaModel();
         if (!IsCurrent(page, id)) return;
-        using var dialog = new EntryDialog("Review local AI handoff", ("Session summary", answer.Content, true));
+
+        var initialReport = await services.ProjectAnalyst.AnalyzeProjectAsync(
+            project.Name,
+            scan,
+            existingTasks,
+            preferredModel,
+            useLocalAi: installedModels.Count > 0);
+        if (!IsCurrent(page, id)) return;
+
+        using var dialog = new ProjectIntelligenceDialog(
+            project.Name,
+            currentPhase.Phase,
+            initialReport,
+            installedModels,
+            preferredModel ?? initialReport.Model,
+            async (chosenModel, useAi) =>
+            {
+                if (!string.IsNullOrWhiteSpace(chosenModel)) SavePreferredOllamaModel(chosenModel);
+                var freshTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+                return await services.ProjectAnalyst.AnalyzeProjectAsync(project.Name, scan, freshTasks, chosenModel, useAi);
+            });
+
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        await services.Knowledge.CreateKnowledgeAsync(id, "Note / AI handoff", dialog.Value("Session summary"));
+        if (!string.IsNullOrWhiteSpace(dialog.SelectedModel))
+            SavePreferredOllamaModel(dialog.SelectedModel);
+
+        var selection = dialog.BuildSelection();
+        var summary = await ApplyIntelligenceSelectionAsync(id, selection);
         if (IsCurrent(page, id)) await RefreshCurrentPageAsync();
+        XtraMessageBox.Show(this, summary, "Project Intelligence Applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private async Task<string> ApplyIntelligenceSelectionAsync(Guid projectId, ProjectIntelligenceSelection selection)
+    {
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var createdTasks = 0;
+        var createdDecisions = 0;
+        var phaseUpdated = false;
+
+        foreach (var item in selection.SelectedTasks)
+        {
+            if (existingTasks.Any(t => string.Equals(t.Title, item.Title, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            var description = $"{item.Description}\nSource: {item.Source}";
+            var created = await services.Planning.CreateTaskAsync(projectId, item.Title, description, item.Priority);
+
+            if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Current)
+            {
+                await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+            }
+            else if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Completed)
+            {
+                var inProgress = await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+                await services.Planning.ChangeTaskStatusAsync(projectId, inProgress.Id, inProgress.Revision, ProjectBrain.Domain.Planning.TaskStatus.Completed, null);
+            }
+            else if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Blocked)
+            {
+                var reason = string.IsNullOrWhiteSpace(item.Description) ? $"Blocked ({item.Source})" : item.Description;
+                await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.Blocked, reason);
+            }
+
+            createdTasks++;
+        }
+
+        if (selection.UpdateDevelopmentPhase && selection.Report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown)
+        {
+            var phaseState = await services.Phases.GetAsync(projectId);
+            var target = selection.Report.RecommendedPhase;
+            while (phaseState.Phase != target)
+            {
+                var step = target > phaseState.Phase
+                    ? (ProjectBrain.Domain.Projects.ProjectDevelopmentPhase)((int)phaseState.Phase + 1)
+                    : (ProjectBrain.Domain.Projects.ProjectDevelopmentPhase)((int)phaseState.Phase - 1);
+                phaseState = await services.Phases.ChangeAsync(projectId, phaseState.Revision, step);
+                phaseUpdated = true;
+            }
+        }
+
+        foreach (var decision in selection.SelectedDecisions)
+        {
+            await services.Knowledge.CreateDecisionAsync(
+                projectId,
+                decision.Title,
+                decision.Context,
+                decision.Rationale,
+                "Extracted from repository documentation and code analysis.",
+                $"Source: {decision.Source}");
+            createdDecisions++;
+        }
+
+        if (selection.SaveSummaryNote && !string.IsNullOrWhiteSpace(selection.Report.ExecutiveSummary))
+        {
+            var noteBody = $"{selection.Report.ExecutiveSummary}\n\n" +
+                $"Provider: {selection.Report.Provider} ({selection.Report.Model})\n" +
+                $"Recommended phase: {selection.Report.RecommendedPhase} — {selection.Report.PhaseReason}\n" +
+                (selection.Report.TechStack.Count > 0 ? $"Tech stack: {string.Join(", ", selection.Report.TechStack)}\n" : string.Empty);
+            await services.Knowledge.CreateKnowledgeAsync(projectId, "Note / AI Project Intelligence", noteBody);
+        }
+
+        return $"Synced project intelligence:\n" +
+            $"• {createdTasks} task(s) added to your board\n" +
+            $"• {createdDecisions} technical decision(s) recorded\n" +
+            $"• Development phase: {(phaseUpdated ? $"updated to {selection.Report.RecommendedPhase}" : "unchanged")}\n" +
+            $"• Executive summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
     }
 
     private async Task CaptureMemoryAsync(Guid projectId, bool conversation)
@@ -195,9 +322,12 @@ public sealed partial class MainForm
         };
         if (scan is not null)
         {
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.Paths.Length} files", p.AccentSoft, p.Accent));
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.DocumentExcerpts.Count} docs", p.InfoSoft, p.Info));
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.NextSteps.Length} next steps", p.SuccessSoft, p.Success));
+            if (scan.Git.IsGitRepository)
+                repoBadges.Controls.Add(UiTheme.Badge($"git: {scan.Git.Branch}", p.InfoSoft, p.Info, showDot: true));
+            repoBadges.Controls.Add(UiTheme.Badge($"{scan.CompletedItems.Count} done", p.SuccessSoft, p.Success));
+            if (scan.CurrentItems.Count > 0 || scan.Git.PendingChangeCount > 0)
+                repoBadges.Controls.Add(UiTheme.Badge($"{scan.CurrentItems.Count + scan.Git.PendingChangeCount} active", p.WarningSoft, p.Warning));
+            repoBadges.Controls.Add(UiTheme.Badge($"{scan.NextSteps.Length} next", p.AccentSoft, p.Accent));
         }
         else
         {
@@ -214,8 +344,8 @@ public sealed partial class MainForm
             actions.Controls.Add(Action("Link this project", () => RunAsync(() => ChooseWorkspaceFolderAsync(id)), ButtonVariant.Primary, "Link"));
         else
             actions.Controls.Add(Action("Rescan", () => RunAsync(ShowWorkspaceAsync), ButtonVariant.Secondary, "Refresh"));
-        if (scan?.DocumentExcerpts.Count > 0)
-            actions.Controls.Add(Action("Analyze with Ollama", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            actions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
         actions.Controls.Add(Action("Add note", () => RunAsync(() => CaptureMemoryAsync(id, false)), ButtonVariant.Secondary, "Add"));
         actions.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(id, true)), ButtonVariant.Secondary, "Conversation"));
         root.Controls.Add(actions, 0, 1);
@@ -352,6 +482,18 @@ public sealed partial class MainForm
         if (scan is not null)
         {
             var warnings = string.Join("\r\n", scan.Warnings);
+            var activeLines = scan.CurrentItems.Select(r => $"•  [Active] {r.Text}\r\n   {r.Source}")
+                .Concat(scan.BlockedItems.Select(r => $"•  [Blocked/Risk] {r.Text}\r\n   {r.Source}"))
+                .Concat(scan.Git.ModifiedFiles.Select(f => $"•  [Git Modified] {f}"))
+                .Concat(scan.Git.UntrackedFiles.Select(f => $"•  [Git New] {f}"));
+            AddDetails($"Active & Git ({scan.CurrentItems.Count + scan.Git.PendingChangeCount})",
+                string.Join("\r\n\r\n", activeLines.DefaultIfEmpty("No active or uncommitted changes detected.")));
+
+            var doneLines = scan.CompletedItems.Select(r => $"✓  {r.Text}\r\n   {r.Source}")
+                .Concat(scan.Git.RecentCommits.Select(c => $"✓  [{c.Hash} · {c.Date}] {c.Subject}"));
+            AddDetails($"Done ({scan.CompletedItems.Count + scan.Git.RecentCommits.Count})",
+                string.Join("\r\n\r\n", doneLines.DefaultIfEmpty("No completed items or recent commits found yet.")));
+
             AddDetails("Requirements", string.Join("\r\n\r\n", scan.Requirements.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("No explicit requirements found in scanned Markdown documents.")));
             AddDetails("Next steps", string.Join("\r\n\r\n", scan.NextSteps.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("Record a task in Tasks & milestones.")));
 

@@ -117,8 +117,9 @@ public sealed partial class MainForm
         generateBtn.Margin = new Padding(0, 4, 0, 8);
         setup.Controls.Add(generateBtn);
 
+        var activeOllamaModel = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
         setup.Controls.Add(ToolNote("Uses short document excerpts and session notes. Review the editable draft before copying."));
-        setup.Controls.Add(UiTheme.Badge("Local Ollama: Qwen2.5-Coder 1.5B", p.AiSoft, p.AiAccent, showDot: true));
+        setup.Controls.Add(UiTheme.Badge($"Local Ollama: {activeOllamaModel}", p.AiSoft, p.AiAccent, showDot: true));
 
         void FitSetupWidths()
         {
@@ -198,8 +199,9 @@ public sealed partial class MainForm
         {
             if (string.IsNullOrWhiteSpace(editor.Text)) throw new InvalidOperationException("Generate a draft first.");
             var original = editor.Text;
+            var model = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
             var result = await services.LocalAi.EnhanceAsync(new AiPromptEnhancementRequest(new PromptDraft(original, []),
-                ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel, true));
+                model, true));
             if (!IsCurrent(page, projectId) || editor.IsDisposed || editor.Text != original) return;
             using var review = new EntryDialog("Review Ollama suggestion", ("Original draft", original, true),
                 ("Suggested prompt (verify paths and requirements)", result.Content, true));
@@ -603,7 +605,46 @@ public sealed partial class MainForm
         restoreCard.Controls.Add(restoreContent);
         root.Controls.Add(restoreCard);
 
-        // 3. Optional OpenAI settings card
+        // 3. Local Ollama intelligence settings card
+        var ollamaModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
+        if (IsDisposed || tabs.SelectedTabPage != page) return;
+        var currentOllamaModel = ReadPreferredOllamaModel()
+            ?? (ollamaModels.Count > 0 ? ollamaModels[0] : ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel);
+
+        var ollamaCard = UiTheme.Card(new Padding(20), accentStripe: p.Success);
+        ollamaCard.Height = 222;
+        ollamaCard.Margin = new Padding(0, 0, 0, 12);
+        var ollamaContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };
+        ollamaContent.Controls.Add(ToolHeading("Local Ollama intelligence model"));
+        ollamaContent.Controls.Add(ToolNote("Choose which installed local Ollama model powers Smart Project Analysis and prompt refinement. Use 'ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile' for the dedicated analyst profile."));
+
+        var modelRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, BackColor = p.Surface, Margin = new Padding(0, 4, 0, 0) };
+        var modelPicker = UiTheme.ComboBox("Default local Ollama model", dropDownWidth: 280);
+        modelPicker.Width = 260;
+        foreach (var m in ollamaModels) modelPicker.Properties.Items.Add(m);
+        if (!modelPicker.Properties.Items.Contains(currentOllamaModel))
+            modelPicker.Properties.Items.Add(currentOllamaModel);
+        modelPicker.SelectedItem = currentOllamaModel;
+        modelRow.Controls.Add(modelPicker);
+        modelRow.Controls.Add(Action("Save local model", () =>
+        {
+            var chosen = modelPicker.SelectedItem?.ToString();
+            if (string.IsNullOrWhiteSpace(chosen)) throw new InvalidOperationException("Select a local Ollama model first.");
+            SavePreferredOllamaModel(chosen);
+            XtraMessageBox.Show(this, $"Local Ollama model set to '{chosen}'.", "Project Brain Lite", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }, ButtonVariant.Primary, "Save"));
+        ollamaContent.Controls.Add(modelRow);
+        ollamaContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, ollamaContent.ClientSize.Width - 16);
+            foreach (var lbl in ollamaContent.Controls.OfType<LabelControl>())
+                if (lbl is not DevExpressBadge) lbl.Width = w;
+        };
+        ollamaCard.Controls.Add(ollamaContent);
+        root.Controls.Add(ollamaCard);
+
+        // 4. Optional OpenAI settings card
         var aiCard = UiTheme.Card(new Padding(20), accentStripe: p.AiAccent);
         aiCard.Height = 196;
         var aiContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };

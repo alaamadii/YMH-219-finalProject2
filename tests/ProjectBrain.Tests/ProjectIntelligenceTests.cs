@@ -1,0 +1,217 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using ProjectBrain.Application.AI;
+using ProjectBrain.Application.Folders;
+using ProjectBrain.Application.Planning;
+using ProjectBrain.Domain.Planning;
+using ProjectBrain.Domain.Projects;
+using ProjectBrain.Infrastructure.AI;
+using Xunit;
+using PlanningTaskStatus = ProjectBrain.Domain.Planning.TaskStatus;
+
+namespace ProjectBrain.Tests;
+
+public sealed class ProjectIntelligenceTests
+{
+    [Fact]
+    public void DeepScanner_ExtractsDoneCurrentBlockedNextTablesCodeTodosAndTechStack()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-scan-");
+        try
+        {
+            var src = root.CreateSubdirectory("src");
+            var tests = root.CreateSubdirectory("tests");
+            File.WriteAllText(Path.Combine(src.FullName, "App.csproj"),
+                "<Project><PropertyGroup><UseWindowsForms>true</UseWindowsForms></PropertyGroup><ItemGroup><PackageReference Include=\"DevExpress.Win\" Version=\"26.1.7\" /><PackageReference Include=\"Microsoft.EntityFrameworkCore.Sqlite\" Version=\"10.0.0\" /></ItemGroup></Project>");
+            File.WriteAllText(Path.Combine(src.FullName, "Service.cs"),
+                "// TODO: Add caching for dashboard queries\n// FIXME: Handle empty connection string gracefully\npublic class Service {}");
+            File.WriteAllText(Path.Combine(tests.FullName, "ServiceTests.cs"), "public class ServiceTests {}");
+            File.WriteAllText(Path.Combine(root.FullName, "PROGRESS.md"),
+                """
+                # Project Progress
+
+                ## Completed
+                - [x] Build SQLite persistence schema
+                - Implemented authentication tokens
+
+                ## Active
+                - [~] Migrate views to DevExpress controls
+
+                ## Blockers
+                - Blocked: Waiting for staging certificate renewal
+
+                ## Next
+                - [ ] Write end-to-end backup restore guide
+
+                | Milestone | Work | Status |
+                | --- | --- | --- |
+                | M1 | Core domain | Complete |
+                | M2 | Smart analysis | In Progress |
+                | M3 | Release installer | Pending |
+                """);
+            File.WriteAllText(Path.Combine(root.FullName, "DECISION_LOG.md"),
+                "1. **Use SQLite local-first**: Keeps developer data offline without external DB setup.");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+
+            Assert.Contains(scan.CompletedItems, i => i.Text.Contains("Build SQLite persistence schema", StringComparison.Ordinal));
+            Assert.Contains(scan.CompletedItems, i => i.Text.Contains("M1 — Core domain", StringComparison.Ordinal));
+            Assert.Contains(scan.CurrentItems, i => i.Text.Contains("Migrate views to DevExpress controls", StringComparison.Ordinal));
+            Assert.Contains(scan.CurrentItems, i => i.Text.Contains("M2 — Smart analysis", StringComparison.Ordinal));
+            Assert.Contains(scan.BlockedItems, i => i.Text.Contains("Waiting for staging certificate renewal", StringComparison.Ordinal));
+            Assert.Contains(scan.BlockedItems, i => i.Text.Contains("Handle empty connection string gracefully", StringComparison.Ordinal));
+            Assert.Contains(scan.NextSteps, i => i.Text.Contains("Write end-to-end backup restore guide", StringComparison.Ordinal));
+            Assert.Contains(scan.NextSteps, i => i.Text.Contains("M3 — Release installer", StringComparison.Ordinal));
+            Assert.Contains(scan.CodeTodos, i => i.Text.Contains("Add caching for dashboard queries", StringComparison.Ordinal));
+            Assert.Contains(scan.Decisions, i => i.Text.Contains("Use SQLite local-first", StringComparison.Ordinal));
+            Assert.Contains("DevExpress WinForms", scan.TechStack);
+            Assert.Contains("SQLite", scan.TechStack);
+            Assert.Contains("Automated Tests", scan.TechStack);
+            Assert.Equal(ProjectDevelopmentPhase.Implementation, scan.InferredPhase);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task OllamaProjectAnalyst_SynthesizesStructuredJsonRedactsSecretsAndDeduplicatesExistingTasks()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-ollama-");
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "README.md"),
+                "# Demo App\nAPI_KEY=sk-proj-1234567890abcdef1234567890abcdef\n- [x] Setup database\n- [ ] Build export screen");
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var existing = new[]
+            {
+                new TaskSnapshot(Guid.NewGuid(), Guid.NewGuid(), null, "Setup database", "", PlanningTaskStatus.Completed, TaskPriority.Medium, null, null, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1)
+            };
+
+            using var handler = new FakeOllamaHandler();
+            using var client = new HttpClient(handler);
+            var analyst = new OllamaProjectAnalyst(client);
+
+            var models = await analyst.ListInstalledModelsAsync();
+            Assert.Equal(["project-brain-analyst:latest", "qwen2.5-coder:1.5b", "qwen2.5:1.5b"], models);
+
+            var report = await analyst.AnalyzeProjectAsync("Demo App", scan, existing);
+
+            Assert.Equal("Ollama + Deep Scan", report.Provider);
+            Assert.Equal("project-brain-analyst:latest", report.Model);
+            Assert.Equal(ProjectDevelopmentPhase.Testing, report.RecommendedPhase);
+            Assert.Contains("redacted", report.AiNotice ?? "", StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("sk-proj-1234567890abcdef", handler.LastChatRequestBody, StringComparison.Ordinal);
+            Assert.Equal("json", handler.LastFormatValue);
+
+            var alreadyTracked = Assert.Single(report.Tasks, t => t.Title == "Setup database");
+            Assert.True(alreadyTracked.AlreadyTracked);
+            Assert.False(alreadyTracked.SelectedByDefault);
+
+            var nextTask = Assert.Single(report.Tasks, t => t.Title == "Add PDF report exporter");
+            Assert.Equal(IntelligenceTaskCategory.Next, nextTask.Category);
+            Assert.Equal(TaskPriority.High, nextTask.Priority);
+            Assert.True(nextTask.SelectedByDefault);
+
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Current && t.Title == "Wire DevExpress grid filters");
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Blocked && t.Title == "Resolve WAL lock timeout");
+            Assert.Contains(report.Decisions, d => d.Title == "Use local SQLite store");
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task OllamaProjectAnalyst_FallsBackGracefullyWhenOllamaIsOffline()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-offline-");
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "TASKS.md"), "- [x] Core API\n- [ ] Add UI tests");
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+
+            using var handler = new OfflineHandler();
+            using var client = new HttpClient(handler);
+            var analyst = new OllamaProjectAnalyst(client);
+
+            var report = await analyst.AnalyzeProjectAsync("Offline App", scan, []);
+
+            Assert.Equal("Offline Deep Scan", report.Provider);
+            Assert.Equal("deterministic", report.Model);
+            Assert.NotNull(report.AiNotice);
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Completed && t.Title == "Core API");
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Next && t.Title == "Add UI tests");
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    private sealed class FakeOllamaHandler : HttpMessageHandler
+    {
+        public string LastChatRequestBody { get; private set; } = string.Empty;
+        public string? LastFormatValue { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/tags")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""
+                        {"models":[
+                          {"name":"qwen2.5:1.5b"},
+                          {"name":"qwen2.5-coder:1.5b"},
+                          {"name":"project-brain-analyst:latest"},
+                          {"name":"some-cloud-model:latest"}
+                        ]}
+                        """, Encoding.UTF8, "application/json")
+                };
+            }
+
+            LastChatRequestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            using var parsed = JsonDocument.Parse(LastChatRequestBody);
+            LastFormatValue = parsed.RootElement.GetProperty("format").GetString();
+
+            var aiJson = """
+                {
+                  "summary": "Demo App has completed database setup and is now polishing filters and testing.",
+                  "phase": "Testing",
+                  "phaseReason": "Core database is ready and test coverage is being expanded.",
+                  "completed": [
+                    { "title": "Setup database", "detail": "Checked off in README", "source": "README.md:3" }
+                  ],
+                  "current": [
+                    { "title": "Wire DevExpress grid filters", "detail": "Active UI work", "source": "src/Grid.cs" }
+                  ],
+                  "blocked": [
+                    { "title": "Resolve WAL lock timeout", "reason": "Concurrent backup test failing", "source": "README.md:4" }
+                  ],
+                  "next": [
+                    { "title": "Add PDF report exporter", "priority": "High", "rationale": "Needed for university demo", "source": "README.md:4" }
+                  ],
+                  "decisions": [
+                    { "title": "Use local SQLite store", "context": "Single-user desktop", "rationale": "Zero setup and reliable backups", "source": "README.md:1" }
+                  ]
+                }
+                """;
+
+            var envelope = JsonSerializer.Serialize(new { message = new { content = aiJson } });
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(envelope, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private sealed class OfflineHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new HttpRequestException("Connection refused");
+    }
+}
