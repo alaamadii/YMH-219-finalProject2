@@ -121,23 +121,64 @@ public sealed partial class MainForm
         }
     }
 
+    private async Task QuickSyncFromFolderAsync(Guid id, FolderAnalysis scan, XtraTabPage page)
+    {
+        var project = await services.Projects.GetAsync(id);
+        var currentPhase = await services.Phases.GetAsync(id);
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
+        if (!IsCurrent(page, id)) return;
+
+        var report = ProjectBrain.Infrastructure.AI.OllamaProjectAnalyst.BuildDeterministicReport(
+            project.Name,
+            scan,
+            existingTasks,
+            existingMilestones);
+
+        var selection = new ProjectIntelligenceSelection(
+            report,
+            report.Milestones.Where(m => m.SelectedByDefault).ToArray(),
+            report.Tasks.Where(t => t.SelectedByDefault).ToArray(),
+            report.Decisions.Where(d => d.SelectedByDefault).ToArray(),
+            UpdateProjectPurpose: string.IsNullOrWhiteSpace(project.Description) && !string.IsNullOrWhiteSpace(report.ProjectPurpose),
+            UpdateDevelopmentPhase: report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown && report.RecommendedPhase != currentPhase.Phase,
+            SaveSummaryNote: true);
+
+        var summary = await ApplyIntelligenceSelectionAsync(id, scan, selection);
+        if (IsCurrent(page, id)) await RefreshProjectsAsync();
+        XtraMessageBox.Show(this, summary, "Quick Sync Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     private async Task AnalyzeFolderAsync(Guid id, FolderAnalysis scan, XtraTabPage page)
     {
         var project = await services.Projects.GetAsync(id);
         var currentPhase = await services.Phases.GetAsync(id);
         var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
         var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
-        var installedModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
+
+        // Probe local Ollama models quickly (1.5s cap) so the dialog ALWAYS opens instantaneously
+        IReadOnlyList<string> installedModels;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            installedModels = await services.ProjectAnalyst.ListInstalledModelsAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            installedModels = [];
+        }
+
         var preferredModel = ReadPreferredOllamaModel();
         if (!IsCurrent(page, id)) return;
 
+        // Open immediately with fast Deep Scan results; user can apply right away OR click 'Enhance with Ollama'
         var initialReport = await services.ProjectAnalyst.AnalyzeProjectAsync(
             project.Name,
             scan,
             existingTasks,
             existingMilestones,
             preferredModel,
-            useLocalAi: installedModels.Count > 0);
+            useLocalAi: false);
         if (!IsCurrent(page, id)) return;
 
         using var dialog = new ProjectIntelligenceDialog(
@@ -146,7 +187,7 @@ public sealed partial class MainForm
             currentPhase.Phase,
             initialReport,
             installedModels,
-            preferredModel ?? initialReport.Model,
+            preferredModel ?? (installedModels.Count > 0 ? installedModels[0] : null),
             async (chosenModel, useAi) =>
             {
                 if (!string.IsNullOrWhiteSpace(chosenModel)) SavePreferredOllamaModel(chosenModel);

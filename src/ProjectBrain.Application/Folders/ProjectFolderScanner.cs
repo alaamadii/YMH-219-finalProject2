@@ -43,6 +43,11 @@ public static partial class ProjectFolderScanner
         "node_modules", "bin", "obj", "dist", "build", "vendor", "target", "__pycache__", "venv", ".venv", "packages", ".git", ".vs", ".next", "out", "coverage"
     };
 
+    private static readonly HashSet<string> IgnoredMarkdownNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "LICENSE", "LICENSES", "NOTICE", "CHANGELOG", "HISTORY", "CODE_OF_CONDUCT", "CONTRIBUTING", "AUTHORS", "THIRD_PARTY_NOTICES"
+    };
+
     private static readonly HashSet<string> SourceExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cs", ".ts", ".tsx", ".js", ".jsx", ".py", ".java", ".go", ".rs", ".cpp", ".h", ".sql", ".vue", ".svelte", ".dart", ".kt", ".swift", ".php", ".rb"
@@ -91,6 +96,7 @@ public static partial class ProjectFolderScanner
         paths.Sort(StringComparer.OrdinalIgnoreCase);
 
         var docs = paths.Where(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            .Where(p => !IsIgnoredMarkdown(p))
             .OrderBy(p => Priority(Path.GetFileNameWithoutExtension(p))).ThenBy(p => p.Length).ToArray();
 
         var excerpts = new List<FolderInsight>();
@@ -552,7 +558,7 @@ public static partial class ProjectFolderScanner
             }
         }
 
-        var setup = setupSteps.Count > 0 ? string.Join("\n", setupSteps.Select(s => $"- `{s}`")) : null;
+        var setup = setupSteps.Count > 0 ? string.Join(Environment.NewLine, setupSteps.Select(s => $"- `{s}`")) : null;
         return (stack, manifestPurpose, setup);
     }
 
@@ -635,6 +641,17 @@ public static partial class ProjectFolderScanner
         var buffer = new char[32768];
         var count = reader.ReadBlock(buffer, 0, buffer.Length);
         return (new string(buffer, 0, count), reader.Peek() >= 0);
+    }
+
+    private static bool IsIgnoredMarkdown(string relativePath)
+    {
+        var name = Path.GetFileNameWithoutExtension(relativePath);
+        if (IgnoredMarkdownNames.Contains(name)) return true;
+        if (relativePath.Contains("/fonts/", StringComparison.OrdinalIgnoreCase) ||
+            relativePath.StartsWith("fonts/", StringComparison.OrdinalIgnoreCase) ||
+            relativePath.Contains("license", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return false;
     }
 
     private static int Priority(string name) => name.ToUpperInvariant() switch

@@ -52,8 +52,13 @@ public sealed class ProjectIntelligenceTests
                 """);
             File.WriteAllText(Path.Combine(root.FullName, "DECISION_LOG.md"),
                 "1. **Use SQLite local-first**: Keeps developer data offline without external DB setup.");
+            var fonts = root.CreateSubdirectory("public").CreateSubdirectory("fonts");
+            File.WriteAllText(Path.Combine(fonts.FullName, "LICENSES.md"),
+                "# Licenses\nMust be distributed entirely under this font license.");
 
             var scan = ProjectFolderScanner.Scan(root.FullName);
+
+            Assert.DoesNotContain(scan.Requirements, i => i.Source.Contains("LICENSES.md", StringComparison.OrdinalIgnoreCase));
 
             Assert.Contains(scan.CompletedItems, i => i.Text.Contains("Build SQLite persistence schema", StringComparison.Ordinal));
             Assert.Contains(scan.CompletedItems, i => i.Text.Contains("M1 — Core domain", StringComparison.Ordinal));

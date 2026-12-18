@@ -32,6 +32,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     private readonly DevExpressButton analyzeAiButton;
     private readonly DevExpressButton deepScanButton;
     private readonly LabelControl providerBadgeLabel;
+    private readonly MarqueeProgressBarControl aiProgressBar;
     private readonly LabelControl noticeLabel;
     private readonly TextEdit purposeEditor;
     private readonly CheckEdit updatePurposeCheck;
@@ -157,12 +158,12 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         modelSelector.SelectedItem = chosen;
         controlsFlow.Controls.Add(modelSelector);
 
-        analyzeAiButton = UiTheme.Button("Analyze with Ollama", ButtonVariant.Ai, "Ollama", compact: true);
+        analyzeAiButton = UiTheme.Button("Enhance with Ollama", ButtonVariant.Ai, "Ollama", compact: true);
         analyzeAiButton.Margin = new Padding(0, 0, 8, 0);
         analyzeAiButton.Click += async (_, _) => await ReRunAnalysisAsync(useAi: true);
         controlsFlow.Controls.Add(analyzeAiButton);
 
-        deepScanButton = UiTheme.Button("Deep scan only", ButtonVariant.Secondary, "Refresh", compact: true);
+        deepScanButton = UiTheme.Button("Refresh scan", ButtonVariant.Secondary, "Refresh", compact: true);
         deepScanButton.Margin = Padding.Empty;
         deepScanButton.Click += async (_, _) => await ReRunAnalysisAsync(useAi: false);
         controlsFlow.Controls.Add(deepScanButton);
@@ -216,7 +217,14 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         noticeLabel.Appearance.Options.UseFont = true;
         noticeLabel.Appearance.Options.UseForeColor = true;
         noticeLabel.Appearance.Options.UseTextOptions = true;
+        aiProgressBar = UiTheme.Controls.CreateMarqueeProgressBar();
+        aiProgressBar.Width = 980;
+        aiProgressBar.Height = 6;
+        aiProgressBar.Margin = new Padding(0, 4, 0, 4);
+        aiProgressBar.Visible = false;
+
         metaStack.Controls.Add(badgesFlow);
+        metaStack.Controls.Add(aiProgressBar);
         metaStack.Controls.Add(noticeLabel);
         body.Controls.Add(metaStack, 0, 0);
 
@@ -420,9 +428,10 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         analyzeAiButton.Enabled = false;
         deepScanButton.Enabled = false;
         applyButton.Enabled = false;
+        aiProgressBar.Visible = true;
         providerBadgeLabel.Text = useAi
-            ? $"Running structured local Ollama analysis ({SelectedModel ?? "auto"})..."
-            : "Running deterministic Deep Scan (Git + Code Modules + Markdown)...";
+            ? $"Running structured local Ollama analysis ({SelectedModel ?? "auto"}) — this may take 10-30s on CPU..."
+            : "Refreshing deterministic Deep Scan (Git + Code Modules + Markdown)...";
         try
         {
             var report = await runAnalysisAsync(SelectedModel, useAi);
@@ -438,6 +447,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             if (!IsDisposed)
             {
                 UseWaitCursor = false;
+                aiProgressBar.Visible = false;
                 analyzeAiButton.Enabled = true;
                 deepScanButton.Enabled = true;
                 applyButton.Enabled = true;

@@ -829,6 +829,19 @@ internal sealed class DevExpressSubTabs : DevExpressCardPanel
 }
 
 /// <summary>
+/// DevExpress <see cref="MemoEdit"/> subclass that automatically normalizes LF line endings to Windows CRLF
+/// so Markdown briefs, prompts, and notes never collapse into a single unreadable line.
+/// </summary>
+internal sealed class DevExpressMemoEdit : MemoEdit
+{
+    public override string Text
+    {
+        get => base.Text;
+        set => base.Text = UiTheme.NormalizeLineEndings(value);
+    }
+}
+
+/// <summary>
 /// Default DevExpress WinForms implementation of <see cref="IUiControlFactory"/> using
 /// PanelControl, SimpleButton, LabelControl, GridControl/GridView, TextEdit, MemoEdit,
 /// ComboBoxEdit, ProgressBarControl, MarqueeProgressBarControl, SplitContainerControl, and XtraTabControl.
@@ -1023,9 +1036,9 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
     public MemoEdit CreateMemoEdit(string? text = null, string? placeholder = null, bool readOnly = false, bool monospace = false)
     {
         var p = UiTheme.Current;
-        var memo = new MemoEdit
+        var memo = new DevExpressMemoEdit
         {
-            Text = text ?? string.Empty,
+            Text = UiTheme.NormalizeLineEndings(text),
             Margin = new Padding(0, 0, 8, 8)
         };
         memo.LookAndFeel.UseDefaultLookAndFeel = true;

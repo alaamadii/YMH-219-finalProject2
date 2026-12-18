@@ -133,8 +133,8 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
             options = new
             {
                 temperature = 0.1,
-                num_ctx = 8192,
-                num_predict = 1500
+                num_ctx = 4096,
+                num_predict = 900
             }
         };
 

@@ -461,6 +461,15 @@ public sealed partial class MainForm
             var linkedFolder = Bindings.GetFolder(projectId.Value);
             if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
             {
+                briefActions.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                    {
+                        await QuickSyncFromFolderAsync(projectId.Value, scan, page);
+                        await BriefAsync();
+                    }
+                }), ButtonVariant.Success, "Check"));
                 briefActions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
                 {
                     var scan = await GetFolderAnalysisAsync(projectId.Value);
@@ -512,7 +521,41 @@ public sealed partial class MainForm
             var scan = await GetFolderAnalysisAsync(projectId!.Value);
             var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
             if (!IsCurrent(page, projectId.Value)) return;
-            preview.Text = brief.Content;
+
+            var content = brief.Content;
+            if (scan is not null && Directory.Exists(scan.Root))
+            {
+                var trackedTasks = await services.Planning.ListTasksAsync(projectId.Value, 1, 0);
+                if (trackedTasks.Count == 0)
+                {
+                    var live = new System.Text.StringBuilder();
+                    live.AppendLine();
+                    live.AppendLine();
+                    live.AppendLine("## Live folder intelligence (click 'Quick Sync from Folder' to save to SQLite)");
+                    if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
+                    if (scan.TechStack.Count > 0)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
+                    if (scan.Git.IsGitRepository)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+                    if (scan.Modules.Count > 0)
+                    {
+                        live.AppendLine("- Code modules:");
+                        foreach (var mod in scan.Modules.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files)");
+                    }
+                    if (scan.NextSteps.Length > 0)
+                    {
+                        live.AppendLine("- Detected next steps:");
+                        foreach (var step in scan.NextSteps.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
+                    }
+                    content += live.ToString().TrimEnd();
+                }
+            }
+
+            preview.Text = content;
             preview.SelectionStart = 0;
             preview.SelectionLength = 0;
             if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
