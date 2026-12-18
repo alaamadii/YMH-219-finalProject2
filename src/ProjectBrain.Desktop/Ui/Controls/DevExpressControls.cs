@@ -1051,6 +1051,12 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
         memo.Properties.NullValuePromptShowForEmptyValue = !string.IsNullOrEmpty(placeholder);
         memo.Properties.Padding = new Padding(10, 8, 10, 8);
         ApplyEditorTheme(memo.Properties, p, monospace ? UiTheme.Mono(9.5f) : UiTheme.Body(10f));
+        memo.Properties.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+        memo.Properties.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        memo.Properties.Appearance.Options.UseTextOptions = true;
+        memo.Properties.AppearanceReadOnly.TextOptions.VAlignment = VertAlignment.Top;
+        memo.Properties.AppearanceReadOnly.TextOptions.WordWrap = WordWrap.Wrap;
+        memo.Properties.AppearanceReadOnly.Options.UseTextOptions = true;
         memo.HandleCreated += (_, _) =>
         {
             if (memo.MaskBox is not null)

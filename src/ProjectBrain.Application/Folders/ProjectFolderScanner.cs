@@ -505,8 +505,12 @@ public static partial class ProjectFolderScanner
         if (paths.Any(p => p.EndsWith(".dart", StringComparison.OrdinalIgnoreCase))) Tag("Flutter / Dart");
         if (paths.Any(p => p.EndsWith("Dockerfile", StringComparison.OrdinalIgnoreCase) || p.EndsWith("docker-compose.yml", StringComparison.OrdinalIgnoreCase)))
             Tag("Docker");
-        if (paths.Any(p => p.Contains("Migrations/", StringComparison.OrdinalIgnoreCase)))
+        if (hasDotnet && paths.Any(p => p.Contains("Migrations/", StringComparison.OrdinalIgnoreCase)))
             Tag("EF Core Migrations");
+        else if (paths.Any(p => p.Contains("prisma/migrations/", StringComparison.OrdinalIgnoreCase)))
+            Tag("Prisma Migrations");
+        if (paths.Any(p => p.EndsWith("schema.prisma", StringComparison.OrdinalIgnoreCase)))
+            Tag("Prisma");
         if (paths.Any(p => p.Contains("Test", StringComparison.OrdinalIgnoreCase) && SourceExtensions.Contains(Path.GetExtension(p))))
             Tag("Automated Tests");
 

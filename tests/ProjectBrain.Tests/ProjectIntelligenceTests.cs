@@ -170,6 +170,32 @@ public sealed class ProjectIntelligenceTests
     }
 
     [Fact]
+    public void TypeScriptPrismaProject_TagsPrismaMigrationsAndNotEfCoreMigrations()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-prisma-");
+        try
+        {
+            var prismaMig = root.CreateSubdirectory(Path.Combine("prisma", "migrations", "20260101_init"));
+            File.WriteAllText(Path.Combine(root.FullName, "package.json"),
+                "{\"name\":\"hesap\",\"description\":\"Business finance SaaS\",\"dependencies\":{\"next\":\"15.0.0\",\"react\":\"19.0.0\",\"@prisma/client\":\"6.0.0\"}}");
+            File.WriteAllText(Path.Combine(root.FullName, "prisma", "schema.prisma"), "datasource db { provider = \"postgresql\" }");
+            File.WriteAllText(Path.Combine(prismaMig.FullName, "migration.sql"), "CREATE TABLE accounts (id INT);");
+            File.WriteAllText(Path.Combine(root.FullName, "index.ts"), "export const ready = true;");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+
+            Assert.Contains("TypeScript", scan.TechStack);
+            Assert.Contains("Prisma", scan.TechStack);
+            Assert.Contains("Prisma Migrations", scan.TechStack);
+            Assert.DoesNotContain("EF Core Migrations", scan.TechStack);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task OllamaProjectAnalyst_FallsBackGracefullyWhenOllamaIsOffline()
     {
         var root = Directory.CreateTempSubdirectory("brain-intel-offline-");

@@ -41,6 +41,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
     private readonly CheckEdit saveSummaryCheck;
     private readonly FlowLayoutPanel badgesFlow;
     private readonly PanelControl tabsHost;
+    private readonly LabelControl detailTitleLabel;
+    private readonly LabelControl detailBodyLabel;
     private readonly DevExpressButton applyButton;
 
     private ProjectIntelligenceReport currentReport;
@@ -68,8 +70,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         var p = UiTheme.Current;
         Text = $"Smart Project Intelligence — {projectName}";
         StartPosition = FormStartPosition.CenterParent;
-        Size = new Size(1080, 790);
-        MinimumSize = new Size(880, 640);
+        Size = new Size(1160, 840);
+        MinimumSize = new Size(940, 680);
         Font = UiTheme.Body();
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = p.Canvas;
@@ -77,11 +79,11 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         Icon = UiTheme.AppIcon();
         HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(this);
 
-        // 1. Header bar
+        // 1. Header bar — 2 rows so the status line spans the full width and never collides with controls
         var header = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 92,
+            Height = 104,
             BorderStyle = BorderStyles.NoBorder,
             Padding = new Padding(22, 12, 22, 10)
         };
@@ -98,54 +100,50 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 1,
+            RowCount = 2,
             BackColor = p.Header,
             Margin = Padding.Empty
         };
         headerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         headerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        headerGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        headerGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
-        var titleStack = new FlowLayoutPanel
+        var titleLbl = new LabelControl
         {
+            Text = $"Project Intelligence: {projectName}",
+            AutoSizeMode = LabelAutoSizeMode.None,
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            BackColor = p.Header,
-            Margin = Padding.Empty
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, 14, 0)
         };
-        var titleLbl = new LabelControl { Text = $"Project Intelligence: {projectName}", UseMnemonic = false };
         titleLbl.Appearance.Font = UiTheme.Heading(14.5f);
         titleLbl.Appearance.ForeColor = p.TextPrimary;
         titleLbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        titleLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        titleLbl.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
         titleLbl.Appearance.Options.UseFont = true;
         titleLbl.Appearance.Options.UseForeColor = true;
         titleLbl.Appearance.Options.UseTextOptions = true;
+        headerGrid.Controls.Add(titleLbl, 0, 0);
 
-        providerBadgeLabel = new LabelControl { Text = string.Empty, UseMnemonic = false, Margin = new Padding(0, 4, 0, 0) };
-        providerBadgeLabel.Appearance.Font = UiTheme.Caption(8.5f);
-        providerBadgeLabel.Appearance.ForeColor = p.TextSecondary;
-        providerBadgeLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
-        providerBadgeLabel.Appearance.Options.UseFont = true;
-        providerBadgeLabel.Appearance.Options.UseForeColor = true;
-        providerBadgeLabel.Appearance.Options.UseTextOptions = true;
-
-        titleStack.Controls.Add(titleLbl);
-        titleStack.Controls.Add(providerBadgeLabel);
-        headerGrid.Controls.Add(titleStack, 0, 0);
-
-        // Right controls: Model picker + Re-analyze with Ollama + Deep Scan only
-        var controlsFlow = new FlowLayoutPanel
+        // Right controls: Model picker + Enhance with Ollama + Refresh scan
+        var controlsGrid = new TableLayoutPanel
         {
             AutoSize = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            ColumnCount = 3,
+            RowCount = 1,
             BackColor = p.Header,
-            Padding = new Padding(0, 12, 0, 0),
+            Anchor = AnchorStyles.Right,
             Margin = Padding.Empty
         };
+        controlsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        controlsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        controlsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        modelSelector = UiTheme.ComboBox("Local Ollama model", dropDownWidth: 260);
-        modelSelector.Width = 210;
+        modelSelector = UiTheme.ComboBox("Local Ollama model", dropDownWidth: 280);
+        modelSelector.Width = 240;
+        modelSelector.Anchor = AnchorStyles.Left;
         modelSelector.Margin = new Padding(0, 0, 8, 0);
         foreach (var m in installedModels)
             modelSelector.Properties.Items.Add(m);
@@ -156,19 +154,41 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             ? preferredModel
             : modelSelector.Properties.Items[0];
         modelSelector.SelectedItem = chosen;
-        controlsFlow.Controls.Add(modelSelector);
+        controlsGrid.Controls.Add(modelSelector, 0, 0);
 
         analyzeAiButton = UiTheme.Button("Enhance with Ollama", ButtonVariant.Ai, "Ollama", compact: true);
+        analyzeAiButton.Anchor = AnchorStyles.Left;
         analyzeAiButton.Margin = new Padding(0, 0, 8, 0);
         analyzeAiButton.Click += async (_, _) => await ReRunAnalysisAsync(useAi: true);
-        controlsFlow.Controls.Add(analyzeAiButton);
+        controlsGrid.Controls.Add(analyzeAiButton, 1, 0);
 
         deepScanButton = UiTheme.Button("Refresh scan", ButtonVariant.Secondary, "Refresh", compact: true);
+        deepScanButton.Anchor = AnchorStyles.Left;
         deepScanButton.Margin = Padding.Empty;
         deepScanButton.Click += async (_, _) => await ReRunAnalysisAsync(useAi: false);
-        controlsFlow.Controls.Add(deepScanButton);
+        controlsGrid.Controls.Add(deepScanButton, 2, 0);
 
-        headerGrid.Controls.Add(controlsFlow, 1, 0);
+        headerGrid.Controls.Add(controlsGrid, 1, 0);
+
+        providerBadgeLabel = new LabelControl
+        {
+            Text = string.Empty,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Dock = DockStyle.Fill,
+            UseMnemonic = false,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        providerBadgeLabel.Appearance.Font = UiTheme.Caption(8.8f);
+        providerBadgeLabel.Appearance.ForeColor = p.TextSecondary;
+        providerBadgeLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        providerBadgeLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        providerBadgeLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        providerBadgeLabel.Appearance.Options.UseFont = true;
+        providerBadgeLabel.Appearance.Options.UseForeColor = true;
+        providerBadgeLabel.Appearance.Options.UseTextOptions = true;
+        headerGrid.Controls.Add(providerBadgeLabel, 0, 1);
+        headerGrid.SetColumnSpan(providerBadgeLabel, 2);
+
         header.Controls.Add(headerGrid);
 
         // 2. Main content layout
@@ -177,61 +197,69 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 3,
-            Padding = new Padding(20, 10, 20, 10),
+            Padding = new Padding(22, 12, 22, 12),
             BackColor = p.Canvas
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 210));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // 2a. Tech stack + Git + AI notice strip
-        var metaStack = new FlowLayoutPanel
+        var metaStack = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
+            ColumnCount = 1,
+            RowCount = 3,
             BackColor = p.Canvas,
             Margin = new Padding(0, 0, 0, 8)
         };
+        metaStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
         badgesFlow = new FlowLayoutPanel
         {
+            Dock = DockStyle.Fill,
             AutoSize = true,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             BackColor = p.Canvas,
             Margin = Padding.Empty
         };
+        aiProgressBar = UiTheme.Controls.CreateMarqueeProgressBar();
+        aiProgressBar.Dock = DockStyle.Fill;
+        aiProgressBar.Height = 6;
+        aiProgressBar.Margin = new Padding(0, 6, 0, 4);
+        aiProgressBar.Visible = false;
+
         noticeLabel = new LabelControl
         {
             AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Width = 980,
+            Dock = DockStyle.Fill,
             UseMnemonic = false,
             Visible = false,
             Margin = new Padding(0, 4, 0, 0)
         };
-        noticeLabel.Appearance.Font = UiTheme.Caption(8.5f, FontStyle.Bold);
+        noticeLabel.Appearance.Font = UiTheme.Caption(8.6f, FontStyle.Bold);
         noticeLabel.Appearance.ForeColor = p.Warning;
         noticeLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        noticeLabel.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
         noticeLabel.Appearance.Options.UseFont = true;
         noticeLabel.Appearance.Options.UseForeColor = true;
         noticeLabel.Appearance.Options.UseTextOptions = true;
-        aiProgressBar = UiTheme.Controls.CreateMarqueeProgressBar();
-        aiProgressBar.Width = 980;
-        aiProgressBar.Height = 6;
-        aiProgressBar.Margin = new Padding(0, 4, 0, 4);
-        aiProgressBar.Visible = false;
 
-        metaStack.Controls.Add(badgesFlow);
-        metaStack.Controls.Add(aiProgressBar);
-        metaStack.Controls.Add(noticeLabel);
+        metaStack.Controls.Add(badgesFlow, 0, 0);
+        metaStack.Controls.Add(aiProgressBar, 0, 1);
+        metaStack.Controls.Add(noticeLabel, 0, 2);
         body.Controls.Add(metaStack, 0, 0);
 
         // 2b. Purpose, Executive Summary & Recommended Phase card
-        var summaryCard = UiTheme.Card(new Padding(14, 10, 14, 10), accentStripe: p.AiAccent);
+        var summaryCard = UiTheme.Card(new Padding(16, 12, 16, 12), accentStripe: p.AiAccent);
         summaryCard.Dock = DockStyle.Fill;
-        summaryCard.Margin = new Padding(0, 0, 0, 10);
+        summaryCard.Margin = new Padding(0, 0, 0, 12);
 
         var summaryGrid = new TableLayoutPanel
         {
@@ -242,72 +270,141 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             Margin = Padding.Empty
         };
         summaryGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
 
-        updatePurposeCheck = new CheckEdit
-        {
-            Dock = DockStyle.Fill,
-            Text = "Update project purpose / description (populates Overview & Project Brief)",
-            Checked = currentDescriptionEmpty,
-            AccessibleName = "Update project purpose"
-        };
-        updatePurposeCheck.Properties.Appearance.ForeColor = p.TextPrimary;
-        updatePurposeCheck.Properties.Appearance.Font = UiTheme.Body(8.8f, FontStyle.Bold);
-        updatePurposeCheck.Properties.Appearance.Options.UseForeColor = true;
-        updatePurposeCheck.Properties.Appearance.Options.UseFont = true;
+        updatePurposeCheck = CreateCleanCheckEdit(
+            "Update project purpose / description (populates Overview & Project Brief)",
+            UiTheme.Body(9f, FontStyle.Bold),
+            p.TextPrimary,
+            "Update project purpose");
+        updatePurposeCheck.Dock = DockStyle.Fill;
+        updatePurposeCheck.Checked = currentDescriptionEmpty;
         summaryGrid.Controls.Add(updatePurposeCheck, 0, 0);
 
         purposeEditor = UiTheme.TextInput(placeholder: "Concise project purpose...");
         purposeEditor.Dock = DockStyle.Fill;
-        purposeEditor.Margin = new Padding(0, 2, 0, 4);
+        purposeEditor.Margin = new Padding(0, 2, 0, 6);
         purposeEditor.AccessibleName = "Project purpose";
         summaryGrid.Controls.Add(purposeEditor, 0, 1);
 
-        var sumTitle = new LabelControl { Text = "EXECUTIVE PROJECT STATUS (EDITABLE)", UseMnemonic = false };
-        sumTitle.Appearance.Font = UiTheme.Mono(7.8f, FontStyle.Bold);
+        var sumTitle = new LabelControl
+        {
+            Text = "EXECUTIVE PROJECT STATUS (EDITABLE)",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Dock = DockStyle.Fill,
+            UseMnemonic = false
+        };
+        sumTitle.Appearance.Font = UiTheme.Mono(8f, FontStyle.Bold);
         sumTitle.Appearance.ForeColor = p.AiAccent;
+        sumTitle.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        sumTitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         sumTitle.Appearance.Options.UseFont = true;
         sumTitle.Appearance.Options.UseForeColor = true;
+        sumTitle.Appearance.Options.UseTextOptions = true;
         summaryGrid.Controls.Add(sumTitle, 0, 2);
 
         summaryEditor = UiTheme.MemoInput(readOnly: false, monospace: false);
         summaryEditor.Dock = DockStyle.Fill;
-        summaryEditor.Margin = new Padding(0, 2, 0, 4);
+        summaryEditor.Margin = new Padding(0, 2, 0, 6);
         summaryEditor.AccessibleName = "Executive project status summary";
         summaryGrid.Controls.Add(summaryEditor, 0, 3);
 
-        updatePhaseCheck = new CheckEdit
-        {
-            Dock = DockStyle.Fill,
-            AccessibleName = "Update project development phase"
-        };
-        updatePhaseCheck.Properties.Appearance.ForeColor = p.TextPrimary;
-        updatePhaseCheck.Properties.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
-        updatePhaseCheck.Properties.Appearance.Options.UseForeColor = true;
-        updatePhaseCheck.Properties.Appearance.Options.UseFont = true;
+        updatePhaseCheck = CreateCleanCheckEdit(
+            string.Empty,
+            UiTheme.Body(9f, FontStyle.Bold),
+            p.TextPrimary,
+            "Update project development phase");
+        updatePhaseCheck.Dock = DockStyle.Fill;
         summaryGrid.Controls.Add(updatePhaseCheck, 0, 4);
 
         summaryCard.Controls.Add(summaryGrid);
         body.Controls.Add(summaryCard, 0, 1);
 
-        // 2c. Categorized DevExpress XtraTabControl + Checkable GridControls
+        // 2c. Categorized DevExpress XtraTabControl + Checkable GridControls + Selected item preview strip
+        var tabsContainer = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = p.Canvas,
+            Margin = Padding.Empty
+        };
+        tabsContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tabsContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        tabsContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+
         tabsHost = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
         tabsHost.Appearance.BackColor = p.Canvas;
         tabsHost.Appearance.Options.UseBackColor = true;
         tabsHost.BackColor = p.Canvas;
-        body.Controls.Add(tabsHost, 0, 2);
+        tabsContainer.Controls.Add(tabsHost, 0, 0);
 
-        // 3. Footer bar
+        var detailCard = UiTheme.Card(new Padding(14, 8, 14, 8), elevated: true);
+        detailCard.Dock = DockStyle.Fill;
+        detailCard.Margin = new Padding(0, 8, 0, 0);
+
+        var detailGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = p.SurfaceElevated,
+            Margin = Padding.Empty
+        };
+        detailGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        detailGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        detailGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        detailTitleLabel = new LabelControl
+        {
+            Text = "Select any row above to inspect its full title and source details.",
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Dock = DockStyle.Fill,
+            UseMnemonic = false
+        };
+        detailTitleLabel.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
+        detailTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        detailTitleLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        detailTitleLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        detailTitleLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        detailTitleLabel.Appearance.Options.UseFont = true;
+        detailTitleLabel.Appearance.Options.UseForeColor = true;
+        detailTitleLabel.Appearance.Options.UseTextOptions = true;
+        detailGrid.Controls.Add(detailTitleLabel, 0, 0);
+
+        detailBodyLabel = new LabelControl
+        {
+            Text = string.Empty,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Dock = DockStyle.Fill,
+            UseMnemonic = false
+        };
+        detailBodyLabel.Appearance.Font = UiTheme.Caption(8.5f);
+        detailBodyLabel.Appearance.ForeColor = p.TextSecondary;
+        detailBodyLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        detailBodyLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        detailBodyLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        detailBodyLabel.Appearance.Options.UseFont = true;
+        detailBodyLabel.Appearance.Options.UseForeColor = true;
+        detailBodyLabel.Appearance.Options.UseTextOptions = true;
+        detailGrid.Controls.Add(detailBodyLabel, 0, 1);
+
+        detailCard.Controls.Add(detailGrid);
+        tabsContainer.Controls.Add(detailCard, 0, 1);
+
+        body.Controls.Add(tabsContainer, 0, 2);
+
+        // 3. Footer bar — single-row TableLayoutPanel so all checkboxes & buttons align cleanly
         var footer = new PanelControl
         {
             Dock = DockStyle.Bottom,
-            Height = 64,
+            Height = 68,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(20, 12, 20, 10)
+            Padding = new Padding(22, 12, 22, 12)
         };
         footer.Appearance.BackColor = p.Header;
         footer.Appearance.Options.UseBackColor = true;
@@ -321,64 +418,53 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         var footerGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
+            ColumnCount = 6,
             RowCount = 1,
             BackColor = p.Header,
             Margin = Padding.Empty
         };
+        footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var leftFooter = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-            BackColor = p.Header,
-            Padding = new Padding(0, 6, 0, 0)
-        };
-        saveSummaryCheck = new CheckEdit
-        {
-            Text = "Save architecture & status summary note",
-            Checked = true,
-            Margin = new Padding(0, 0, 16, 0)
-        };
+        saveSummaryCheck = CreateCleanCheckEdit(
+            "Save architecture & status summary note",
+            UiTheme.Body(9f),
+            p.TextSecondary,
+            "Save architecture and status summary note");
         saveSummaryCheck.Properties.AutoWidth = true;
-        saveSummaryCheck.Properties.Appearance.ForeColor = p.TextSecondary;
-        saveSummaryCheck.Properties.Appearance.Font = UiTheme.Body(9f);
-        saveSummaryCheck.Properties.Appearance.Options.UseForeColor = true;
-        saveSummaryCheck.Properties.Appearance.Options.UseFont = true;
-        leftFooter.Controls.Add(saveSummaryCheck);
+        saveSummaryCheck.Checked = true;
+        saveSummaryCheck.Anchor = AnchorStyles.Left;
+        saveSummaryCheck.Margin = new Padding(0, 0, 16, 0);
+        footerGrid.Controls.Add(saveSummaryCheck, 0, 0);
 
         var selectAllNew = UiTheme.Button("Select all new", ButtonVariant.Ghost, compact: true);
-        selectAllNew.Margin = new Padding(0, -4, 6, 0);
+        selectAllNew.Anchor = AnchorStyles.Left;
+        selectAllNew.Margin = new Padding(0, 0, 8, 0);
         selectAllNew.Click += (_, _) => SetAllSelection(onlyUntracked: true);
-        leftFooter.Controls.Add(selectAllNew);
+        footerGrid.Controls.Add(selectAllNew, 1, 0);
 
         var clearAll = UiTheme.Button("Clear", ButtonVariant.Ghost, compact: true);
-        clearAll.Margin = new Padding(0, -4, 0, 0);
+        clearAll.Anchor = AnchorStyles.Left;
+        clearAll.Margin = Padding.Empty;
         clearAll.Click += (_, _) => SetAllSelection(onlyUntracked: false, selectValue: false);
-        leftFooter.Controls.Add(clearAll);
+        footerGrid.Controls.Add(clearAll, 2, 0);
 
-        footerGrid.Controls.Add(leftFooter, 0, 0);
-
-        var rightFooter = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false,
-            BackColor = p.Header,
-            Margin = Padding.Empty
-        };
-        applyButton = UiTheme.Button("Apply selected to project", ButtonVariant.Primary, "Check");
-        applyButton.DialogResult = DialogResult.OK;
-        applyButton.Margin = Padding.Empty;
         var cancel = UiTheme.Button("Close", ButtonVariant.Secondary);
         cancel.DialogResult = DialogResult.Cancel;
+        cancel.Anchor = AnchorStyles.Right;
         cancel.Margin = new Padding(0, 0, 8, 0);
-        rightFooter.Controls.Add(applyButton);
-        rightFooter.Controls.Add(cancel);
-        footerGrid.Controls.Add(rightFooter, 1, 0);
+        footerGrid.Controls.Add(cancel, 4, 0);
+
+        applyButton = UiTheme.Button("Apply selected to project", ButtonVariant.Primary, "Check");
+        applyButton.DialogResult = DialogResult.OK;
+        applyButton.Anchor = AnchorStyles.Right;
+        applyButton.Margin = Padding.Empty;
+        footerGrid.Controls.Add(applyButton, 5, 0);
+
         footer.Controls.Add(footerGrid);
 
         AcceptButton = applyButton;
@@ -422,6 +508,34 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             saveSummaryCheck.Checked);
     }
 
+    private static CheckEdit CreateCleanCheckEdit(string text, Font font, Color foreColor, string accessibleName)
+    {
+        var p = UiTheme.Current;
+        var check = new CheckEdit
+        {
+            Text = text,
+            AccessibleName = accessibleName
+        };
+        check.LookAndFeel.UseDefaultLookAndFeel = true;
+        check.Properties.LookAndFeel.UseDefaultLookAndFeel = true;
+
+        void ApplyTextStyle(AppearanceObject appearance, Color color)
+        {
+            appearance.ForeColor = color;
+            appearance.Font = font;
+            appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+            appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            appearance.Options.UseForeColor = true;
+            appearance.Options.UseFont = true;
+            appearance.Options.UseTextOptions = true;
+        }
+
+        ApplyTextStyle(check.Properties.Appearance, foreColor);
+        ApplyTextStyle(check.Properties.AppearanceFocused, foreColor);
+        ApplyTextStyle(check.Properties.AppearanceDisabled, p.TextSecondary);
+        return check;
+    }
+
     private async Task ReRunAnalysisAsync(bool useAi)
     {
         UseWaitCursor = true;
@@ -430,7 +544,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         applyButton.Enabled = false;
         aiProgressBar.Visible = true;
         providerBadgeLabel.Text = useAi
-            ? $"Running structured local Ollama analysis ({SelectedModel ?? "auto"}) — this may take 10-30s on CPU..."
+            ? $"Running structured local Ollama analysis ({SelectedModel ?? "auto"}) — this may take 10–30s on CPU..."
             : "Refreshing deterministic Deep Scan (Git + Code Modules + Markdown)...";
         try
         {
@@ -490,7 +604,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             if (report.Git.RecentCommits.Count > 0)
                 badgesFlow.Controls.Add(UiTheme.Badge($"{report.Git.RecentCommits.Count} commits", p.SuccessSoft, p.Success));
         }
-        foreach (var tech in report.TechStack.Take(6))
+        foreach (var tech in report.TechStack.Take(7))
             badgesFlow.Controls.Add(UiTheme.Badge(tech, p.SurfaceElevated, p.TextSecondary));
 
         if (!string.IsNullOrWhiteSpace(report.AiNotice))
@@ -543,9 +657,22 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
             AddTaskTab(subTabs, "Blocked", IntelligenceTaskCategory.Blocked);
             AddDecisionTab(subTabs);
 
-            // Focus Next tasks by default if available, otherwise Milestones
-            subTabs.SelectTab(taskRows.Any(t => t.Item.Category == IntelligenceTaskCategory.Next) ? 1 : 0);
+            var initialTabIndex = taskRows.Any(t => t.Item.Category == IntelligenceTaskCategory.Next) ? 1 : 0;
+            subTabs.InnerTabs.SelectedPageChanged += (_, _) =>
+            {
+                var idx = subTabs.InnerTabs.SelectedTabPageIndex;
+                if (idx >= 0 && idx < activeGrids.Count && activeGrids[idx].MainView is GridView activeView)
+                    UpdateDetailPreview(activeView.GetFocusedRow());
+                else
+                    UpdateDetailPreview(null);
+            };
+            subTabs.SelectTab(initialTabIndex);
             tabsHost.Controls.Add(subTabs);
+
+            if (initialTabIndex < activeGrids.Count && activeGrids[initialTabIndex].MainView is GridView initialView)
+                UpdateDetailPreview(initialView.GetFocusedRow());
+            else
+                UpdateDetailPreview(null);
         }
         finally
         {
@@ -577,7 +704,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         subTabs.AddTab($"Decisions ({items.Count})", grid, new Padding(0));
     }
 
-    private static GridControl CreateSelectableGrid(object dataSource)
+    private GridControl CreateSelectableGrid(object dataSource)
     {
         var grid = UiTheme.Grid();
         grid.BindingContext = new BindingContext();
@@ -588,6 +715,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         view.OptionsBehavior.Editable = true;
         view.OptionsBehavior.ReadOnly = false;
         view.OptionsBehavior.EditorShowMode = EditorShowMode.MouseDown;
+        view.OptionsHint.ShowCellHints = true;
+        view.RowHeight = 32;
 
         foreach (DevExpress.XtraGrid.Columns.GridColumn col in view.Columns)
         {
@@ -596,27 +725,86 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
                 col.Caption = "Sync";
                 col.OptionsColumn.AllowEdit = true;
                 col.OptionsColumn.ReadOnly = false;
-                col.MaxWidth = 64;
+                col.OptionsColumn.FixedWidth = true;
                 col.MinWidth = 54;
-                col.Width = 58;
+                col.MaxWidth = 60;
+                col.Width = 56;
             }
-            else if (col.FieldName == "Item")
+            else if (col.FieldName is "Item" or "Details" or "Description")
             {
+                // Shown in full in the Selected Item Preview bar below the grid so Title has plenty of room
                 col.Visible = false;
             }
             else
             {
                 col.OptionsColumn.AllowEdit = false;
                 col.OptionsColumn.ReadOnly = true;
-                if (col.FieldName is "Priority" or "Status") { col.Width = 84; col.MaxWidth = 96; }
-                else if (col.FieldName == "Tracking") { col.Width = 110; col.MaxWidth = 124; }
-                else if (col.FieldName == "Milestone") { col.Width = 150; }
-                else if (col.FieldName == "Source") { col.Width = 160; }
-                else if (col.FieldName == "Title") { col.Width = 280; }
+                if (col.FieldName is "Priority" or "Status")
+                {
+                    col.OptionsColumn.FixedWidth = true;
+                    col.MinWidth = 82;
+                    col.MaxWidth = 96;
+                    col.Width = 88;
+                }
+                else if (col.FieldName == "Tracking")
+                {
+                    col.OptionsColumn.FixedWidth = true;
+                    col.MinWidth = 104;
+                    col.MaxWidth = 122;
+                    col.Width = 114;
+                }
+                else if (col.FieldName == "Milestone")
+                {
+                    col.MinWidth = 120;
+                    col.MaxWidth = 190;
+                    col.Width = 150;
+                }
+                else if (col.FieldName == "Source")
+                {
+                    col.MinWidth = 135;
+                    col.MaxWidth = 220;
+                    col.Width = 175;
+                }
+                else if (col.FieldName == "Rationale")
+                {
+                    col.MinWidth = 220;
+                    col.Width = 320;
+                }
+                else if (col.FieldName == "Title")
+                {
+                    col.MinWidth = 260;
+                    col.Width = 420;
+                }
             }
         }
 
+        view.FocusedRowChanged += (_, _) => UpdateDetailPreview(view.GetFocusedRow());
+        view.RowClick += (_, _) => UpdateDetailPreview(view.GetFocusedRow());
         return grid;
+    }
+
+    private void UpdateDetailPreview(object? row)
+    {
+        switch (row)
+        {
+            case TaskRowModel task:
+                detailTitleLabel.Text = task.Title;
+                var msPart = string.IsNullOrWhiteSpace(task.Item.MilestoneTitle) ? string.Empty : $"Milestone: {task.Item.MilestoneTitle}   ·   ";
+                detailBodyLabel.Text = $"{msPart}Priority: {task.Priority}   ·   Source: {task.Source}   ·   {task.Details}";
+                break;
+            case MilestoneRowModel ms:
+                detailTitleLabel.Text = ms.Title;
+                detailBodyLabel.Text = $"Status: {ms.Status}   ·   Source: {ms.Source}   ·   {ms.Description}";
+                break;
+            case DecisionRowModel dec:
+                detailTitleLabel.Text = dec.Title;
+                detailBodyLabel.Text = $"Source: {dec.Source}   ·   {dec.Rationale}";
+                break;
+            default:
+                detailTitleLabel.Text = "Select any row above to inspect its full title and source details.";
+                detailBodyLabel.Text = "Checked items will be synced cleanly into your local SQLite workspace without creating duplicates.";
+                break;
+        }
     }
 
     private sealed class MilestoneRowModel
