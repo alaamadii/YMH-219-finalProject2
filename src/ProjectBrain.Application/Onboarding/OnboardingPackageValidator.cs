@@ -8,7 +8,7 @@ namespace ProjectBrain.Application.Onboarding;
 public static class OnboardingPackageValidator
 {
     public const int MinimumSupportedSchemaVersion = 1;
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     public const int MaximumRecordsPerSection = 5_000;
 
     public static IReadOnlyList<SecretRiskFinding> Validate(OnboardingPackage package)
@@ -26,8 +26,8 @@ public static class OnboardingPackageValidator
         CheckCount(package.Knowledge, nameof(package.Knowledge));
         CheckCount(package.Decisions, nameof(package.Decisions));
         CheckCount(package.Evidence, nameof(package.Evidence));
-        if (package.SchemaVersion == CurrentSchemaVersion && package.KnowledgeTags is null)
-            throw new InvalidDataException("Schema v2 requires a KnowledgeTags section.");
+        if (package.SchemaVersion >= 2 && package.KnowledgeTags is null)
+            throw new InvalidDataException("Schema v2 and later require a KnowledgeTags section.");
         if (package.SchemaVersion == MinimumSupportedSchemaVersion && package.KnowledgeTags is not null)
             throw new InvalidDataException("Schema v1 does not define a KnowledgeTags section.");
         if (package.KnowledgeTags is not null)
@@ -40,6 +40,30 @@ public static class OnboardingPackageValidator
             package.Project.Lifecycle,
             package.Project.CreatedAtUtc,
             package.Project.UpdatedAtUtc);
+        if (package.SchemaVersion == CurrentSchemaVersion)
+        {
+            if (!package.Project.DevelopmentPhase.HasValue ||
+                !package.Project.DevelopmentPhaseUpdatedAtUtc.HasValue)
+                throw new InvalidDataException("Schema v3 requires development phase state.");
+            try
+            {
+                _ = ProjectDevelopmentPhaseState.Rehydrate(
+                    package.Project.Id,
+                    package.Project.DevelopmentPhase.Value,
+                    package.Project.DevelopmentPhaseUpdatedAtUtc.Value);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidDataException("Package contains invalid development phase state.", exception);
+            }
+            if (package.Project.DevelopmentPhaseUpdatedAtUtc < package.Project.CreatedAtUtc)
+                throw new InvalidDataException("Development phase timestamp cannot precede project creation.");
+            if (package.Project.DevelopmentPhaseUpdatedAtUtc > package.ExportedAtUtc)
+                throw new InvalidDataException("Development phase timestamp cannot follow export time.");
+        }
+        else if (package.Project.DevelopmentPhase.HasValue ||
+                 package.Project.DevelopmentPhaseUpdatedAtUtc.HasValue)
+            throw new InvalidDataException("Legacy schemas cannot include development phase state.");
 
         EnsureUnique(package.Milestones.Select(item => item.Id), "milestone");
         EnsureUnique(package.Tasks.Select(item => item.Id), "task");

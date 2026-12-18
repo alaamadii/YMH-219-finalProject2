@@ -4,9 +4,24 @@
 
 Project Brain Lite is a local-first Windows desktop product under active development for organizing software-project knowledge, progress, technical decisions, onboarding context, and optional user-controlled AI assistance.
 
+## Use a project folder
+
+1. Start the desktop app and choose **Open project folder**. For an existing manually created project, select it and choose **Link this project**.
+2. Open **Resume** to see the tracked phase, documented phase, recent notes and activity. **Requirements** and **Next steps** cite the source document and line. **Files** previews Markdown and common source files. Use **Rescan** after editing the repository.
+3. Select a recommended task and choose **Draft Codex prompt**. Use **Generate Codex draft** to regenerate after editing the goal or prompt type. The editable prompt uses short excerpts, matching paths and recent session notes. **Copy prompt** copies the reviewed text.
+4. Use **Add note** or **Save conversation** before switching projects. The app reopens the last project. The **Notes & conversations** library supports search, editing, and archiving.
+5. **Smart Project Analysis (Git + Code + Local Ollama)** walks through the linked repository—inspecting Git branch, recent commits, uncommitted working-tree changes, Markdown checkboxes/status tables/decisions, and source code `TODO`/`FIXME` comments—and combines them with structured JSON reasoning from your local Ollama model. Review the detected **Development Phase**, **Executive Summary**, and categorized **Next / Current / Done / Blocked / Decisions** tables in the DevExpress sync dialog, then apply selected items directly to your SQLite board in one click. Install Ollama, start it, and optionally create the dedicated local profile once:
+   ```powershell
+   ollama pull qwen2.5-coder:1.5b
+   ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile
+   ```
+   You can switch between any installed local Ollama model (including larger models like `qwen2.5-coder:3b` or `7b`) in **Backup & Settings** or inside the **Smart Project Intelligence** dialog. If Ollama is offline, the app falls back cleanly to **Offline Deep Scan** intelligence.
+
+Folder scanning lists up to 12,000 entries and reads up to 64 Markdown files, prioritizing handoffs, progress and task lists. The scanner reads up to 32K characters per document, skips hidden entries, linked children and common dependency/build directories, and shows partial-scan notices. Folder links and the startup project are local preferences beside the database. Notes, conversations, tasks and saved AI handoffs are in the SQLite backup. Reconnect the project folder after moving to another computer.
+
 ## Current implementation
 
-The repository contains the backend foundation merged through PR #19 and the completed Phase 1 domain policy merged through PR #21. The current Phase 2 branch adds restart-safe development-phase persistence pending review and owner merge:
+The repository contains the backend foundation merged through PR #19, Phase 1 domain policy merged through PR #21, and restart-safe development-phase persistence merged through PR #22. This local feature branch integrates phase use cases and backend acceptance coverage:
 
 - Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
 - A project-owned development-phase model (`Unknown → Requirements → Design → Implementation → Testing`) with one-step rework transitions, kept distinct from project lifecycle.
@@ -26,18 +41,24 @@ The repository contains the backend foundation merged through PR #19 and the com
 - Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
 - Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
 - Recovery fault hardening with automatic post-replacement rollback, deterministic interruption/write-failure coverage, and temporary-artifact cleanup.
-- Deterministic project briefs and strict, sanitized, single-project onboarding JSON v2 with knowledge-tag transfer, transactional new-identity import, and safe v1 import compatibility.
+- Deterministic project briefs and strict, sanitized, single-project onboarding JSON v3 with development phase and knowledge-tag transfer, transactional new-identity import, and safe v1/v2 import compatibility.
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
-- xUnit domain and real-SQLite integration tests.
+- Deep repository intelligence (`ProjectFolderScanner` + `GitWorkspaceInspector`) extracting Git branch/commits/uncommitted changes, completed/active/blocked/next items, Markdown status tables, source code `TODO`/`FIXME` annotations, tech stack, and inferred development phase.
+- Structured local Ollama project analyst (`OllamaProjectAnalyst`) with strict JSON synthesis, secret redaction, SQLite duplicate detection, custom `docs/ollama/ProjectBrainAnalyst.Modelfile` profile, local model selection, offline Deep Scan fallback, and DevExpress interactive Review & Sync dialog (`ProjectIntelligenceDialog`).
+- xUnit domain, project intelligence, and real-SQLite integration tests.
 
-The DevExpress WinForms application, backup/restore UI, activity timeline presentation, OpenAI consent/settings UI, and onboarding UI are not implemented. DevExpress WinForms 26.1.7 and its local NuGet feed are installed on the development machine, and the package targets .NET 10. The available installation is a Universal Trial; the [DevExpress WinForms EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) does not authorize creating this application. On 2026-12-11, DevExpress support confirmed that it does not offer a free student licence; UI work therefore remains blocked unless an authorized full licence or separate written authorization is obtained. No F01–F11 feature is accepted end to end. See the architecture and operations notes under `docs` for verified scope and remaining risks.
+The repository includes a DevExpress WinForms 26.1.7 desktop application in `src/ProjectBrain.Desktop`. Its nine screens use `XtraForm`, `XtraTabControl`, `AccordionControl`, `BarManager` status bar, `GridControl`/`GridView`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `XtraMessageBox`, and DevExpress file/folder dialogs behind the extensible `IUiControlFactory` and `UiTheme` design system (`WXI` vector skin with Dark/Light mode switching). The dashboard, project cards, task board, knowledge detail view, evidence timeline, prompt editor, onboarding, and backup/settings screens call the existing application services and SQLite stores. Project editing, lifecycle/phase, milestones, dependencies, archive/restore, and explicit task verification remain available. Release tests exercise DevExpress control rendering, project switching, all nine views, theme toggling, and the folder-to-Codex workflow through a real WinForms message loop.
+
+## Desktop completion checkpoint
+
+`ProjectBrain.Desktop` references `DevExpress.Win`, `DevExpress.Win.BonusSkins`, and `DevExpress.Win.Dialogs` (`26.1.7`) from the configured local DevExpress NuGet feed while keeping `Domain`, `Application`, and `Infrastructure` completely free of UI dependencies. The `IUiControlFactory` boundary and centralized `UiTheme` / `ThemePalette` keep room to modify styling, skins, or controls without changing application services or workflows. Full keyboard/high-DPI checks and clean-machine installation remain manual delivery checks.
 
 ## Requirements
 
 - .NET SDK 10
 - Git
-- Visual Studio 2026 recommended for future WinForms development
-- DevExpress WinForms authorization that permits project development before P3 UI work
+- Visual Studio 2026 recommended for WinForms development
+- DevExpress WinForms 26.1.7 packages available via the local DevExpress NuGet feed or configured DevExpress NuGet source
 
 ## Build, test, and audit
 
@@ -49,14 +70,19 @@ dotnet test ProjectBrainLite.slnx --configuration Release --no-build
 dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
 dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
 dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
+dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64
 ```
+
+Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe` on Windows with the .NET 10 Windows Desktop Runtime installed. The application creates its SQLite database under `%LOCALAPPDATA%/ProjectBrainLite/projectbrain.db` on first launch. Keep the complete publish directory together. OpenAI enhancement is optional and needs a user-provided key stored in Windows Credential Manager; local prompts work offline. The published executable was opened and closed locally with exit code 0; a clean-machine installation has not been verified.
 
 ## Structure
 
 - `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
 - `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
 - `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
+- `src/ProjectBrain.Desktop`: DevExpress WinForms 26.1.7 presentation, `IUiControlFactory` / `UiTheme` design system, and composition root.
 - `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests.
+- `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition and real form smoke tests.
 - `docs`: product scope, architecture, security, delivery tracking, and audit evidence.
 
 ## Development workflow

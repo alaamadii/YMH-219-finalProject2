@@ -272,6 +272,118 @@ public sealed class DatabaseRecoveryTests
         }
     }
 
+    [Fact]
+    public async Task Restore_RejectsBackupWithForeignKeyViolation()
+    {
+        var root = CreateTemporaryDirectory();
+        var databasePath = Path.Combine(root, "projectbrain.db");
+        var backupPath = Path.Combine(root, "orphan.bak");
+        try
+        {
+            await LocalDatabase.InitializeAsync(databasePath);
+            var factory = new ProjectBrainContextFactory(databasePath);
+            var project = SoftwareProject.Create("Preserved", now: T0);
+            await new SqliteProjectRepository(factory).AddAsync(project);
+            var recovery = new LocalDatabaseRecoveryService(databasePath);
+            await recovery.CreateBackupAsync(backupPath);
+
+            await using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = backupPath,
+                ForeignKeys = false,
+                Pooling = false
+            }.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var delete = connection.CreateCommand();
+                delete.CommandText = "DELETE FROM projects";
+                await delete.ExecuteNonQueryAsync();
+            }
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => recovery.RestoreAsync(backupPath));
+            Assert.Equal("Preserved", (await new ProjectAggregateStore(factory)
+                .LoadAsync(project.Id))!.Aggregate.Name);
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task Backup_DestinationCreatedDuringCopyIsNeverOverwritten()
+    {
+        var root = CreateTemporaryDirectory();
+        var databasePath = Path.Combine(root, "projectbrain.db");
+        var backupPath = Path.Combine(root, "concurrent.bak");
+        try
+        {
+            await LocalDatabase.InitializeAsync(databasePath);
+            var recovery = new LocalDatabaseRecoveryService(databasePath, null, point =>
+            {
+                if (point == DatabaseRecoveryFaultPoint.BackupDestinationCreated)
+                    File.WriteAllText(backupPath, "other writer");
+            });
+
+            await Assert.ThrowsAsync<IOException>(() => recovery.CreateBackupAsync(backupPath));
+            Assert.Equal("other writer", await File.ReadAllTextAsync(backupPath));
+            Assert.Empty(Directory.GetFiles(root, "*.partial-*"));
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
+    [Fact]
+    public async Task Restore_RejectsBusyWalCheckpointAndPreservesActiveDatabase()
+    {
+        var root = CreateTemporaryDirectory();
+        var databasePath = Path.Combine(root, "projectbrain.db");
+        var backupPath = Path.Combine(root, "snapshot.bak");
+        try
+        {
+            await LocalDatabase.InitializeAsync(databasePath);
+            var factory = new ProjectBrainContextFactory(databasePath);
+            var project = SoftwareProject.Create("Before backup", now: T0);
+            await new SqliteProjectRepository(factory).AddAsync(project);
+            var recovery = new LocalDatabaseRecoveryService(databasePath);
+            await recovery.CreateBackupAsync(backupPath);
+
+            await using var readerConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = databasePath,
+                Pooling = false,
+                ForeignKeys = true
+            }.ToString());
+            await readerConnection.OpenAsync();
+            await using var transaction = readerConnection.BeginTransaction(
+                System.Data.IsolationLevel.Serializable, deferred: true);
+            await using (var read = readerConnection.CreateCommand())
+            {
+                read.Transaction = transaction;
+                read.CommandText = "SELECT COUNT(*) FROM projects";
+                Assert.Equal(1L, (long)(await read.ExecuteScalarAsync())!);
+            }
+
+            var current = (await new ProjectAggregateStore(factory).LoadAsync(project.Id))!;
+            current.Aggregate.UpdateDetails("Active must survive", now: T0.AddMinutes(1));
+            await new ProjectAggregateStore(factory).SaveAsync(current.Aggregate, current.Revision);
+
+            var checkpointFailure = await Assert.ThrowsAsync<IOException>(() =>
+                recovery.RestoreAsync(backupPath));
+            Assert.Contains("checkpoint", checkpointFailure.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(databasePath + "-wal"));
+            await transaction.RollbackAsync();
+            Assert.Equal("Active must survive", (await new ProjectAggregateStore(factory)
+                .LoadAsync(project.Id))!.Aggregate.Name);
+        }
+        finally
+        {
+            Cleanup(root);
+        }
+    }
+
     private static string CreateTemporaryDirectory()
     {
         var root = Path.Combine(Path.GetTempPath(), "projectbrain-recovery-" + Guid.NewGuid().ToString("N"));

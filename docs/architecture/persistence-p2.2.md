@@ -1,11 +1,11 @@
 # P2.2 — Versioned SQLite initialization
 
-**Status:** Initial implementation merged in PR #10 and hardening merged in PR #15. The current branch adds separate forward-only schema and data migrations for development phase, locally verified on fresh and legacy upgrade paths.
+**Status:** Initial implementation merged in PR #10, hardening merged in PR #15, and separate forward-only development-phase schema/data migrations merged in PR #22. Fresh and legacy upgrade paths are covered by real SQLite tests.
 
 ## Startup sequence
 1. Resolve a per-user location under `LocalApplicationData/ProjectBrainLite/projectbrain.db`. Callers may pass an explicit path for isolated testing.
 2. Create its parent directory, acquire a bounded cross-process file lock, and open SQLite with foreign keys enabled plus 30-second connection/command timeouts.
-3. Run `PRAGMA quick_check`; refuse migration on a detected corrupt database.
+3. Run `PRAGMA quick_check` and `PRAGMA foreign_key_check`; refuse migration on detected corruption or broken relationships.
 4. Query EF migration history. If a pre-existing nonempty database has pending migrations, create a unique SQLite **online backup** before any schema mutation. If backup fails, abort migration.
 5. Apply versioned migrations using EF Core `MigrateAsync`; never use `EnsureCreated` in production.
 6. Request WAL journal mode after migrations. SQLite may retain WAL sidecar files; never copy only the main DB file for backup while a connection is active. Failed opens are removed from the connection pool so a corrupt file is not left locked.

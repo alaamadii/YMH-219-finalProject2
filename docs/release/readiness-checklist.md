@@ -1,5 +1,7 @@
 # Release-readiness checklist
 
+The standard WinForms desktop app passed 185/185 Release tests and its win-x64 executable opened and closed locally. The installed DevExpress 26.1.7 Universal Trial remains insufficient for creating a DevExpress application under official WinForms EULA §1.4; the academic DevExpress criterion is unresolved. The older backend items below preserve historical evidence. Manual F01-F11, screenshots, accessibility/DPI, and clean-machine installation remain release checks.
+
 ## Verified backend
 
 - [x] Release build succeeds with zero warnings.
@@ -26,6 +28,14 @@
 - [x] PR #18 merged as `c8e26950f296bb8d23733d23af73df91e649dc2f`.
 - [x] PR #19 recovery-hardening merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
 - [x] PR #21 Phase 1 completion merged as `96e81c0059236d7e400ea156dc9ab91afb9c4218` after successful CI.
-- [ ] Merge the locally verified P2 development-phase persistence branch after review and successful CI.
+- [x] Merge the P2 development-phase persistence branch (PR #22, `ba30825`).
 
 Unchecked items are release blockers, not optional polish.
+## Desktop publish checkpoint (2026-12-13)
+
+- [x] Build and test the standard WinForms desktop project in Release: 185/185 tests.
+- [x] Publish a framework-dependent win-x64 directory and open/close `ProjectBrain.Desktop.exe` locally (exit code 0).
+- [x] Keep DevExpress packages and license material out of the application and Git.
+- [ ] Manually traverse F01-F11 dialogs, capture genuine screenshots, and check keyboard/high-DPI/screen-reader behavior.
+- [ ] Verify clean-machine installation with the .NET 10 Windows Desktop Runtime and Windows ACL behavior.
+- [ ] Resolve the university's DevExpress requirement; the standard WinForms application does not meet it.

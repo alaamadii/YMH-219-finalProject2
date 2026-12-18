@@ -43,6 +43,8 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [Database migration and compatibility](database/migration-compatibility.md)
 - [Onboarding JSON format v1](onboarding/format-v1.md)
 - [Onboarding JSON format v2](onboarding/format-v2.md)
+- [Current onboarding JSON format v3](onboarding/format-v3.md)
+- [University presentation](university-presentation-tr.md) and [backend demo script](university-demo-script-tr.md)
 - [Draft release notes](release/release-notes-draft.md)
 - [Release-readiness checklist](release/readiness-checklist.md)
 - [Turkish university report draft](university-report-tr.md)

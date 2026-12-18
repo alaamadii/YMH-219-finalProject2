@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TB
-  UI[DevExpress WinForms\nnot yet implemented] --> APP[Application\nuse cases, ports, read models]
+  UI[DevExpress WinForms 26.1.7 Desktop\nIUiControlFactory + UiTheme] --> APP[Application\nuse cases, ports, read models]
   APP --> DOMAIN[Domain\nentities, invariants, deterministic rules]
   INFRA[Infrastructure\nSQLite, files, credentials, OpenAI] --> APP
   INFRA --> DOMAIN
@@ -13,13 +13,13 @@ flowchart TB
   TESTS --> INFRA
 ```
 
-Domain has no EF Core, filesystem, UI, or network dependency. Application orchestrates use cases and declares ports. Infrastructure implements those ports. The future WinForms project is the composition and presentation boundary; event handlers must delegate to Application services.
+Domain has no EF Core, filesystem, UI, or network dependency. Application orchestrates use cases and declares ports. Infrastructure implements those ports. `ProjectBrain.Desktop` is the composition and presentation boundary; event handlers delegate to Application services.
 
 ## Runtime data flow
 
 ```mermaid
 flowchart LR
-  USER[Engineer] -->|future UI commands| USE[Application services]
+  USER[Engineer] -->|WinForms UI commands| USE[Application services]
   USE --> RULES[Domain rules]
   USE --> PORTS[Application ports]
   PORTS --> DB[(Per-user SQLite)]
@@ -38,9 +38,14 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 - Project-scoped stores, optimistic revisions, cycle-safe dependencies, archived-project write guards, recoverable child archival, and transactional activity events.
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
-- Strict single-project onboarding JSON v2 with sanitization, bounds, knowledge-tag remapping, v1 import compatibility, new-identity import, and no overwrite.
-- 172 automated unit and real-SQLite tests as of 2026-12-12.
+- Strict single-project onboarding JSON v3 with phase and tag transfer, sanitization, bounds, v1/v2 import compatibility, new-identity import, and no overwrite.
+- Deep repository intelligence (`ProjectFolderScanner` + `GitWorkspaceInspector`) and structured local Ollama project analyst (`OllamaProjectAnalyst` + `docs/ollama/ProjectBrainAnalyst.Modelfile`) with interactive DevExpress Review & Sync (`ProjectIntelligenceDialog`) and offline Deep Scan fallback. See [application-p10-project-intelligence.md](architecture/application-p10-project-intelligence.md).
+- 193 automated unit, project intelligence (including code-only module/stub extraction), real-SQLite, and DevExpress WinForms smoke tests in the current Release suite.
 
-## Unimplemented release boundary
+## Desktop presentation and remaining release boundary
 
-The DevExpress WinForms executable, composition root, keyboard/navigation implementation, consent/settings screens, recovery UI, packaging, genuine screenshots, and full F01–F11 manual acceptance are not implemented. DevExpress WinForms 26.1.7 and its local package feed are installed and target-compatible, but the available Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that no free student licence is offered, so an authorized full licence or separate written authorization blocks UI development.
+`DesktopServices.CreateAsync` awaits `LocalDatabase.InitializeAsync` before constructing stores and services. `MainForm` (`XtraForm`) centrally tracks the selected project and guards asynchronous project views against stale results. Views cover workspace, dashboard, projects, planning, knowledge/decisions, evidence/timeline, prompts, onboarding, and backup/settings. The UI uses the existing application rules for revision checks, task transitions, dependency cycles, archive/restore, sanitization, and recovery. Release tests passed 189/189, including DevExpress control assertions, a real form message-loop switch between two SQLite projects, folder-to-Codex workflow, and full 9-page Dark/Light traversal.
+
+All presentation controls are constructed through `IUiControlFactory` (`DevExpressUiControlFactory`) and `UiTheme` using DevExpress WinForms 26.1.7 (`XtraForm`, `XtraTabControl`, `GridControl`/`GridView`, `AccordionControl`, `BarManager`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `MarqueeProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `XtraMessageBox`, `XtraOpenFileDialog`, `XtraSaveFileDialog`, `XtraFolderBrowserDialog`) with the `WXI` vector skin (`Darkness` and `Default` palettes) synced to the AxiomNode `ThemePalette`. Domain, Application, and Infrastructure remain free of UI and DevExpress references, keeping room to evolve or swap presentation components independently.
+
+Manual dialog traversal, accessibility/high-DPI checks, clean-machine installation, and final F01–F11 live acceptance remain manual delivery checks.

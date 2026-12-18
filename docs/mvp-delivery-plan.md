@@ -64,7 +64,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P1.3 KnowledgeEntry, TechnicalDecision, EvidenceReference and activity event vocabulary.
 - P1.4 Define project development phase separately from project lifecycle; deterministic progress rules; ownership invariants; UML diagrams and domain test matrix.
 **Exit:** documented entities and invariants, unit tests for transitions, invalid inputs, cycles and cross-project relationships. **Do not** implement EF Core here.
-**Current:** P1.1–P1.3 and the initial deterministic-progress/ownership portion of P1.4 merged in PRs #4, #6, #7 and #8. The approved development-phase sequence, one-step rework rules, and exhaustive task-status transition matrix were merged in PR #21 after successful CI. Phase 1 is complete. Development-phase persistence is implemented on the current P2 branch; application/UI exposure remains later work.
+**Current:** P1.1–P1.3 and the initial deterministic-progress/ownership portion of P1.4 merged in PRs #4, #6, #7 and #8. The approved development-phase sequence, one-step rework rules, and exhaustive task-status transition matrix merged in PR #21. Phase 1 is complete. Development-phase persistence merged in PR #22; application exposure is integrated on the current local feature branch. UI remains later work.
 
 ### P2 — SQLite and EF Core persistence
 **Goal:** durable project-scoped records.
@@ -73,7 +73,7 @@ Cross-cutting security, documentation and automated testing apply to **every** p
 - P2.2 First migrations, local app-data location, startup migration policy, concurrency/transaction rules.
 - P2.3 Application repository contracts and Infrastructure implementations, integration tests using SQLite (not EF InMemory as sole substitute), failure handling.
 **Exit:** create/read/update across restart, foreign keys enforced, migrations tested, project isolation verified. **Do not** add cloud server.
-**Current:** P2.1/P2.2 and project/task P2.3 slices are merged through PR #15. Remaining content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival and onboarding-v2 tag transfer merged in PR #18; recovery fault hardening merged in PR #19. The current branch adds the one-to-one development-phase store, schema/backfill migrations, transactional events, and real-SQLite restart/upgrade coverage pending review and merge. User-facing workflows remain pending.
+**Current:** P2.1/P2.2 and project/task P2.3 slices merged through PR #15. Content stores, use-case services, and activity transactions merged in PR #17. Recoverable child archival and onboarding-v2 tag transfer merged in PR #18; recovery fault hardening merged in PR #19. The one-to-one development-phase store, schema/backfill migrations, transactional events, and real-SQLite restart/upgrade coverage merged in PR #22. User-facing workflows remain pending.
 
 ### P3 — Project workspace and first usable desktop shell
 **Goal:** user can manage multiple projects in a professional UI.
@@ -177,7 +177,7 @@ These are **milestones**, not calendar promises. Do not assign dates until task 
 Each work package is a candidate PR, not a fixed PR count. Prefer small PRs that are independently testable. For dependent changes, branch from a merged `main` where possible; if stacking is necessary, declare the dependency and retarget after the base merges. Avoid merging a stacked PR only into a feature branch when the intended target is `main`.
 
 Suggested immediate sequence:
-1. Review and merge the P2 development-phase persistence branch after all gates and CI pass.
+1. Complete and review the current backend application integration and acceptance cycle before any UI work.
 2. Expose persisted development phase through the P3 application/dashboard contracts without introducing a presentation framework.
 3. Resolve DevExpress authorization; do not use the installed trial to create or build the application.
 4. After authorization, implement the P3 WinForms shell and continue the user-facing P4–P10 workflows before P11 end-to-end acceptance.
@@ -231,4 +231,4 @@ Suggested immediate sequence:
 - PR #19 (`test/recovery-fault-hardening`): recovery interruption/write-failure and rollback hardening — merged as `bba3485e76418be55c25a01c4f1c768ed2ecad5b`.
 - PR #20 (`docs/reconcile-current-status`): project status and DevExpress licensing evidence reconciliation — merged.
 - PR #21 (`feat/phase1-domain-completion`): development-phase domain model and legal task transitions — merged as `96e81c0059236d7e400ea156dc9ab91afb9c4218` after successful CI.
-- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. The current P2 branch adds persisted development phase; its application/dashboard exposure remains pending. No DevExpress UI or F01–F11 end-to-end journey is accepted, and no live OpenAI account call is claimed.
+- Project workspace, planning, knowledge, dashboard, prompt, OpenAI adapter, onboarding, and recovery application/backend services are present. Persisted development phase merged in PR #22, and application/dashboard exposure is integrated on the current local branch. No DevExpress UI or F01–F11 desktop journey is accepted, and no live OpenAI account call is claimed.

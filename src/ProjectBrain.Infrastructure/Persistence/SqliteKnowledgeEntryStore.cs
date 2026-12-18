@@ -98,6 +98,19 @@ public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbCo
         return rows.Select(Rehydrate).ToArray();
     }
 
+    public async Task<IReadOnlyList<VersionedAggregate<KnowledgeEntry>>> RecentAsync(
+        Guid projectId, int limit, CancellationToken cancellationToken = default)
+    {
+        PersistenceWriteGuard.ValidatePage(projectId, limit, 0);
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        // SQLite stores these validated UTC timestamps as sortable text.
+        var rows = await db.Knowledge.FromSqlInterpolated($"""
+            SELECT * FROM knowledge WHERE ProjectId = {projectId} AND ArchivedAtUtcTicks IS NULL
+            ORDER BY UpdatedAtUtc DESC, Id LIMIT {limit}
+            """).AsNoTracking().ToListAsync(cancellationToken);
+        return rows.Select(Rehydrate).ToArray();
+    }
+
     public async Task<long> SaveAsync(
         KnowledgeEntry entry,
         long expectedRevision,

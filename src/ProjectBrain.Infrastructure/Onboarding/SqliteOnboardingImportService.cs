@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Domain.Activity;
+using ProjectBrain.Domain.Projects;
 using ProjectBrain.Infrastructure.Persistence;
 
 namespace ProjectBrain.Infrastructure.Onboarding;
@@ -34,6 +35,13 @@ public sealed class SqliteOnboardingImportService(IDbContextFactory<ProjectBrain
             Lifecycle = (int)package.Project.Lifecycle,
             CreatedAtUtc = package.Project.CreatedAtUtc,
             UpdatedAtUtc = package.Project.UpdatedAtUtc,
+            Revision = 1
+        });
+        db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
+        {
+            ProjectId = importedProjectId,
+            Phase = (int)(package.Project.DevelopmentPhase ?? ProjectDevelopmentPhase.Unknown),
+            UpdatedAtUtc = package.Project.DevelopmentPhaseUpdatedAtUtc ?? package.Project.CreatedAtUtc,
             Revision = 1
         });
         db.Milestones.AddRange(package.Milestones.Select(item => new MilestoneRow

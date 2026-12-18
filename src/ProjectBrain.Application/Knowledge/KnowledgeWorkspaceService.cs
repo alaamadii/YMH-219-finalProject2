@@ -81,6 +81,11 @@ public sealed class KnowledgeWorkspaceService
             .Select(item => ToRecord(item.Aggregate, item.Revision))
             .ToArray();
 
+    public async Task<IReadOnlyList<KnowledgeEntryRecord>> RecentAsync(
+        Guid projectId, int limit, CancellationToken cancellationToken = default) =>
+        (await knowledgeStore.RecentAsync(projectId, limit, cancellationToken))
+            .Select(item => ToRecord(item.Aggregate, item.Revision)).ToArray();
+
     public async Task<KnowledgeEntryRecord> UpdateKnowledgeAsync(
         Guid projectId,
         Guid entryId,

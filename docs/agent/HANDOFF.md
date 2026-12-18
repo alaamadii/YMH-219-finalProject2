@@ -1,0 +1,40 @@
+# Handoff checkpoint
+
+## Smart Project Intelligence & Local Ollama Analyst checkpoint (2026-12-18)
+
+Added the 3-layer **Smart Project Intelligence** system on branch `feat/project-intelligence-ollama`:
+
+- **Deep Git, Markdown & Code Scanner** (`src/ProjectBrain.Application/Folders/GitWorkspaceInspector.cs`, `ProjectFolderScanner.cs`): extracts Git branch, recent commits, uncommitted working-tree changes, `[x]`/`[~]`/`[ ]` checklists, Markdown status tables, multilingual sections (EN/AR/TR), source code `TODO`/`FIXME`/`BUG` annotations, tech stack, and inferred `ProjectDevelopmentPhase`.
+- **Structured Local Ollama Analyst & Modelfile** (`src/ProjectBrain.Application/AI/ProjectIntelligenceModels.cs`, `src/ProjectBrain.Infrastructure/AI/OllamaProjectAnalyst.cs`, `docs/ollama/ProjectBrainAnalyst.Modelfile`): synthesizes executive summary, phase recommendation, categorized Next/Current/Completed/Blocked tasks, and technical decisions using strict JSON output (`format: "json"`, `num_ctx: 8192`), secret redaction, SQLite duplicate detection, local model selection, and automatic offline Deep Scan fallback.
+- **DevExpress Review & Sync Dialog** (`src/ProjectBrain.Desktop/Ui/ProjectIntelligenceDialog.cs`): interactive `XtraForm` with `GridControl` checkbox sync into SQLite (respecting Domain task transition rules and `Completed != Verified`), wired into Workspace, Dashboard, Prompt Generator, and Backup & Settings.
+- **Architecture & Decisions documented** in `docs/architecture/application-p10-project-intelligence.md`, `docs/agent/DECISION_LOG.md`, `README.md`, `PROJECT.md`, and `docs/university-report-tr.md`.
+- **Verified checks:** Release build (0 warnings), **192/192 tests** (185 backend + 7 desktop), `dotnet format --verify-no-changes`, and `win-x64` publish.
+
+## DevExpress WinForms 26.1.7 migration checkpoint (2026-12-18)
+
+The desktop presentation layer (`src/ProjectBrain.Desktop`) has been migrated from custom-painted standard WinForms controls to **DevExpress WinForms 26.1.7** (`DevExpress.Win`, `DevExpress.Win.BonusSkins`, `DevExpress.Win.Dialogs`) while preserving the clean architectural boundary and room for future modifications:
+
+- **Swappable control factory & theming:** `IUiControlFactory` (`DevExpressUiControlFactory` in `Ui/Controls/DevExpressControls.cs`) and `UiTheme` centralize all DevExpress controls and synchronize DevExpress `UserLookAndFeel.Default` (`WXI` vector skin: `Darkness` / `Default`) with the AxiomNode `ThemePalette`. Legacy `ModernControls.cs` was removed.
+- **DevExpress components across all nine screens and dialogs:** `MainForm` and dialogs (`EntryDialog`, Choice, Task details, OpenAI disclosure) inherit from `XtraForm`; main navigation and sub-tabs use `XtraTabControl`; project explorer uses `AccordionControl`; status bar uses `BarManager` + `Bar` (`BarStaticItem` + `RepositoryItemMarqueeProgressBar`); milestones, notes, conversations, and decisions use `GridControl` + `GridView`; inputs/editors use `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `MarqueeProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `PictureEdit`, `SimpleButton`, `XtraMessageBox`, `XtraOpenFileDialog`, `XtraSaveFileDialog`, and `XtraFolderBrowserDialog`.
+- **Clean boundaries:** `ProjectBrain.Domain`, `ProjectBrain.Application`, and `ProjectBrain.Infrastructure` remain completely free of WinForms and DevExpress dependencies.
+- **Verified checks:** `dotnet restore`, `dotnet build --configuration Release` (0 warnings, 0 errors), `dotnet test --configuration Release` (**189/189 passed**: 182 backend + 7 DevExpress desktop tests including all 9 screens and Dark/Light theme traversal), `dotnet format --verify-no-changes`, `dotnet list package --vulnerable --include-transitive` (0 vulnerabilities), and `dotnet publish -c Release -r win-x64 /p:PublishProfile=LocalWin64`.
+
+Remaining manual items: full interactive F01–F11 demonstration, student cover details in `docs/university-report-tr.md`, embedding final screenshots into the report, and clean-machine installation check.
+
+## Approved UI design checkpoint (2026-12-13)
+
+The nine approved `docs/ui-design/` references were reviewed before application edits; `docs/agent/UI_DESIGN_PLAN.md` maps every screen and six dialog/state flows. The standard WinForms presentation now uses a shared design system and visual structure while preserving the existing Application services and SQLite behavior. The earlier 185-test result applies to the prior UI; the redesigned UI requires final Release verification, publish, visual screenshots, and manual DPI/keyboard/dialog review. DevExpress remains an unmet academic requirement. Do not reapply the old desktop stash over this work.
+
+## Desktop completion checkpoint (2026-12-13)
+
+The user authorized M7-M17 local desktop work using **standard WinForms without DevExpress**. The desktop project now contains the application shell, real service integration, project/planning/knowledge/evidence/timeline workflows, offline and optional consented AI prompts, onboarding, and backup/settings. Release tests passed 185/185; win-x64 publish produced `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe`, which opened a window and closed with exit code 0. The original four-page university PDF explicitly requires DevExpress, but official [WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits building the application with the installed trial. The academic DevExpress criterion remains unmet. No real OpenAI call, push, merge, deployment, or proprietary binary redistribution was performed.
+
+Keep the four local backend commits `0fb2376`, `d06be83`, `fa7d235`, and `902f8b4`, plus documentation checkpoint `6af5434` and desktop implementation commit `34c1a72`, on `feat/backend-completion-20261213`. The 180/180 and eight migrations below are the previous backend cycle's evidence; 185/185 is the current desktop-inclusive Release result. Remaining work is manual UI and clean-machine acceptance, real screenshots/student details, and academic resolution of the DevExpress requirement. The applied `stash@{0}` remains as a reversible backup after the desktop code was verified and committed; do not reapply it over the newer files.
+
+Date: 2026-12-13. Branch: `feat/backend-completion-20261213`, created from `origin/main` at `ba30825e6a8249bb7497f39930b2aeac77809bb4` after `git fetch origin --prune`. Starting tree was clean. PR #22 merged development-phase persistence; M1-M6 backend and documentation work is complete locally.
+
+Verified commands: `dotnet restore ProjectBrainLite.slnx --verbosity quiet` passed after NuGet network access; `dotnet build ProjectBrainLite.slnx --configuration Release --no-restore --verbosity quiet` passed with zero warnings; `dotnet test ProjectBrainLite.slnx --configuration Release --no-restore --verbosity quiet` passed 180/180; `dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore --verbosity quiet` passed after setting `DOTNET_ROOT` to the installed x64 .NET path; `dotnet ef migrations has-pending-model-changes ... --no-build` found no model drift; `dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore` found no vulnerable packages. Eight migrations are applied in isolated SQLite tests. Independent reviewer confirmed the phase export and recovery fixes.
+
+Next: execute the manual F01-F11 demonstration on Windows, capture real screenshots, fill student cover details, verify keyboard/high-DPI/Windows ACL and clean-machine behavior, and seek university guidance on the DevExpress criterion. No push, merge, deployment, or DevExpress implementation was performed.
+
+Verified local code commits: `0fb2376` (M1 phase integration), `d06be83` (M2 SQLite lifecycle), `fa7d235` (M3 recovery hardening). The documentation commit follows this checkpoint. The working tree should be clean after that commit; verify `git status --short --branch` before resuming.

@@ -3,8 +3,10 @@
     <Project Path="src/ProjectBrain.Domain/ProjectBrain.Domain.csproj" />
     <Project Path="src/ProjectBrain.Application/ProjectBrain.Application.csproj" />
     <Project Path="src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj" />
+    <Project Path="src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj" />
+    <Project Path="tests/ProjectBrain.Desktop.Tests/ProjectBrain.Desktop.Tests.csproj" />
   </Folder>
 </Solution>
