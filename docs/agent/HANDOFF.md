@@ -1,5 +1,15 @@
 # Handoff checkpoint
 
+## Smart Project Intelligence & Local Ollama Analyst checkpoint (2026-12-18)
+
+Added the 3-layer **Smart Project Intelligence** system on branch `feat/project-intelligence-ollama`:
+
+- **Deep Git, Markdown & Code Scanner** (`src/ProjectBrain.Application/Folders/GitWorkspaceInspector.cs`, `ProjectFolderScanner.cs`): extracts Git branch, recent commits, uncommitted working-tree changes, `[x]`/`[~]`/`[ ]` checklists, Markdown status tables, multilingual sections (EN/AR/TR), source code `TODO`/`FIXME`/`BUG` annotations, tech stack, and inferred `ProjectDevelopmentPhase`.
+- **Structured Local Ollama Analyst & Modelfile** (`src/ProjectBrain.Application/AI/ProjectIntelligenceModels.cs`, `src/ProjectBrain.Infrastructure/AI/OllamaProjectAnalyst.cs`, `docs/ollama/ProjectBrainAnalyst.Modelfile`): synthesizes executive summary, phase recommendation, categorized Next/Current/Completed/Blocked tasks, and technical decisions using strict JSON output (`format: "json"`, `num_ctx: 8192`), secret redaction, SQLite duplicate detection, local model selection, and automatic offline Deep Scan fallback.
+- **DevExpress Review & Sync Dialog** (`src/ProjectBrain.Desktop/Ui/ProjectIntelligenceDialog.cs`): interactive `XtraForm` with `GridControl` checkbox sync into SQLite (respecting Domain task transition rules and `Completed != Verified`), wired into Workspace, Dashboard, Prompt Generator, and Backup & Settings.
+- **Architecture & Decisions documented** in `docs/architecture/application-p10-project-intelligence.md`, `docs/agent/DECISION_LOG.md`, `README.md`, `PROJECT.md`, and `docs/university-report-tr.md`.
+- **Verified checks:** Release build (0 warnings), **192/192 tests** (185 backend + 7 desktop), `dotnet format --verify-no-changes`, and `win-x64` publish.
+
 ## DevExpress WinForms 26.1.7 migration checkpoint (2026-12-18)
 
 The desktop presentation layer (`src/ProjectBrain.Desktop`) has been migrated from custom-painted standard WinForms controls to **DevExpress WinForms 26.1.7** (`DevExpress.Win`, `DevExpress.Win.BonusSkins`, `DevExpress.Win.Dialogs`) while preserving the clean architectural boundary and room for future modifications:

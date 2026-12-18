@@ -39,7 +39,8 @@ Core project management, progress, next actions, prompts, briefs, timeline, expo
 - Project, planning, knowledge, dashboard, next-action, prompt, OpenAI, onboarding, backup, and restore application/infrastructure slices.
 - Protected OpenAI credentials in Windows Credential Manager.
 - Strict single-project onboarding JSON v3 with phase and tag transfer, sanitization, bounds, v1/v2 import compatibility, new-identity import, and no overwrite.
-- 189 automated unit, real-SQLite, and DevExpress WinForms smoke tests in the current Release suite.
+- Deep repository intelligence (`ProjectFolderScanner` + `GitWorkspaceInspector`) and structured local Ollama project analyst (`OllamaProjectAnalyst` + `docs/ollama/ProjectBrainAnalyst.Modelfile`) with interactive DevExpress Review & Sync (`ProjectIntelligenceDialog`) and offline Deep Scan fallback. See [application-p10-project-intelligence.md](architecture/application-p10-project-intelligence.md).
+- 193 automated unit, project intelligence (including code-only module/stub extraction), real-SQLite, and DevExpress WinForms smoke tests in the current Release suite.
 
 ## Desktop presentation and remaining release boundary
 

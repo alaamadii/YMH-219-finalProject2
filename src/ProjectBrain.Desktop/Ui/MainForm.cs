@@ -186,7 +186,7 @@ public sealed partial class MainForm : XtraForm
 
         projectSelector = UiTheme.ComboBox("Current project", dropDownWidth: 240);
         projectSelector.AccessibleDescription = "Choose the project to show in the workspace";
-        projectSelector.Width = 200;
+        projectSelector.Width = 176;
         projectSelector.Height = 34;
         projectSelector.Margin = new Padding(0, 1, 8, 0);
 
@@ -199,10 +199,12 @@ public sealed partial class MainForm : XtraForm
         var centerHost = CreateFlatPanel(UiTheme.Header, Padding.Empty);
         centerHost.Dock = DockStyle.Fill;
         breadcrumb.Dock = DockStyle.Fill;
+        breadcrumb.MinimumSize = new Size(40, 0);
         breadcrumb.Appearance.Font = UiTheme.Mono(8.2f, FontStyle.Regular);
         breadcrumb.Appearance.ForeColor = UiTheme.TextMuted;
         breadcrumb.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
         breadcrumb.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        breadcrumb.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
         breadcrumb.Appearance.Options.UseFont = true;
         breadcrumb.Appearance.Options.UseForeColor = true;
         breadcrumb.Appearance.Options.UseTextOptions = true;

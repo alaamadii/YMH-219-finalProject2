@@ -46,8 +46,8 @@ public sealed partial class MainForm
                 tabs.SelectedTabPage = Page("Workspace");
                 return Task.CompletedTask;
             }, ButtonVariant.Secondary, "Open"));
-        if (scan?.DocumentExcerpts.Count > 0)
-            dashboardActions.Controls.Add(VisualProjectButton("Analyze with Ollama", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            dashboardActions.Controls.Add(VisualProjectButton("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
         dashboardActions.Controls.Add(VisualProjectButton("Add task", NavigateToPlanningAsync, ButtonVariant.Primary, "Add"));
         root.Controls.Add(dashboardActions);
 

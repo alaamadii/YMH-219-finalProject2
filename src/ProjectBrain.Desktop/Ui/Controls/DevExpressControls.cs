@@ -829,6 +829,19 @@ internal sealed class DevExpressSubTabs : DevExpressCardPanel
 }
 
 /// <summary>
+/// DevExpress <see cref="MemoEdit"/> subclass that automatically normalizes LF line endings to Windows CRLF
+/// so Markdown briefs, prompts, and notes never collapse into a single unreadable line.
+/// </summary>
+internal sealed class DevExpressMemoEdit : MemoEdit
+{
+    public override string Text
+    {
+        get => base.Text;
+        set => base.Text = UiTheme.NormalizeLineEndings(value);
+    }
+}
+
+/// <summary>
 /// Default DevExpress WinForms implementation of <see cref="IUiControlFactory"/> using
 /// PanelControl, SimpleButton, LabelControl, GridControl/GridView, TextEdit, MemoEdit,
 /// ComboBoxEdit, ProgressBarControl, MarqueeProgressBarControl, SplitContainerControl, and XtraTabControl.
@@ -1023,13 +1036,14 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
     public MemoEdit CreateMemoEdit(string? text = null, string? placeholder = null, bool readOnly = false, bool monospace = false)
     {
         var p = UiTheme.Current;
-        var memo = new MemoEdit
+        var memo = new DevExpressMemoEdit
         {
-            Text = text ?? string.Empty,
+            Text = UiTheme.NormalizeLineEndings(text),
             Margin = new Padding(0, 0, 8, 8)
         };
         memo.LookAndFeel.UseDefaultLookAndFeel = true;
         memo.Properties.ReadOnly = readOnly;
+        memo.Properties.HideSelection = true;
         memo.Properties.WordWrap = true;
         memo.Properties.ScrollBars = ScrollBars.Vertical;
         memo.Properties.BorderStyle = BorderStyles.Simple;
@@ -1037,6 +1051,12 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
         memo.Properties.NullValuePromptShowForEmptyValue = !string.IsNullOrEmpty(placeholder);
         memo.Properties.Padding = new Padding(10, 8, 10, 8);
         ApplyEditorTheme(memo.Properties, p, monospace ? UiTheme.Mono(9.5f) : UiTheme.Body(10f));
+        memo.Properties.Appearance.TextOptions.VAlignment = VertAlignment.Top;
+        memo.Properties.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        memo.Properties.Appearance.Options.UseTextOptions = true;
+        memo.Properties.AppearanceReadOnly.TextOptions.VAlignment = VertAlignment.Top;
+        memo.Properties.AppearanceReadOnly.TextOptions.WordWrap = WordWrap.Wrap;
+        memo.Properties.AppearanceReadOnly.Options.UseTextOptions = true;
         memo.HandleCreated += (_, _) =>
         {
             if (memo.MaskBox is not null)

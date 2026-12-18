@@ -117,8 +117,9 @@ public sealed partial class MainForm
         generateBtn.Margin = new Padding(0, 4, 0, 8);
         setup.Controls.Add(generateBtn);
 
+        var activeOllamaModel = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
         setup.Controls.Add(ToolNote("Uses short document excerpts and session notes. Review the editable draft before copying."));
-        setup.Controls.Add(UiTheme.Badge("Local Ollama: Qwen2.5-Coder 1.5B", p.AiSoft, p.AiAccent, showDot: true));
+        setup.Controls.Add(UiTheme.Badge($"Local Ollama: {activeOllamaModel}", p.AiSoft, p.AiAccent, showDot: true));
 
         void FitSetupWidths()
         {
@@ -198,8 +199,9 @@ public sealed partial class MainForm
         {
             if (string.IsNullOrWhiteSpace(editor.Text)) throw new InvalidOperationException("Generate a draft first.");
             var original = editor.Text;
+            var model = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
             var result = await services.LocalAi.EnhanceAsync(new AiPromptEnhancementRequest(new PromptDraft(original, []),
-                ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel, true));
+                model, true));
             if (!IsCurrent(page, projectId) || editor.IsDisposed || editor.Text != original) return;
             using var review = new EntryDialog("Review Ollama suggestion", ("Original draft", original, true),
                 ("Suggested prompt (verify paths and requirements)", result.Content, true));
@@ -227,6 +229,8 @@ public sealed partial class MainForm
                 folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
             if (!IsCurrent(page, projectId)) return;
             editor.Text = draft.Content;
+            editor.SelectionStart = 0;
+            editor.SelectionLength = 0;
             if (draft.RequiresReview) XtraMessageBox.Show(this, "Potential secrets were redacted. Review the prompt before using it.",
                 "Review prompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -454,6 +458,25 @@ public sealed partial class MainForm
             briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
+            var linkedFolder = Bindings.GetFolder(projectId.Value);
+            if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+            {
+                briefActions.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                    {
+                        await QuickSyncFromFolderAsync(projectId.Value, scan, page);
+                        await BriefAsync();
+                    }
+                }), ButtonVariant.Success, "Check"));
+                briefActions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                        await AnalyzeFolderAsync(projectId.Value, scan, page);
+                }), ButtonVariant.Ai, "Ollama"));
+            }
         }
         briefLayout.Controls.Add(briefActions, 0, 2);
         briefCard.Controls.Add(briefLayout);
@@ -495,9 +518,46 @@ public sealed partial class MainForm
 
         async Task BriefAsync()
         {
-            var brief = await services.CreateBriefAsync(projectId!.Value);
+            var scan = await GetFolderAnalysisAsync(projectId!.Value);
+            var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
             if (!IsCurrent(page, projectId.Value)) return;
-            preview.Text = brief.Content;
+
+            var content = brief.Content;
+            if (scan is not null && Directory.Exists(scan.Root))
+            {
+                var trackedTasks = await services.Planning.ListTasksAsync(projectId.Value, 1, 0);
+                if (trackedTasks.Count == 0)
+                {
+                    var live = new System.Text.StringBuilder();
+                    live.AppendLine();
+                    live.AppendLine();
+                    live.AppendLine("## Live folder intelligence (click 'Quick Sync from Folder' to save to SQLite)");
+                    if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
+                    if (scan.TechStack.Count > 0)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
+                    if (scan.Git.IsGitRepository)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+                    if (scan.Modules.Count > 0)
+                    {
+                        live.AppendLine("- Code modules:");
+                        foreach (var mod in scan.Modules.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files)");
+                    }
+                    if (scan.NextSteps.Length > 0)
+                    {
+                        live.AppendLine("- Detected next steps:");
+                        foreach (var step in scan.NextSteps.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
+                    }
+                    content += live.ToString().TrimEnd();
+                }
+            }
+
+            preview.Text = content;
+            preview.SelectionStart = 0;
+            preview.SelectionLength = 0;
             if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
         }
         async Task SaveBriefAsync()
@@ -603,7 +663,46 @@ public sealed partial class MainForm
         restoreCard.Controls.Add(restoreContent);
         root.Controls.Add(restoreCard);
 
-        // 3. Optional OpenAI settings card
+        // 3. Local Ollama intelligence settings card
+        var ollamaModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
+        if (IsDisposed || tabs.SelectedTabPage != page) return;
+        var currentOllamaModel = ReadPreferredOllamaModel()
+            ?? (ollamaModels.Count > 0 ? ollamaModels[0] : ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel);
+
+        var ollamaCard = UiTheme.Card(new Padding(20), accentStripe: p.Success);
+        ollamaCard.Height = 222;
+        ollamaCard.Margin = new Padding(0, 0, 0, 12);
+        var ollamaContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };
+        ollamaContent.Controls.Add(ToolHeading("Local Ollama intelligence model"));
+        ollamaContent.Controls.Add(ToolNote("Choose which installed local Ollama model powers Smart Project Analysis and prompt refinement. Use 'ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile' for the dedicated analyst profile."));
+
+        var modelRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, BackColor = p.Surface, Margin = new Padding(0, 4, 0, 0) };
+        var modelPicker = UiTheme.ComboBox("Default local Ollama model", dropDownWidth: 280);
+        modelPicker.Width = 260;
+        foreach (var m in ollamaModels) modelPicker.Properties.Items.Add(m);
+        if (!modelPicker.Properties.Items.Contains(currentOllamaModel))
+            modelPicker.Properties.Items.Add(currentOllamaModel);
+        modelPicker.SelectedItem = currentOllamaModel;
+        modelRow.Controls.Add(modelPicker);
+        modelRow.Controls.Add(Action("Save local model", () =>
+        {
+            var chosen = modelPicker.SelectedItem?.ToString();
+            if (string.IsNullOrWhiteSpace(chosen)) throw new InvalidOperationException("Select a local Ollama model first.");
+            SavePreferredOllamaModel(chosen);
+            XtraMessageBox.Show(this, $"Local Ollama model set to '{chosen}'.", "Project Brain Lite", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }, ButtonVariant.Primary, "Save"));
+        ollamaContent.Controls.Add(modelRow);
+        ollamaContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, ollamaContent.ClientSize.Width - 16);
+            foreach (var lbl in ollamaContent.Controls.OfType<LabelControl>())
+                if (lbl is not DevExpressBadge) lbl.Width = w;
+        };
+        ollamaCard.Controls.Add(ollamaContent);
+        root.Controls.Add(ollamaCard);
+
+        // 4. Optional OpenAI settings card
         var aiCard = UiTheme.Card(new Padding(20), accentStripe: p.AiAccent);
         aiCard.Height = 196;
         var aiContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };

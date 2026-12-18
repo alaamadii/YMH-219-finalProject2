@@ -181,6 +181,15 @@ internal static class UiTheme
     public static string FormatDate(DateTimeOffset utc) =>
         utc.ToLocalTime().ToString("MMM dd, yyyy", CultureInfo.InvariantCulture);
 
+    /// <summary>Normalizes LF/CR line endings to Windows CRLF so DevExpress MemoEdit renders every line break cleanly.</summary>
+    public static string NormalizeLineEndings(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        return value.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+    }
+
     public static Color ResolveBackColor(Control? parent, Color fallback)
     {
         var current = parent;

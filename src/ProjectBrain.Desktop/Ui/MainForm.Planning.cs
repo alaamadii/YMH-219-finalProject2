@@ -30,6 +30,7 @@ public sealed partial class MainForm
         var projectId = RequireProject();
         var milestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
         var tasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var linkedFolder = Bindings.GetFolder(projectId);
         var filteredMilestones = milestones.Where(item =>
             string.IsNullOrWhiteSpace(planningQuery) ||
             item.Title.Contains(planningQuery, StringComparison.OrdinalIgnoreCase) ||
@@ -230,14 +231,15 @@ public sealed partial class MainForm
         };
         container.Panel2.Controls.Add(board);
 
-        // Clean 2-row toolbar (Filters + Actions)
+        // Clean toolbar host (Filters + Actions + optional Quick Sync banner when Board is empty)
+        var showQuickSyncBanner = tasks.Count == 0 && milestones.Count == 0 && !string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder);
         var toolbarHost = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = showQuickSyncBanner ? 3 : 2,
             BackColor = p.Canvas,
             Margin = Padding.Empty,
             Padding = new Padding(0, 0, 0, 6)
@@ -298,6 +300,15 @@ public sealed partial class MainForm
 
         filterRow.Controls.Add(Action("New task", () => RunAsync(NewTaskAsync), ButtonVariant.Primary, "Add"));
         filterRow.Controls.Add(Action("New milestone", () => RunAsync(NewMilestoneAsync), ButtonVariant.Secondary, "Milestone"));
+        if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+        {
+            filterRow.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+            {
+                var scan = await GetFolderAnalysisAsync(projectId);
+                if (scan is not null && Directory.Exists(scan.Root))
+                    await AnalyzeFolderAsync(projectId, scan, page);
+            }), ButtonVariant.Ai, "Ollama"));
+        }
 
         var actionRow = Toolbar();
         actionRow.Padding = new Padding(0, 2, 0, 4);
@@ -313,6 +324,62 @@ public sealed partial class MainForm
 
         toolbarHost.Controls.Add(filterRow, 0, 0);
         toolbarHost.Controls.Add(actionRow, 0, 1);
+
+        if (showQuickSyncBanner)
+        {
+            var banner = UiTheme.Card(new Padding(14, 8, 14, 8), accentStripe: p.AiAccent, elevated: true);
+            banner.Dock = DockStyle.Fill;
+            banner.Height = 56;
+            banner.Margin = new Padding(0, 4, 0, 4);
+
+            var bannerGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = p.SurfaceElevated,
+                Margin = Padding.Empty
+            };
+            bannerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bannerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            var bannerText = new LabelControl
+            {
+                Text = "This project has a linked folder with zero tracked items on the board. Populate Milestones, Tasks, Purpose, and Decisions in one click:",
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                UseMnemonic = false
+            };
+            bannerText.Appearance.ForeColor = p.TextPrimary;
+            bannerText.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
+            bannerText.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            bannerText.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            bannerText.Appearance.Options.UseForeColor = true;
+            bannerText.Appearance.Options.UseFont = true;
+            bannerText.Appearance.Options.UseTextOptions = true;
+            bannerGrid.Controls.Add(bannerText, 0, 0);
+
+            var bannerActions = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = p.SurfaceElevated,
+                Margin = Padding.Empty
+            };
+            var quickSyncBtn = Action("Quick Sync from Folder", () => RunAsync(async () =>
+            {
+                var scan = await GetFolderAnalysisAsync(projectId);
+                if (scan is not null && Directory.Exists(scan.Root))
+                    await QuickSyncFromFolderAsync(projectId, scan, page);
+            }), ButtonVariant.Primary, "Check");
+            quickSyncBtn.Margin = new Padding(8, 2, 0, 0);
+            bannerActions.Controls.Add(quickSyncBtn);
+            bannerGrid.Controls.Add(bannerActions, 1, 0);
+
+            banner.Controls.Add(bannerGrid);
+            toolbarHost.Controls.Add(banner, 0, 2);
+        }
 
         Render(page, container, toolbarHost);
 
