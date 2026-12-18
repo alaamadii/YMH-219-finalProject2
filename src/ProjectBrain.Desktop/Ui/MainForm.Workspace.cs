@@ -500,7 +500,10 @@ public sealed partial class MainForm
         else
             actions.Controls.Add(Action("Rescan", () => RunAsync(ShowWorkspaceAsync), ButtonVariant.Secondary, "Refresh"));
         if (scan is not null && Directory.Exists(scan.Root))
+        {
             actions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
+            actions.Controls.Add(Action("Quick Sync", () => RunAsync(() => QuickSyncFromFolderAsync(id, scan, page)), ButtonVariant.Success, "Check"));
+        }
         actions.Controls.Add(Action("Add note", () => RunAsync(() => CaptureMemoryAsync(id, false)), ButtonVariant.Secondary, "Add"));
         actions.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(id, true)), ButtonVariant.Secondary, "Conversation"));
         root.Controls.Add(actions, 0, 1);
@@ -686,10 +689,57 @@ public sealed partial class MainForm
 
         var lastNotes = notes.OrderByDescending(n => n.UpdatedAtUtc).Take(4)
             .Select(n => $"{n.Title}\r\n{n.Content[..Math.Min(n.Content.Length, 500)]}");
-        var resume = $"Tracked phase:      {dashboard.DevelopmentPhase}\r\nDocumented phase:   {scan?.Phase ?? "Folder not linked"}\r\n\r\n" +
-            $"RECENT NOTES AND CONVERSATIONS\r\n{string.Join("\r\n\r\n", lastNotes.DefaultIfEmpty("Add a session note to record where you stopped."))}\r\n\r\n" +
-            $"RECENT ACTIVITY\r\n{string.Join("\r\n", dashboard.RecentActivity.Take(6).Select(a => $"{UiTheme.FormatTimestamp(a.OccurredAtUtc)}   ·   {a.Summary}"))}";
-        AddDetails("Resume", resume);
+        var resumeBuilder = new System.Text.StringBuilder();
+        var effectivePurpose = !string.IsNullOrWhiteSpace(dashboard.Project.Description)
+            ? dashboard.Project.Description
+            : scan?.DetectedPurpose ?? "No project purpose recorded yet.";
+        resumeBuilder.AppendLine("PROJECT PURPOSE & OVERVIEW");
+        resumeBuilder.AppendLine(effectivePurpose);
+        resumeBuilder.AppendLine();
+        resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Tracked phase:      {dashboard.DevelopmentPhase}");
+        resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Documented phase:   {scan?.Phase ?? "Folder not linked"}");
+        if (scan is not null && Directory.Exists(scan.Root))
+        {
+            if (scan.TechStack.Count > 0)
+                resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Tech stack:         {string.Join(", ", scan.TechStack)}");
+            if (scan.EntryPoints.Count > 0)
+                resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Entry points:       {string.Join(", ", scan.EntryPoints.Take(6))}");
+            if (scan.Git.IsGitRepository)
+                resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Git branch:         {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+            resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Doc health:         {scan.DocumentationHealth.Score}% ({scan.DocumentationHealth.Confidence} understanding)");
+            if (scan.Modules.Count > 0)
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"ARCHITECTURE MODULES ({scan.Modules.Count})");
+                foreach (var mod in scan.Modules.Take(8))
+                {
+                    var syms = mod.KeySymbols.Length > 0 ? $" — {string.Join(", ", mod.KeySymbols.Take(5))}" : string.Empty;
+                    resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"• {mod.Name} ({mod.RootPath}, {mod.FileCount} files){syms}");
+                }
+            }
+            if (scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0)
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("DATA ENTITIES & API ENDPOINTS");
+                if (scan.DataEntities.Count > 0)
+                    resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Entities ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(18))}");
+                if (scan.ApiEndpoints.Count > 0)
+                    resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"API Routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(14))}");
+            }
+            if (!string.IsNullOrWhiteSpace(scan.SetupHint))
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("LOCAL SETUP COMMANDS");
+                resumeBuilder.AppendLine(scan.SetupHint);
+            }
+        }
+        resumeBuilder.AppendLine();
+        resumeBuilder.AppendLine("RECENT NOTES AND CONVERSATIONS");
+        resumeBuilder.AppendLine(string.Join("\r\n\r\n", lastNotes.DefaultIfEmpty("Add a session note or click Quick Sync / Smart Project Analysis to populate architecture notes.")));
+        resumeBuilder.AppendLine();
+        resumeBuilder.AppendLine("RECENT ACTIVITY");
+        resumeBuilder.AppendLine(string.Join("\r\n", dashboard.RecentActivity.Take(6).Select(a => $"{UiTheme.FormatTimestamp(a.OccurredAtUtc)}   ·   {a.Summary}")));
+        AddDetails("Resume", resumeBuilder.ToString().TrimEnd());
 
         if (scan is not null)
         {
