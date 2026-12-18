@@ -390,6 +390,110 @@ public sealed class WinFormsSmokeTests
         }
     }
 
+    [Fact]
+    public async Task ProjectPdfReportExporter_AndIntelligenceDialog_RenderAndExportPdfCleanly()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-pdf-intel-ui-");
+        try
+        {
+            var dbPath = Path.Combine(root.FullName, "workspace.db");
+            using var services = await DesktopServices.CreateAsync(dbPath);
+            var project = await services.Projects.CreateAsync(
+                "Debt Manager SaaS",
+                "Local-first business finance & recurring obligations manager built with DevExpress and SQLite.");
+            var folder = root.CreateSubdirectory("debt-manager");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "README.md"),
+                "# Debt Manager SaaS\nLocal-first business finance & recurring obligations manager.\n\n## Completed\n- [x] SQLite schema and EF Core migrations\n- [x] DevExpress WinForms UI shell\n\n## In Progress\n- [~] Local Ollama project analyzer integration\n\n## Next Steps\n- [ ] Implement JWT refresh token rotation\n- [ ] Add automated PDF handover report tests\n\n## Blocked\n- Blocked: Awaiting staging secret policy review\n\n## Decisions\n- Decision: Use SQLite with EF Core for zero-setup offline persistence\n");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "package.json"),
+                "{\"name\":\"debt-manager\",\"dependencies\":{\"next\":\"15.0.0\",\"react\":\"19.0.0\",\"@prisma/client\":\"6.0.0\"},\"scripts\":{\"dev\":\"next dev\"}}");
+
+            var m1 = await services.Planning.CreateMilestoneAsync(project.Id, "M1 Core Persistence & Auth", "SQLite schema, migrations, and token rotation", DateTimeOffset.UtcNow.AddDays(10));
+            _ = await services.Planning.CreateMilestoneAsync(project.Id, "M2 AI Intelligence & Reporting", "Local Ollama analysis and DevExpress PDF reports", DateTimeOffset.UtcNow.AddDays(21));
+            var t1 = await services.Planning.CreateTaskAsync(project.Id, "JWT Refresh Token Rotation", "Implement rotating refresh tokens", ProjectBrain.Domain.Planning.TaskPriority.Critical, DateTimeOffset.UtcNow.AddDays(4), m1.Id);
+            var t2 = await services.Planning.CreateTaskAsync(project.Id, "Local Ollama Analyzer", "Structured JSON task extraction", ProjectBrain.Domain.Planning.TaskPriority.High, DateTimeOffset.UtcNow.AddDays(6), m1.Id);
+            await services.Planning.ChangeTaskStatusAsync(project.Id, t2.Id, t2.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+            var t3 = await services.Planning.CreateTaskAsync(project.Id, "Staging Secret Policy", "Waiting for security sign-off", ProjectBrain.Domain.Planning.TaskPriority.Medium, null, m1.Id);
+            await services.Planning.ChangeTaskStatusAsync(project.Id, t3.Id, t3.Revision, ProjectBrain.Domain.Planning.TaskStatus.Blocked, "Awaiting security review");
+            var t4 = await services.Planning.CreateTaskAsync(project.Id, "DevExpress PDF Exporter", "Export project status to A4 PDF", ProjectBrain.Domain.Planning.TaskPriority.High, null, m1.Id);
+            t4 = await services.Planning.ChangeTaskStatusAsync(project.Id, t4.Id, t4.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+            t4 = await services.Planning.ChangeTaskStatusAsync(project.Id, t4.Id, t4.Revision, ProjectBrain.Domain.Planning.TaskStatus.Completed, null);
+            await services.Planning.ChangeTaskStatusAsync(project.Id, t4.Id, t4.Revision, ProjectBrain.Domain.Planning.TaskStatus.Verified, null);
+
+            var dec = await services.Knowledge.CreateDecisionAsync(project.Id, "Use SQLite with EF Core 10", "Desktop single-user offline app", "Zero-setup, transactional, WAL backups", "PostgreSQL", "Local backup required");
+            await services.Knowledge.ChangeDecisionStatusAsync(project.Id, dec.Id, dec.Revision, ProjectBrain.Domain.Knowledge.DecisionStatus.Accepted);
+            await services.Knowledge.CreateKnowledgeAsync(project.Id, "Architecture Summary", "Clean 4-layer architecture separating Domain, Application, Infrastructure, and DevExpress Desktop UI.");
+
+            var dashboard = await services.Dashboard.GetAsync(project.Id);
+            var milestones = await services.Planning.ListMilestonesAsync(project.Id, 100, 0);
+            var tasks = await services.Planning.ListTasksAsync(project.Id, 200, 0);
+            var decisions = await services.Knowledge.SearchDecisionsAsync(project.Id, null, 100, 0);
+            var knowledge = await services.Knowledge.SearchKnowledgeAsync(project.Id, null, 100, 0);
+            var scan = ProjectBrain.Application.Folders.ProjectFolderScanner.Scan(folder.FullName);
+
+            var pdfPath = Path.Combine(root.FullName, "debt-manager-report.pdf");
+            ProjectPdfReportExporter.Export(pdfPath, project, dashboard, milestones, tasks, decisions, knowledge, scan.SetupHint);
+
+            Assert.True(File.Exists(pdfPath));
+            var pdfBytes = await File.ReadAllBytesAsync(pdfPath);
+            Assert.True(pdfBytes.Length > 4096, $"Expected a rich PDF report, got {pdfBytes.Length} bytes.");
+            Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(pdfBytes, 0, 5));
+
+            var captureDir = Environment.GetEnvironmentVariable("PROJECTBRAIN_UI_CAPTURE");
+            if (!string.IsNullOrEmpty(captureDir))
+            {
+                Directory.CreateDirectory(captureDir);
+                File.Copy(pdfPath, Path.Combine(captureDir, "sample-project-report.pdf"), overwrite: true);
+                ProjectPdfReportExporter.ExportPreviewPng(
+                    Path.Combine(captureDir, "sample-project-report-page1.png"),
+                    project, dashboard, milestones, tasks, decisions, knowledge, scan.SetupHint);
+            }
+
+            var report = ProjectBrain.Infrastructure.AI.OllamaProjectAnalyst.BuildDeterministicReport(project.Name, scan, tasks);
+            string? failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    using var dlg = new ProjectIntelligenceDialog(
+                        project.Name,
+                        project.Description,
+                        dashboard.DevelopmentPhase,
+                        report,
+                        ["project-brain-analyst:latest", "qwen2.5-coder:1.5b"],
+                        "project-brain-analyst:latest",
+                        (_, _) => Task.FromResult(report));
+                    dlg.StartPosition = FormStartPosition.Manual;
+                    dlg.Location = new Point(-2400, -2400);
+                    dlg.Shown += (_, _) =>
+                    {
+                        dlg.PerformLayout();
+                        dlg.Refresh();
+                        System.Windows.Forms.Application.DoEvents();
+                        if (!string.IsNullOrEmpty(captureDir))
+                        {
+                            using var bmp = new Bitmap(dlg.Width, dlg.Height);
+                            dlg.DrawToBitmap(bmp, new Rectangle(0, 0, dlg.Width, dlg.Height));
+                            bmp.Save(Path.Combine(captureDir, "page-11-smart-intelligence-dialog.png"));
+                        }
+                        dlg.Close();
+                    };
+                    System.Windows.Forms.Application.Run(dlg);
+                }
+                catch (Exception ex) { failure = ex.ToString(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)));
+            Assert.Null(failure);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            root.Delete(true);
+        }
+    }
+
     private static IEnumerable<T> Descendants<T>(Control root) where T : Control
     {
         foreach (Control child in root.Controls)

@@ -456,6 +456,7 @@ public sealed partial class MainForm
         if (projectId.HasValue)
         {
             briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
+            briefActions.Controls.Add(Action("Export PDF report", () => RunAsync(ExportPdfAsync), ButtonVariant.Primary, "Save"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
             var linkedFolder = Bindings.GetFolder(projectId.Value);
@@ -574,6 +575,38 @@ public sealed partial class MainForm
             using var dialog = new XtraSaveFileDialog { Filter = "Markdown (*.md)|*.md", FileName = "project-brief.md" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             await File.WriteAllTextAsync(dialog.FileName, preview.Text);
+        }
+        async Task ExportPdfAsync()
+        {
+            var project = await services.Projects.GetAsync(projectId!.Value);
+            if (!IsCurrent(page, projectId.Value) || project is null) return;
+            var dashboard = await services.Dashboard.GetAsync(projectId.Value);
+            var milestones = await services.Planning.ListMilestonesAsync(projectId.Value, 100, 0);
+            var tasks = await services.Planning.ListTasksAsync(projectId.Value, 200, 0);
+            var decisions = await services.Knowledge.SearchDecisionsAsync(projectId.Value, null, 100, 0);
+            var knowledge = await services.Knowledge.SearchKnowledgeAsync(projectId.Value, null, 100, 0);
+            var scan = await GetFolderAnalysisAsync(projectId.Value);
+            if (!IsCurrent(page, projectId.Value)) return;
+
+            var safeName = string.Concat(project.Name.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
+            if (string.IsNullOrWhiteSpace(safeName)) safeName = "project";
+            using var dialog = new XtraSaveFileDialog
+            {
+                Filter = "PDF Report (*.pdf)|*.pdf",
+                FileName = $"{safeName}-status-report.pdf"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            ProjectPdfReportExporter.Export(
+                dialog.FileName,
+                project,
+                dashboard,
+                milestones,
+                tasks,
+                decisions,
+                knowledge,
+                scan?.SetupHint);
+            XtraMessageBox.Show(this, $"PDF report exported cleanly to:\n{dialog.FileName}", "DevExpress PDF Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         async Task ExportAsync()
         {

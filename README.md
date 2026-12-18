@@ -71,6 +71,7 @@ dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
 dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
 dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
 dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64
+powershell -ExecutionPolicy Bypass -File installer/build-setup.ps1
 ```
 
 Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe` on Windows with the .NET 10 Windows Desktop Runtime installed. The application creates its SQLite database under `%LOCALAPPDATA%/ProjectBrainLite/projectbrain.db` on first launch. Keep the complete publish directory together. OpenAI enhancement is optional and needs a user-provided key stored in Windows Credential Manager; local prompts work offline. The published executable was opened and closed locally with exit code 0; a clean-machine installation has not been verified.
@@ -80,10 +81,11 @@ Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/Projec
 - `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
 - `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
 - `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
-- `src/ProjectBrain.Desktop`: DevExpress WinForms 26.1.7 presentation, `IUiControlFactory` / `UiTheme` design system, and composition root.
-- `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests.
-- `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition and real form smoke tests.
-- `docs`: product scope, architecture, security, delivery tracking, and audit evidence.
+- `src/ProjectBrain.Desktop`: DevExpress WinForms 26.1.7 presentation, `IUiControlFactory` / `UiTheme` design system, DevExpress XtraPrinting PDF report exporter (`Export PDF report`), and composition root.
+- `src/ProjectBrain.Setup` & `installer/build-setup.ps1`: single-file Windows Setup Wizard (`ProjectBrainLite-Setup.exe`) packaging the `win-x64` Release build with Desktop/Start Menu shortcuts and Uninstall registration.
+- `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests (187 tests).
+- `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition, real DevExpress form smoke tests, and DevExpress PDF report tests (8 tests).
+- `docs`: product scope, architecture, security, Ollama Modelfile (`docs/ollama/ProjectBrainAnalyst.Modelfile`), and final university report (`docs/NTP-Rapor Dosyası.pdf` & `docs/NTP-Rapor Dosyası.docx`).
 
 ## Development workflow
 

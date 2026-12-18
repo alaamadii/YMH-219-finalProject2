@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ProjectBrainLite-Setup</AssemblyName>
+    <RootNamespace>ProjectBrain.Setup</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <Product>Project Brain Lite Setup</Product>
+    <Company>Firat University - YMH219 NTP</Company>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('Payload\ProjectBrainLite.zip')">
+    <EmbeddedResource Include="Payload\ProjectBrainLite.zip" LogicalName="ProjectBrain.Setup.Payload.ProjectBrainLite.zip" />
+  </ItemGroup>
+</Project>

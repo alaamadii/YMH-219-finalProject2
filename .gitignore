@@ -18,3 +18,6 @@ TestResults/
 !.env.example
 **/appsettings.Local.json
 **/appsettings.Development.local.json
+# Build and installer artifacts
+artifacts/
+src/ProjectBrain.Setup/Payload/*.zip
