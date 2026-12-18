@@ -48,6 +48,7 @@ public sealed class DesktopServices : IDisposable
         Recovery = new LocalDatabaseRecoveryService(databasePath);
         CredentialStore = new WindowsCredentialStore();
         LocalAi = new OllamaPromptEnhancer(localClient);
+        ProjectAnalyst = new OllamaProjectAnalyst(localClient);
         AiEnhancer = new OpenAiPromptEnhancer(httpClient, CredentialStore);
     }
 
@@ -64,6 +65,7 @@ public sealed class DesktopServices : IDisposable
     public IDatabaseRecoveryService Recovery { get; }
     public IAiCredentialStore CredentialStore { get; }
     public OllamaPromptEnhancer LocalAi { get; }
+    public IProjectIntelligenceAnalyzer ProjectAnalyst { get; }
     public IAiPromptEnhancer AiEnhancer { get; }
     public IProjectAggregateStore ProjectAggregates { get; }
     public IProjectDevelopmentPhaseStore PhaseStore { get; }
@@ -116,11 +118,11 @@ public sealed class DesktopServices : IDisposable
             phase);
     }
 
-    public async Task<ProjectBrief> CreateBriefAsync(Guid projectId, CancellationToken cancellationToken = default)
+    public async Task<ProjectBrief> CreateBriefAsync(Guid projectId, string? setupInstructions = null, CancellationToken cancellationToken = default)
     {
         var preview = await BuildExportAsync(projectId, cancellationToken);
         var dashboard = await Dashboard.GetAsync(projectId, cancellationToken: cancellationToken);
-        return ProjectBriefGenerator.Generate(preview.Package, dashboard.NextActions);
+        return ProjectBriefGenerator.Generate(preview.Package, dashboard.NextActions, setupInstructions);
     }
 
     private static async Task<IReadOnlyList<T>> ReadAllAsync<T>(Func<int, Task<IReadOnlyList<T>>> page)

@@ -1,6 +1,11 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using ProjectBrain.Application.Planning;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
@@ -25,6 +30,7 @@ public sealed partial class MainForm
         var projectId = RequireProject();
         var milestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
         var tasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var linkedFolder = Bindings.GetFolder(projectId);
         var filteredMilestones = milestones.Where(item =>
             string.IsNullOrWhiteSpace(planningQuery) ||
             item.Title.Contains(planningQuery, StringComparison.OrdinalIgnoreCase) ||
@@ -38,16 +44,11 @@ public sealed partial class MainForm
 
         var p = UiTheme.Current;
         var container = VerticalSections();
-        container.BackColor = p.Canvas;
 
-        // Top section: Milestones card
+        // Top section: Milestones DevExpress GridControl card
         var milestoneGrid = Grid();
-        milestoneGrid.DataBindingComplete += (_, _) =>
-        {
-            if (milestoneGrid.Columns["Id"] is { } idCol) idCol.Visible = false;
-            if (milestoneGrid.Columns["Status"] is { } statusCol) statusCol.FillWeight = 38;
-            if (milestoneGrid.Columns["Due"] is { } dueCol) dueCol.FillWeight = 42;
-        };
+        milestoneGrid.AccessibleName = "Milestones";
+        milestoneGrid.BindingContext = new BindingContext();
         milestoneGrid.DataSource = filteredMilestones.Select(item => new
         {
             item.Title,
@@ -56,16 +57,18 @@ public sealed partial class MainForm
             Due = item.DueAtUtc.HasValue ? UiTheme.FormatDate(item.DueAtUtc.Value) : "—",
             item.Id
         }).ToList();
+        milestoneGrid.ForceInitialize();
+        var milestoneView = (GridView)milestoneGrid.MainView;
+        milestoneView.PopulateColumns();
+        if (milestoneView.Columns["Id"] is { } idCol) idCol.Visible = false;
+        if (milestoneView.Columns["Status"] is { } statusCol) statusCol.Width = 110;
+        if (milestoneView.Columns["Due"] is { } dueCol) dueCol.Width = 120;
 
         var milestoneSection = UiTheme.Card(new Padding(1));
         milestoneSection.Dock = DockStyle.Fill;
-        var milestoneHeader = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 40,
-            BackColor = p.GridHeaderBack,
-            Padding = new Padding(14, 0, 14, 0)
-        };
+        var milestoneHeader = CreateFlatPanel(p.GridHeaderBack, new Padding(14, 0, 14, 0));
+        milestoneHeader.Dock = DockStyle.Top;
+        milestoneHeader.Height = 40;
         milestoneHeader.Paint += (_, e) =>
         {
             using var pen = new Pen(p.Border, 1f);
@@ -79,15 +82,12 @@ public sealed partial class MainForm
             BackColor = p.GridHeaderBack,
             Padding = new Padding(0, 8, 0, 0)
         };
-        milestoneTitleFlow.Controls.Add(new Label
-        {
-            Text = "MILESTONES",
-            AutoSize = true,
-            Font = UiTheme.Body(8.5f, FontStyle.Bold),
-            ForeColor = p.TextSecondary,
-            BackColor = p.GridHeaderBack,
-            Margin = new Padding(0, 4, 8, 0)
-        });
+        var msTitle = new LabelControl { Text = "MILESTONES", Margin = new Padding(0, 4, 8, 0) };
+        msTitle.Appearance.Font = UiTheme.Body(8.5f, FontStyle.Bold);
+        msTitle.Appearance.ForeColor = p.TextSecondary;
+        msTitle.Appearance.Options.UseFont = true;
+        msTitle.Appearance.Options.UseForeColor = true;
+        milestoneTitleFlow.Controls.Add(msTitle);
         milestoneTitleFlow.Controls.Add(UiTheme.Badge(filteredMilestones.Length.ToString(CultureInfo.InvariantCulture), p.AccentSoft, p.Accent));
         milestoneHeader.Controls.Add(milestoneTitleFlow);
 
@@ -97,7 +97,7 @@ public sealed partial class MainForm
 
         // Bottom section: Project Brain Kanban board
         Guid? selectedTaskId = null;
-        KanbanTaskCard? selectedCard = null;
+        DevExpressKanbanCard? selectedCard = null;
         var board = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -120,7 +120,7 @@ public sealed partial class MainForm
         foreach (var (heading, statusValue, colColor, colSoft) in columns)
         {
             var group = filteredTasks.Where(item => item.Status == statusValue).ToArray();
-            var column = new RoundedPanel
+            var column = new DevExpressCardPanel
             {
                 Width = 228,
                 Height = 380,
@@ -128,17 +128,12 @@ public sealed partial class MainForm
                 Padding = new Padding(1),
                 CornerRadius = 10,
                 FillColor = p.Surface,
-                BackColor = p.Surface,
                 BorderColor = p.Border
             };
 
-            var colHeader = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 40,
-                BackColor = p.GridHeaderBack,
-                Padding = new Padding(12, 0, 12, 0)
-            };
+            var colHeader = CreateFlatPanel(p.GridHeaderBack, new Padding(12, 0, 12, 0));
+            colHeader.Dock = DockStyle.Top;
+            colHeader.Height = 40;
             colHeader.Paint += (_, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -147,15 +142,13 @@ public sealed partial class MainForm
                 using var pen = new Pen(p.Border, 1f);
                 e.Graphics.DrawLine(pen, 0, colHeader.Height - 1, colHeader.Width, colHeader.Height - 1);
             };
-            colHeader.Controls.Add(new Label
-            {
-                Text = heading,
-                Location = new Point(26, 11),
-                AutoSize = true,
-                Font = UiTheme.Body(9.5f, FontStyle.Bold),
-                ForeColor = p.TextPrimary,
-                BackColor = p.GridHeaderBack
-            });
+            var colTitle = new LabelControl { Text = heading, Location = new Point(26, 11) };
+            colTitle.Appearance.Font = UiTheme.Body(9.5f, FontStyle.Bold);
+            colTitle.Appearance.ForeColor = p.TextPrimary;
+            colTitle.Appearance.Options.UseFont = true;
+            colTitle.Appearance.Options.UseForeColor = true;
+            colHeader.Controls.Add(colTitle);
+
             var countBadge = UiTheme.Badge(group.Length.ToString(CultureInfo.InvariantCulture), colSoft, colColor);
             void PlaceBadge() => countBadge.Location = new Point(Math.Max(80, colHeader.ClientSize.Width - countBadge.Width - 10), (colHeader.ClientSize.Height - countBadge.Height) / 2);
             colHeader.SizeChanged += (_, _) => PlaceBadge();
@@ -174,23 +167,28 @@ public sealed partial class MainForm
 
             if (group.Length == 0)
             {
-                stack.Controls.Add(new Label
+                var noTasks = new LabelControl
                 {
                     Text = "No tasks",
                     Width = 200,
                     Height = 56,
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    ForeColor = p.TextMuted,
-                    BackColor = p.Surface,
-                    Font = UiTheme.Caption(8.5f)
-                });
+                    AutoSizeMode = LabelAutoSizeMode.None
+                };
+                noTasks.Appearance.ForeColor = p.TextMuted;
+                noTasks.Appearance.Font = UiTheme.Caption(8.5f);
+                noTasks.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+                noTasks.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+                noTasks.Appearance.Options.UseForeColor = true;
+                noTasks.Appearance.Options.UseFont = true;
+                noTasks.Appearance.Options.UseTextOptions = true;
+                stack.Controls.Add(noTasks);
             }
 
             foreach (var task in group)
             {
                 var (prioColor, prioSoft) = PriorityColors(task.Priority, p);
                 var dueText = task.DueAtUtc.HasValue ? $"Due {UiTheme.FormatDate(task.DueAtUtc.Value)}" : null;
-                var card = new KanbanTaskCard(
+                var card = new DevExpressKanbanCard(
                     task.Id,
                     task.Title,
                     task.Priority.ToString(),
@@ -233,14 +231,15 @@ public sealed partial class MainForm
         };
         container.Panel2.Controls.Add(board);
 
-        // Clean 2-row toolbar (Filters + Actions)
+        // Clean toolbar host (Filters + Actions + optional Quick Sync banner when Board is empty)
+        var showQuickSyncBanner = tasks.Count == 0 && milestones.Count == 0 && !string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder);
         var toolbarHost = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = showQuickSyncBanner ? 3 : 2,
             BackColor = p.Canvas,
             Margin = Padding.Empty,
             Padding = new Padding(0, 0, 0, 6)
@@ -249,7 +248,9 @@ public sealed partial class MainForm
 
         var filterRow = Toolbar();
         filterRow.Padding = new Padding(0, 2, 0, 2);
-        var search = new TextBox { Width = 200, PlaceholderText = "Search tasks & milestones...", Text = planningQuery, AccessibleName = "Search tasks and milestones" };
+        var search = UiTheme.TextInput(planningQuery, "Search tasks & milestones...", leadingIcon: "Search");
+        search.Width = 220;
+        search.AccessibleName = "Search tasks and milestones";
         search.KeyDown += async (_, args) =>
         {
             if (args.KeyCode != Keys.Enter) return;
@@ -257,12 +258,11 @@ public sealed partial class MainForm
             planningQuery = search.Text.Trim();
             await RunAsync(ShowPlanningAsync);
         };
-        var searchFrame = UiTheme.InputFrame(search, "Search");
-        searchFrame.Width = 220;
-        filterRow.Controls.Add(searchFrame);
+        filterRow.Controls.Add(search);
 
-        var statusFilter = new ModernComboBox { Width = 132, AccessibleName = "Status filter" };
-        statusFilter.Items.AddRange(AllStatuses.Concat(Enum.GetNames<PlanningTaskStatus>()).ToArray());
+        var statusFilter = UiTheme.ComboBox("Status filter");
+        statusFilter.Width = 142;
+        statusFilter.Properties.Items.AddRange(AllStatuses.Concat(Enum.GetNames<PlanningTaskStatus>()).ToArray());
         statusFilter.SelectedItem = planningStatus;
         statusFilter.SelectedIndexChanged += async (_, _) =>
         {
@@ -270,12 +270,11 @@ public sealed partial class MainForm
             planningStatus = statusFilter.SelectedItem?.ToString() ?? "All statuses";
             await RunAsync(ShowPlanningAsync);
         };
-        var statusFrame = UiTheme.ComboFrame(statusFilter);
-        statusFrame.Width = 142;
-        filterRow.Controls.Add(statusFrame);
+        filterRow.Controls.Add(statusFilter);
 
-        var priorityFilter = new ModernComboBox { Width = 132, AccessibleName = "Priority filter" };
-        priorityFilter.Items.AddRange(AllPriorities.Concat(Enum.GetNames<TaskPriority>()).ToArray());
+        var priorityFilter = UiTheme.ComboBox("Priority filter");
+        priorityFilter.Width = 144;
+        priorityFilter.Properties.Items.AddRange(AllPriorities.Concat(Enum.GetNames<TaskPriority>()).ToArray());
         priorityFilter.SelectedItem = planningPriority;
         priorityFilter.SelectedIndexChanged += async (_, _) =>
         {
@@ -283,27 +282,33 @@ public sealed partial class MainForm
             planningPriority = priorityFilter.SelectedItem?.ToString() ?? "All priorities";
             await RunAsync(ShowPlanningAsync);
         };
-        var priorityFrame = UiTheme.ComboFrame(priorityFilter);
-        priorityFrame.Width = 144;
-        filterRow.Controls.Add(priorityFrame);
+        filterRow.Controls.Add(priorityFilter);
 
-        var milestoneFilter = new ModernComboBox { Width = 160, AccessibleName = "Milestone filter" };
-        milestoneFilter.Items.Add(new MilestoneFilterChoice(null, "All milestones"));
-        foreach (var item in milestones) milestoneFilter.Items.Add(new MilestoneFilterChoice(item.Id, item.Title));
-        milestoneFilter.SelectedItem = milestoneFilter.Items.Cast<MilestoneFilterChoice>()
-            .FirstOrDefault(item => item.Id == planningMilestoneId) ?? milestoneFilter.Items[0];
+        var milestoneFilter = UiTheme.ComboBox("Milestone filter");
+        milestoneFilter.Width = 172;
+        milestoneFilter.Properties.Items.Add(new MilestoneFilterChoice(null, "All milestones"));
+        foreach (var item in milestones) milestoneFilter.Properties.Items.Add(new MilestoneFilterChoice(item.Id, item.Title));
+        milestoneFilter.SelectedItem = milestoneFilter.Properties.Items.Cast<MilestoneFilterChoice>()
+            .FirstOrDefault(item => item.Id == planningMilestoneId) ?? milestoneFilter.Properties.Items[0];
         milestoneFilter.SelectedIndexChanged += async (_, _) =>
         {
             if (renderingPage) return;
             planningMilestoneId = (milestoneFilter.SelectedItem as MilestoneFilterChoice)?.Id;
             await RunAsync(ShowPlanningAsync);
         };
-        var milestoneFrame = UiTheme.ComboFrame(milestoneFilter);
-        milestoneFrame.Width = 172;
-        filterRow.Controls.Add(milestoneFrame);
+        filterRow.Controls.Add(milestoneFilter);
 
         filterRow.Controls.Add(Action("New task", () => RunAsync(NewTaskAsync), ButtonVariant.Primary, "Add"));
         filterRow.Controls.Add(Action("New milestone", () => RunAsync(NewMilestoneAsync), ButtonVariant.Secondary, "Milestone"));
+        if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+        {
+            filterRow.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+            {
+                var scan = await GetFolderAnalysisAsync(projectId);
+                if (scan is not null && Directory.Exists(scan.Root))
+                    await AnalyzeFolderAsync(projectId, scan, page);
+            }), ButtonVariant.Ai, "Ollama"));
+        }
 
         var actionRow = Toolbar();
         actionRow.Padding = new Padding(0, 2, 0, 4);
@@ -319,6 +324,62 @@ public sealed partial class MainForm
 
         toolbarHost.Controls.Add(filterRow, 0, 0);
         toolbarHost.Controls.Add(actionRow, 0, 1);
+
+        if (showQuickSyncBanner)
+        {
+            var banner = UiTheme.Card(new Padding(14, 8, 14, 8), accentStripe: p.AiAccent, elevated: true);
+            banner.Dock = DockStyle.Fill;
+            banner.Height = 56;
+            banner.Margin = new Padding(0, 4, 0, 4);
+
+            var bannerGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = p.SurfaceElevated,
+                Margin = Padding.Empty
+            };
+            bannerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bannerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            var bannerText = new LabelControl
+            {
+                Text = "This project has a linked folder with zero tracked items on the board. Populate Milestones, Tasks, Purpose, and Decisions in one click:",
+                Dock = DockStyle.Fill,
+                AutoSizeMode = LabelAutoSizeMode.None,
+                UseMnemonic = false
+            };
+            bannerText.Appearance.ForeColor = p.TextPrimary;
+            bannerText.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
+            bannerText.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            bannerText.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            bannerText.Appearance.Options.UseForeColor = true;
+            bannerText.Appearance.Options.UseFont = true;
+            bannerText.Appearance.Options.UseTextOptions = true;
+            bannerGrid.Controls.Add(bannerText, 0, 0);
+
+            var bannerActions = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = p.SurfaceElevated,
+                Margin = Padding.Empty
+            };
+            var quickSyncBtn = Action("Quick Sync from Folder", () => RunAsync(async () =>
+            {
+                var scan = await GetFolderAnalysisAsync(projectId);
+                if (scan is not null && Directory.Exists(scan.Root))
+                    await QuickSyncFromFolderAsync(projectId, scan, page);
+            }), ButtonVariant.Primary, "Check");
+            quickSyncBtn.Margin = new Padding(8, 2, 0, 0);
+            bannerActions.Controls.Add(quickSyncBtn);
+            bannerGrid.Controls.Add(bannerActions, 1, 0);
+
+            banner.Controls.Add(bannerGrid);
+            toolbarHost.Controls.Add(banner, 0, 2);
+        }
 
         Render(page, container, toolbarHost);
 
@@ -339,7 +400,7 @@ public sealed partial class MainForm
             var references = evidence.Where(reference => reference.TaskId == item.Id).Select(reference => reference.Label).ToArray();
 
             var pal = UiTheme.Current;
-            using var dialog = new Form
+            using var dialog = new XtraForm
             {
                 Text = item.Title,
                 StartPosition = FormStartPosition.CenterParent,
@@ -353,17 +414,17 @@ public sealed partial class MainForm
             };
             dialog.HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(dialog);
 
-            var dlgHeader = new Panel { Dock = DockStyle.Top, Height = 86, BackColor = pal.Header, Padding = new Padding(22, 14, 22, 10) };
+            var dlgHeader = CreateFlatPanel(pal.Header, new Padding(22, 14, 22, 10));
+            dlgHeader.Dock = DockStyle.Top;
+            dlgHeader.Height = 86;
             dlgHeader.Paint += (_, e) => { using var pen = new Pen(pal.Border, 1f); e.Graphics.DrawLine(pen, 0, dlgHeader.Height - 1, dlgHeader.Width, dlgHeader.Height - 1); };
-            dlgHeader.Controls.Add(new Label
-            {
-                Text = item.Title,
-                Location = new Point(22, 14),
-                AutoSize = true,
-                Font = UiTheme.Heading(14.5f),
-                ForeColor = pal.TextPrimary,
-                BackColor = pal.Header
-            });
+            var dlgTitle = new LabelControl { Text = item.Title, Location = new Point(22, 14) };
+            dlgTitle.Appearance.Font = UiTheme.Heading(14.5f);
+            dlgTitle.Appearance.ForeColor = pal.TextPrimary;
+            dlgTitle.Appearance.Options.UseFont = true;
+            dlgTitle.Appearance.Options.UseForeColor = true;
+            dlgHeader.Controls.Add(dlgTitle);
+
             var badgeRow = new FlowLayoutPanel { Location = new Point(22, 48), AutoSize = true, BackColor = pal.Header };
             var (pc, ps) = PriorityColors(item.Priority, pal);
             badgeRow.Controls.Add(UiTheme.Badge(item.Status.ToString(), pal.AccentSoft, pal.Accent, showDot: true));
@@ -373,39 +434,38 @@ public sealed partial class MainForm
             dlgHeader.Controls.Add(badgeRow);
 
             var detailsText = (string.IsNullOrWhiteSpace(item.Description) ? "No description recorded." : item.Description) +
-                $"\n\nBlocker: {item.BlockReason ?? "None"}\n" +
-                $"Prerequisites: {string.Join(", ", prerequisites.DefaultIfEmpty("None"))}\n" +
+                $"\r\n\r\nBlocker: {item.BlockReason ?? "None"}\r\n" +
+                $"Prerequisites: {string.Join(", ", prerequisites.DefaultIfEmpty("None"))}\r\n" +
                 $"Evidence references: {string.Join(", ", references.DefaultIfEmpty("None"))}";
 
-            var bodyPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(22, 16, 22, 14), BackColor = pal.Canvas };
+            var bodyPanel = CreateFlatPanel(pal.Canvas, new Padding(22, 16, 22, 14));
+            bodyPanel.Dock = DockStyle.Fill;
             var callout = UiTheme.Card(new Padding(14, 10, 14, 10), accentStripe: pal.Warning, elevated: true);
             callout.Dock = DockStyle.Bottom;
             callout.Height = 64;
-            callout.Controls.Add(new Label
+            var calloutLbl = new LabelControl
             {
                 Text = "Completed ≠ Verified — Evidence is informational only. Review requirements and evidence before explicitly marking a task Verified.",
                 Dock = DockStyle.Fill,
-                ForeColor = pal.TextSecondary,
-                BackColor = pal.SurfaceElevated,
-                Font = UiTheme.Caption(8.5f)
-            });
-
-            var body = new RichTextBox
-            {
-                Text = detailsText,
-                ReadOnly = true,
-                BorderStyle = BorderStyle.None,
-                BackColor = pal.InputBack,
-                ForeColor = pal.TextPrimary,
-                Font = UiTheme.Body(10f),
-                AccessibleName = $"Details for {item.Title}"
+                AutoSizeMode = LabelAutoSizeMode.None
             };
-            var bodyFrame = UiTheme.RichTextFrame(body);
-            bodyFrame.Dock = DockStyle.Fill;
-            bodyFrame.Margin = new Padding(0, 0, 0, 12);
+            calloutLbl.Appearance.ForeColor = pal.TextSecondary;
+            calloutLbl.Appearance.Font = UiTheme.Caption(8.5f);
+            calloutLbl.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            calloutLbl.Appearance.Options.UseForeColor = true;
+            calloutLbl.Appearance.Options.UseFont = true;
+            calloutLbl.Appearance.Options.UseTextOptions = true;
+            callout.Controls.Add(calloutLbl);
 
-            var spacer = new Panel { Dock = DockStyle.Bottom, Height = 12, BackColor = pal.Canvas };
-            bodyPanel.Controls.Add(bodyFrame);
+            var body = UiTheme.MemoInput(detailsText, readOnly: true);
+            body.Dock = DockStyle.Fill;
+            body.Margin = new Padding(0, 0, 0, 12);
+            body.AccessibleName = $"Details for {item.Title}";
+
+            var spacer = CreateFlatPanel(pal.Canvas, Padding.Empty);
+            spacer.Dock = DockStyle.Bottom;
+            spacer.Height = 12;
+            bodyPanel.Controls.Add(body);
             bodyPanel.Controls.Add(spacer);
             bodyPanel.Controls.Add(callout);
 
@@ -446,7 +506,7 @@ public sealed partial class MainForm
             var item = SelectedMilestone();
             var title = item.Title;
             var description = item.Description;
-            var due = item.DueAtUtc?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            var due = item.DueAtUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             while (true)
             {
                 using var dialog = new EntryDialog("Edit milestone", ("Title", title, false), ("Description", description, true),
@@ -463,7 +523,7 @@ public sealed partial class MainForm
                 catch (MilestoneConcurrencyException)
                 {
                     item = await services.Planning.GetMilestoneAsync(projectId, item.Id);
-                    MessageBox.Show(this, $"This milestone changed elsewhere. Your edits are preserved. Current title: {item.Title}. Review before saving again.",
+                    XtraMessageBox.Show(this, $"This milestone changed elsewhere. Your edits are preserved. Current title: {item.Title}. Review before saving again.",
                         "Review milestone changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
@@ -495,7 +555,7 @@ public sealed partial class MainForm
             var item = SelectedTask();
             var title = item.Title;
             var description = item.Description;
-            var due = item.DueAtUtc?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            var due = item.DueAtUtc?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
             var priority = item.Priority.ToString();
             while (true)
             {
@@ -516,7 +576,7 @@ public sealed partial class MainForm
                 catch (TaskConcurrencyException)
                 {
                     item = await services.Planning.GetTaskAsync(projectId, item.Id);
-                    MessageBox.Show(this, $"This task changed elsewhere. Your edits are preserved. Current title: {item.Title}; priority: {item.Priority}; status: {item.Status}. Review before saving again.",
+                    XtraMessageBox.Show(this, $"This task changed elsewhere. Your edits are preserved. Current title: {item.Title}; priority: {item.Priority}; status: {item.Status}. Review before saving again.",
                         "Review task changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
@@ -595,17 +655,11 @@ public sealed partial class MainForm
         }
     }
 
-    private static ModernButton CompactAction(string text, Func<Task> handler, string? icon = null)
+    private static DevExpressButton CompactAction(string text, Func<Task> handler, string? icon = null)
     {
-        var button = new ModernButton
-        {
-            Text = text,
-            AccessibleName = text,
-            Variant = ButtonVariant.Secondary,
-            IconName = icon ?? UiTheme.ActionIcon(text),
-            Compact = true,
-            MinimumSize = new Size(44, 32)
-        };
+        var button = UiTheme.Button(text, ButtonVariant.Secondary, icon ?? UiTheme.ActionIcon(text), compact: true);
+        button.AccessibleName = text;
+        button.MinimumSize = new Size(44, 32);
         button.Click += async (_, _) => await handler();
         return button;
     }
@@ -618,11 +672,15 @@ public sealed partial class MainForm
         _ => (p.TextSecondary, p.Surface)
     };
 
-    private static Guid SelectedId(DataGridView grid)
+    private static Guid? TrySelectedId(GridControl grid)
     {
-        if (grid.CurrentRow?.Cells["Id"].Value is Guid id) return id;
-        throw new InvalidOperationException("Select a row first.");
+        if (grid.MainView is GridView view && view.FocusedRowHandle >= 0 && view.GetFocusedRowCellValue("Id") is Guid id)
+            return id;
+        return null;
     }
+
+    private static Guid SelectedId(GridControl grid) =>
+        TrySelectedId(grid) ?? throw new InvalidOperationException("Select a row first.");
 
     private sealed record MilestoneFilterChoice(Guid? Id, string Title)
     {
@@ -632,8 +690,8 @@ public sealed partial class MainForm
     private static DateTimeOffset? ParseDue(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var date))
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var date))
             throw new ArgumentException("Enter a due date as YYYY-MM-DD.");
         return new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeZoneInfo.Local.GetUtcOffset(date.ToDateTime(TimeOnly.MinValue))).ToUniversalTime();
     }

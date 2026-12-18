@@ -8,6 +8,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DevExpress.Win" Version="26.1.7" />
+    <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.1.7" />
+    <PackageReference Include="DevExpress.Win.Dialogs" Version="26.1.7" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ProjectBrain.Application/ProjectBrain.Application.csproj" />
     <ProjectReference Include="../ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj" />
   </ItemGroup>

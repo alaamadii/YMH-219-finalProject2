@@ -1,47 +1,59 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
+using DevExpress.LookAndFeel;
+using DevExpress.Utils;
+using DevExpress.XtraBars;
+using DevExpress.XtraBars.Navigation;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraEditors.Repository;
+using DevExpress.XtraGrid;
+using DevExpress.XtraTab;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
 using ProjectBrain.Desktop.Ui.Theming;
 
 namespace ProjectBrain.Desktop.Ui;
 
-public sealed partial class MainForm : Form
+public sealed partial class MainForm : XtraForm
 {
     private static readonly string[] AllStatuses = ["All statuses"];
     private static readonly string[] NoMilestone = ["(None)"];
     private static readonly string[] ProjectEvidence = ["(Project)"];
     private readonly DesktopServices services;
-    private readonly ModernComboBox projectSelector = new() { AccessibleName = "Current project" };
-    private readonly ModernComboFrame projectSelectorFrame;
-    private readonly BorderlessTabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly ToolStripStatusLabel status = new("Ready");
-    private readonly ToolStripProgressBar activityIndicator = new() { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 25, Visible = false };
-    private readonly StatusStrip statusStrip = new() { AccessibleName = "Application status", SizingGrip = false };
-    private readonly Dictionary<string, TabPage> pages = new();
-    private readonly Dictionary<string, ModernNavButton> navigationButtons = new();
+    private readonly ComboBoxEdit projectSelector;
+    private readonly XtraTabControl tabs;
+    private readonly BarManager barManager;
+    private readonly Bar statusBar;
+    private readonly BarStaticItem statusItem;
+    private readonly BarEditItem activityIndicatorItem;
+    private readonly BarStaticItem privacyBadgeItem;
+    private readonly Dictionary<string, XtraTabPage> pages = new();
+    private readonly Dictionary<string, DevExpressNavButton> navigationButtons = new();
     private readonly FlowLayoutPanel navBar = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoScroll = false, Padding = new Padding(14, 2, 14, 0) };
-    private readonly Label breadcrumb = new() { AutoSize = true, UseMnemonic = false, Margin = Padding.Empty };
-    private readonly Label pageHeading = new() { AutoSize = true, UseMnemonic = false, Margin = Padding.Empty };
-    private readonly Label pageSubtitle = new() { AutoSize = true, UseMnemonic = false, Margin = Padding.Empty };
-    private readonly Panel topBar;
-    private readonly Panel navBarHost;
-    private readonly Panel pageBanner;
+    private readonly LabelControl breadcrumb = new() { AutoSizeMode = LabelAutoSizeMode.None };
+    private readonly LabelControl pageHeading = new();
+    private readonly LabelControl pageSubtitle = new();
+    private readonly PanelControl topBar;
+    private readonly PanelControl navBarHost;
+    private readonly PanelControl pageBanner;
     private readonly TableLayoutPanel explorerSidebar;
-    private readonly FlowLayoutPanel sidebarProjectsList;
-    private readonly Label sidebarProjectsCount;
-    private readonly Label sidebarObserverStatus;
+    private readonly AccordionControl sidebarProjectsAccordion;
+    private readonly LabelControl sidebarProjectsCount;
+    private readonly LabelControl sidebarObserverStatus;
     private readonly TableLayoutPanel bodyGrid;
-    private readonly Panel workspace;
-    private readonly ModernButton refreshButton;
-    private readonly ModernButton themeToggleButton;
-    private readonly ModernButton quickNewTaskButton;
-    private readonly ModernButton sidebarToggleButton;
-    private readonly Label brandTitleLabel;
-    private readonly Label sidebarExplorerTitle;
-    private readonly RoundedPanel observerCard;
-    private readonly Label observerTitleLabel;
-    private readonly Label observerBodyLabel;
+    private readonly PanelControl workspace;
+    private readonly DevExpressButton refreshButton;
+    private readonly DevExpressButton themeToggleButton;
+    private readonly DevExpressButton quickNewTaskButton;
+    private readonly DevExpressButton sidebarToggleButton;
+    private readonly LabelControl brandTitleLabel;
+    private readonly LabelControl sidebarExplorerTitle;
+    private readonly DevExpressCardPanel observerCard;
+    private readonly LabelControl observerTitleLabel;
+    private readonly LabelControl observerBodyLabel;
+    private readonly Panel dotPanel;
     private bool sidebarCollapsed;
     private IReadOnlyList<ProjectRecord> cachedProjects = [];
     private Guid? selectedProjectId;
@@ -50,10 +62,13 @@ public sealed partial class MainForm : Form
     private bool renderingPage;
 
     public Guid? SelectedProjectId => selectedProjectId;
+    public string StatusText => statusItem.Caption;
 
     public MainForm(DesktopServices services)
     {
         this.services = services ?? throw new ArgumentNullException(nameof(services));
+        UiTheme.InitializeDevExpress();
+
         Text = "Project Brain Lite";
         MinimumSize = new Size(980, 660);
         Size = new Size(1440, 900);
@@ -67,15 +82,49 @@ public sealed partial class MainForm : Form
         HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(this);
 
         // =====================================================================
-        // 1. TOP BAR (54px — AxiomNode TopBar: Coral emblem + PROJECT BRAIN + project pill + actions)
+        // 0. DEVEXPRESS BAR MANAGER & STATUS BAR
         // =====================================================================
-        topBar = new Panel
+        barManager = new BarManager { Form = this };
+        var marqueeRepo = new RepositoryItemMarqueeProgressBar
         {
-            Dock = DockStyle.Top,
-            Height = 54,
-            BackColor = UiTheme.Header,
-            Padding = new Padding(14, 8, 14, 8)
+            ShowTitle = false,
+            MarqueeAnimationSpeed = 24
         };
+        barManager.RepositoryItems.Add(marqueeRepo);
+
+        statusItem = new BarStaticItem { Caption = "Ready" };
+        activityIndicatorItem = new BarEditItem
+        {
+            Edit = marqueeRepo,
+            EditWidth = 110,
+            Visibility = BarItemVisibility.Never
+        };
+        privacyBadgeItem = new BarStaticItem
+        {
+            Caption = "●  Local SQLite  ·  Private && offline",
+            Alignment = BarItemLinkAlignment.Right
+        };
+        barManager.Items.AddRange([statusItem, activityIndicatorItem, privacyBadgeItem]);
+
+        statusBar = new Bar(barManager, "Status bar")
+        {
+            DockStyle = BarDockStyle.Bottom,
+            CanDockStyle = BarCanDockStyle.Bottom
+        };
+        statusBar.OptionsBar.AllowQuickCustomization = false;
+        statusBar.OptionsBar.DrawDragBorder = false;
+        statusBar.OptionsBar.DrawSizeGrip = false;
+        statusBar.OptionsBar.UseWholeRow = true;
+        statusBar.AddItems([statusItem, activityIndicatorItem, privacyBadgeItem]);
+        barManager.StatusBar = statusBar;
+        barManager.Bars.Add(statusBar);
+
+        // =====================================================================
+        // 1. TOP BAR (54px — Coral emblem + PROJECT BRAIN + DevExpress ComboBoxEdit + SimpleButtons)
+        // =====================================================================
+        topBar = CreateFlatPanel(UiTheme.Header, new Padding(14, 8, 14, 8));
+        topBar.Dock = DockStyle.Top;
+        topBar.Height = 54;
         topBar.Paint += (_, e) =>
         {
             using var pen = new Pen(UiTheme.Border, 1f);
@@ -107,51 +156,62 @@ public sealed partial class MainForm : Form
             Padding = Padding.Empty
         };
 
-        var brandLogo = new PictureBox
+        var brandLogo = new PictureEdit
         {
             Image = UiTheme.BrandEmblem(28),
             Size = new Size(30, 36),
-            SizeMode = PictureBoxSizeMode.CenterImage,
-            BackColor = UiTheme.Header,
             Margin = new Padding(0, 0, 8, 0),
             AccessibleName = "Project Brain logo"
         };
-        brandTitleLabel = new Label
+        brandLogo.Properties.BorderStyle = BorderStyles.NoBorder;
+        brandLogo.Properties.SizeMode = PictureSizeMode.Clip;
+        brandLogo.Properties.ShowMenu = false;
+        brandLogo.Properties.ReadOnly = true;
+        brandLogo.Properties.Appearance.BackColor = UiTheme.Header;
+        brandLogo.Properties.Appearance.Options.UseBackColor = true;
+        brandLogo.Properties.AppearanceReadOnly.BackColor = UiTheme.Header;
+        brandLogo.Properties.AppearanceReadOnly.Options.UseBackColor = true;
+
+        brandTitleLabel = new LabelControl
         {
             Text = "PROJECT BRAIN",
-            AutoSize = true,
-            ForeColor = UiTheme.Navy,
-            BackColor = UiTheme.Header,
-            Font = UiTheme.Mono(10.5f, FontStyle.Bold),
             Padding = new Padding(0, 9, 14, 0),
             Margin = Padding.Empty,
             AccessibleName = "Project Brain Lite"
         };
+        brandTitleLabel.Appearance.ForeColor = UiTheme.Navy;
+        brandTitleLabel.Appearance.Font = UiTheme.Mono(10.5f, FontStyle.Bold);
+        brandTitleLabel.Appearance.Options.UseForeColor = true;
+        brandTitleLabel.Appearance.Options.UseFont = true;
 
+        projectSelector = UiTheme.ComboBox("Current project", dropDownWidth: 240);
         projectSelector.AccessibleDescription = "Choose the project to show in the workspace";
-        projectSelectorFrame = new ModernComboFrame(projectSelector)
-        {
-            Width = 196,
-            Height = 34,
-            Margin = new Padding(0, 1, 8, 0)
-        };
+        projectSelector.Width = 176;
+        projectSelector.Height = 34;
+        projectSelector.Margin = new Padding(0, 1, 8, 0);
 
         leftCluster.Controls.Add(brandLogo);
         leftCluster.Controls.Add(brandTitleLabel);
-        leftCluster.Controls.Add(projectSelectorFrame);
+        leftCluster.Controls.Add(projectSelector);
         topGrid.Controls.Add(leftCluster, 0, 0);
 
-        // Center: Breadcrumb pill indicator
-        var centerHost = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Header };
-        breadcrumb.Font = UiTheme.Mono(8.2f, FontStyle.Regular);
-        breadcrumb.ForeColor = UiTheme.TextMuted;
-        breadcrumb.BackColor = UiTheme.Header;
+        // Center: Breadcrumb indicator
+        var centerHost = CreateFlatPanel(UiTheme.Header, Padding.Empty);
+        centerHost.Dock = DockStyle.Fill;
         breadcrumb.Dock = DockStyle.Fill;
-        breadcrumb.TextAlign = ContentAlignment.MiddleCenter;
+        breadcrumb.MinimumSize = new Size(40, 0);
+        breadcrumb.Appearance.Font = UiTheme.Mono(8.2f, FontStyle.Regular);
+        breadcrumb.Appearance.ForeColor = UiTheme.TextMuted;
+        breadcrumb.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        breadcrumb.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        breadcrumb.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        breadcrumb.Appearance.Options.UseFont = true;
+        breadcrumb.Appearance.Options.UseForeColor = true;
+        breadcrumb.Appearance.Options.UseTextOptions = true;
         centerHost.Controls.Add(breadcrumb);
         topGrid.Controls.Add(centerHost, 1, 0);
 
-        // Right: Refresh + Theme Toggle + Warm Alabaster Pill "+ New Task"
+        // Right: Refresh + Theme Toggle + "+ New Task"
         var rightCluster = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -163,47 +223,24 @@ public sealed partial class MainForm : Form
             Padding = Padding.Empty
         };
 
-        quickNewTaskButton = new ModernButton
-        {
-            Text = "New Task",
-            IconName = "Add",
-            Variant = ButtonVariant.Primary,
-            Compact = true,
-            CornerRadius = 16,
-            AutoSize = true,
-            MinimumSize = new Size(102, 34),
-            Margin = new Padding(0, 1, 0, 0),
-            AccessibleName = "Create or view tasks"
-        };
-        quickNewTaskButton.Click += (_, _) => tabs.SelectedTab = Page("Tasks & milestones");
+        quickNewTaskButton = UiTheme.Button("New Task", ButtonVariant.Primary, "Add", compact: true);
+        quickNewTaskButton.MinimumSize = new Size(102, 34);
+        quickNewTaskButton.Margin = new Padding(0, 1, 0, 0);
+        quickNewTaskButton.AccessibleName = "Create or view tasks";
+        quickNewTaskButton.Click += (_, _) => SelectPage("Tasks & milestones");
 
-        themeToggleButton = new ModernButton
-        {
-            Text = "",
-            IconName = UiTheme.Mode == ThemeMode.Dark ? "Sun" : "Moon",
-            Variant = ButtonVariant.Secondary,
-            Compact = true,
-            CornerRadius = 8,
-            AutoSize = false,
-            Size = new Size(34, 34),
-            MinimumSize = new Size(34, 34),
-            Margin = new Padding(0, 1, 8, 0),
-            AccessibleName = "Toggle light and dark theme"
-        };
+        themeToggleButton = UiTheme.Button("", ButtonVariant.Secondary, UiTheme.Mode == ThemeMode.Dark ? "Sun" : "Moon", compact: true);
+        themeToggleButton.AutoSize = false;
+        themeToggleButton.Size = new Size(34, 34);
+        themeToggleButton.MinimumSize = new Size(34, 34);
+        themeToggleButton.Margin = new Padding(0, 1, 8, 0);
+        themeToggleButton.AccessibleName = "Toggle light and dark theme";
         themeToggleButton.Click += async (_, _) => await RunAsync(ToggleThemeAsync);
 
-        refreshButton = new ModernButton
-        {
-            Text = "Refresh",
-            IconName = "Refresh",
-            Variant = ButtonVariant.Secondary,
-            Compact = true,
-            CornerRadius = 8,
-            AutoSize = true,
-            MinimumSize = new Size(88, 34),
-            Margin = new Padding(0, 1, 8, 0),
-            AccessibleName = "Refresh projects"
-        };
+        refreshButton = UiTheme.Button("Refresh", ButtonVariant.Secondary, "Refresh", compact: true);
+        refreshButton.MinimumSize = new Size(88, 34);
+        refreshButton.Margin = new Padding(0, 1, 8, 0);
+        refreshButton.AccessibleName = "Refresh projects";
         refreshButton.Click += async (_, _) => await RunAsync(RefreshProjectsAsync);
 
         rightCluster.Controls.Add(quickNewTaskButton);
@@ -213,14 +250,11 @@ public sealed partial class MainForm : Form
         topBar.Controls.Add(topGrid);
 
         // =====================================================================
-        // 2. WORKSPACE NAV BAR (44px — AxiomNode horizontal uppercase monospace tabs + coral underline)
+        // 2. WORKSPACE NAV BAR (44px — DevExpress SimpleButton horizontal uppercase tabs)
         // =====================================================================
-        navBarHost = new Panel
-        {
-            Dock = DockStyle.Top,
-            Height = 44,
-            BackColor = UiTheme.Header
-        };
+        navBarHost = CreateFlatPanel(UiTheme.Header, Padding.Empty);
+        navBarHost.Dock = DockStyle.Top;
+        navBarHost.Height = 44;
         navBarHost.Paint += (_, e) =>
         {
             using var pen = new Pen(UiTheme.Border, 1f);
@@ -230,7 +264,7 @@ public sealed partial class MainForm : Form
         navBarHost.Controls.Add(navBar);
 
         // =====================================================================
-        // 3. COLLAPSIBLE LEFT PROJECT EXPLORER SIDEBAR (236px — AxiomNode LeftSidebar)
+        // 3. COLLAPSIBLE LEFT PROJECT EXPLORER SIDEBAR (236px — DevExpress AccordionControl)
         // =====================================================================
         explorerSidebar = new TableLayoutPanel
         {
@@ -256,7 +290,7 @@ public sealed partial class MainForm : Form
             ColumnCount = 3,
             RowCount = 1,
             BackColor = UiTheme.Rail,
-            Padding = new Padding(12, 6, 8, 6),
+            Padding = new Padding(12, 6, 6, 6),
             Margin = Padding.Empty
         };
         explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -268,36 +302,35 @@ public sealed partial class MainForm : Form
             e.Graphics.DrawLine(pen, 10, explorerHeader.Height - 1, explorerHeader.Width - 10, explorerHeader.Height - 1);
         };
 
-        sidebarExplorerTitle = new Label
+        sidebarExplorerTitle = new LabelControl
         {
             Text = "PROJECTS",
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = UiTheme.TextMuted,
-            BackColor = UiTheme.Rail,
-            Font = UiTheme.Mono(8f, FontStyle.Bold)
+            AutoSizeMode = LabelAutoSizeMode.None
         };
-        sidebarProjectsCount = new Label
+        sidebarExplorerTitle.Appearance.ForeColor = UiTheme.TextMuted;
+        sidebarExplorerTitle.Appearance.Font = UiTheme.Mono(8f, FontStyle.Bold);
+        sidebarExplorerTitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        sidebarExplorerTitle.Appearance.Options.UseForeColor = true;
+        sidebarExplorerTitle.Appearance.Options.UseFont = true;
+        sidebarExplorerTitle.Appearance.Options.UseTextOptions = true;
+
+        sidebarProjectsCount = new LabelControl
         {
             Text = "0",
-            AutoSize = true,
-            ForeColor = UiTheme.TextMuted,
-            BackColor = UiTheme.Rail,
-            Font = UiTheme.Mono(8f, FontStyle.Regular),
             Padding = new Padding(0, 6, 6, 0)
         };
-        sidebarToggleButton = new ModernButton
-        {
-            Text = "«",
-            Variant = ButtonVariant.Ghost,
-            Compact = true,
-            CornerRadius = 6,
-            AutoSize = false,
-            Size = new Size(28, 28),
-            MinimumSize = new Size(28, 28),
-            Margin = Padding.Empty,
-            AccessibleName = "Toggle project explorer sidebar"
-        };
+        sidebarProjectsCount.Appearance.ForeColor = UiTheme.TextMuted;
+        sidebarProjectsCount.Appearance.Font = UiTheme.Mono(8f, FontStyle.Regular);
+        sidebarProjectsCount.Appearance.Options.UseForeColor = true;
+        sidebarProjectsCount.Appearance.Options.UseFont = true;
+
+        sidebarToggleButton = UiTheme.Button("«", ButtonVariant.Ghost, compact: true);
+        sidebarToggleButton.AutoSize = false;
+        sidebarToggleButton.MinimumSize = new Size(26, 26);
+        sidebarToggleButton.Size = new Size(26, 26);
+        sidebarToggleButton.Margin = new Padding(0, 2, 0, 0);
+        sidebarToggleButton.AccessibleName = "Toggle project explorer sidebar";
         sidebarToggleButton.Click += (_, _) => ToggleExplorerSidebar();
 
         explorerHeader.Controls.Add(sidebarExplorerTitle, 0, 0);
@@ -305,34 +338,39 @@ public sealed partial class MainForm : Form
         explorerHeader.Controls.Add(sidebarToggleButton, 2, 0);
         explorerSidebar.Controls.Add(explorerHeader, 0, 0);
 
-        sidebarProjectsList = new FlowLayoutPanel
+        sidebarProjectsAccordion = new AccordionControl
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoScroll = true,
-            BackColor = UiTheme.Rail,
-            Padding = new Padding(8, 8, 8, 8)
+            ViewType = AccordionControlViewType.Standard,
+            ScrollBarMode = ScrollBarMode.Auto,
+            AllowItemSelection = false,
+            BorderStyle = BorderStyles.NoBorder,
+            ShowFilterControl = ShowFilterControl.Never,
+            AccessibleName = "Project explorer"
         };
-        NativeWindowChrome.ApplyDarkScrollbars(sidebarProjectsList, UiTheme.Current.Mode);
-        sidebarProjectsList.SizeChanged += (_, _) =>
+        sidebarProjectsAccordion.LookAndFeel.UseDefaultLookAndFeel = false;
+        sidebarProjectsAccordion.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        sidebarProjectsAccordion.ElementClick += (_, args) =>
         {
-            var w = Math.Max(140, sidebarProjectsList.ClientSize.Width - sidebarProjectsList.Padding.Horizontal - 4);
-            foreach (Control item in sidebarProjectsList.Controls) item.Width = w;
+            if (args.Element?.Tag is Guid projectId)
+            {
+                var match = projectSelector.Properties.Items.Cast<ProjectChoice>().FirstOrDefault(c => c.Id == projectId);
+                if (match is not null) projectSelector.SelectedItem = match;
+            }
         };
-        explorerSidebar.Controls.Add(sidebarProjectsList, 0, 1);
+        explorerSidebar.Controls.Add(sidebarProjectsAccordion, 0, 1);
 
-        var observerWrap = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Rail, Padding = new Padding(10, 6, 10, 12) };
-        observerCard = new RoundedPanel
+        var observerWrap = CreateFlatPanel(UiTheme.Rail, new Padding(10, 6, 10, 12));
+        observerWrap.Dock = DockStyle.Fill;
+        observerCard = new DevExpressCardPanel
         {
             Dock = DockStyle.Fill,
             CornerRadius = 10,
             FillColor = UiTheme.Surface,
-            BackColor = UiTheme.Surface,
             BorderColor = UiTheme.Border,
             Padding = new Padding(10, 8, 10, 8)
         };
-        var dotPanel = new Panel { Location = new Point(10, 11), Size = new Size(12, 12), BackColor = UiTheme.Surface };
+        dotPanel = new Panel { Location = new Point(10, 11), Size = new Size(12, 12), BackColor = UiTheme.Surface };
         dotPanel.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -341,35 +379,38 @@ public sealed partial class MainForm : Form
             using var dot = new SolidBrush(UiTheme.Success);
             e.Graphics.FillEllipse(dot, 3, 3, 5, 5);
         };
-        observerTitleLabel = new Label
+        observerTitleLabel = new LabelControl
         {
             Text = "LOCAL OBSERVER",
             Location = new Point(26, 10),
-            AutoSize = true,
-            ForeColor = UiTheme.Navy,
-            BackColor = UiTheme.Surface,
-            Font = UiTheme.Mono(7.8f, FontStyle.Bold),
             AccessibleName = "Local workspace. Private and offline by default."
         };
-        sidebarObserverStatus = new Label
+        observerTitleLabel.Appearance.ForeColor = UiTheme.Navy;
+        observerTitleLabel.Appearance.Font = UiTheme.Mono(7.8f, FontStyle.Bold);
+        observerTitleLabel.Appearance.Options.UseForeColor = true;
+        observerTitleLabel.Appearance.Options.UseFont = true;
+
+        sidebarObserverStatus = new LabelControl
         {
             Text = "active",
-            Location = new Point(150, 10),
-            AutoSize = true,
-            ForeColor = UiTheme.Success,
-            BackColor = UiTheme.Surface,
-            Font = UiTheme.Mono(7.5f, FontStyle.Bold)
+            Location = new Point(150, 10)
         };
-        observerBodyLabel = new Label
+        sidebarObserverStatus.Appearance.ForeColor = UiTheme.Success;
+        sidebarObserverStatus.Appearance.Font = UiTheme.Mono(7.5f, FontStyle.Bold);
+        sidebarObserverStatus.Appearance.Options.UseForeColor = true;
+        sidebarObserverStatus.Appearance.Options.UseFont = true;
+
+        observerBodyLabel = new LabelControl
         {
             Text = "SQLite · Private & offline",
-            UseMnemonic = false,
             Location = new Point(10, 34),
-            AutoSize = true,
-            ForeColor = UiTheme.TextMuted,
-            BackColor = UiTheme.Surface,
-            Font = UiTheme.Caption(8f)
+            UseMnemonic = false
         };
+        observerBodyLabel.Appearance.ForeColor = UiTheme.TextMuted;
+        observerBodyLabel.Appearance.Font = UiTheme.Caption(8f);
+        observerBodyLabel.Appearance.Options.UseForeColor = true;
+        observerBodyLabel.Appearance.Options.UseFont = true;
+
         observerCard.Controls.Add(dotPanel);
         observerCard.Controls.Add(observerTitleLabel);
         observerCard.Controls.Add(sidebarObserverStatus);
@@ -378,16 +419,27 @@ public sealed partial class MainForm : Form
         explorerSidebar.Controls.Add(observerWrap, 0, 2);
 
         // =====================================================================
-        // 4. MAIN WORKSPACE CONTENT AREA + COMPACT PAGE BANNER
+        // 4. MAIN WORKSPACE CONTENT AREA + DEVEXPRESS XTRATABCONTROL
         // =====================================================================
-        pageBanner = new Panel
+        tabs = new XtraTabControl
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = UiTheme.Canvas,
-            Padding = new Padding(20, 14, 20, 6)
+            Dock = DockStyle.Fill,
+            ShowTabHeader = DefaultBoolean.False,
+            BorderStyle = BorderStyles.NoBorder,
+            BorderStylePage = BorderStyles.NoBorder
         };
+        tabs.LookAndFeel.UseDefaultLookAndFeel = false;
+        tabs.LookAndFeel.Style = LookAndFeelStyle.Flat;
+        tabs.Appearance.BackColor = UiTheme.Canvas;
+        tabs.Appearance.Options.UseBackColor = true;
+        tabs.AppearancePage.PageClient.BackColor = UiTheme.Canvas;
+        tabs.AppearancePage.PageClient.Options.UseBackColor = true;
+
+        pageBanner = CreateFlatPanel(UiTheme.Canvas, new Padding(20, 14, 20, 6));
+        pageBanner.Dock = DockStyle.Top;
+        pageBanner.AutoSize = true;
+        pageBanner.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
         var bannerStack = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -398,13 +450,23 @@ public sealed partial class MainForm : Form
             BackColor = UiTheme.Canvas,
             Margin = Padding.Empty
         };
-        pageHeading.Font = UiTheme.Heading(15f);
-        pageHeading.ForeColor = UiTheme.Navy;
-        pageHeading.BackColor = UiTheme.Canvas;
+        pageHeading.UseMnemonic = false;
+        pageHeading.Appearance.Font = UiTheme.Heading(15f);
+        pageHeading.Appearance.ForeColor = UiTheme.Navy;
+        pageHeading.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        pageHeading.Appearance.Options.UseFont = true;
+        pageHeading.Appearance.Options.UseForeColor = true;
+        pageHeading.Appearance.Options.UseTextOptions = true;
         pageHeading.Margin = new Padding(0, 0, 0, 2);
-        pageSubtitle.Font = UiTheme.Caption(8.5f);
-        pageSubtitle.ForeColor = UiTheme.Muted;
-        pageSubtitle.BackColor = UiTheme.Canvas;
+
+        pageSubtitle.UseMnemonic = false;
+        pageSubtitle.Appearance.Font = UiTheme.Caption(8.5f);
+        pageSubtitle.Appearance.ForeColor = UiTheme.Muted;
+        pageSubtitle.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        pageSubtitle.Appearance.Options.UseFont = true;
+        pageSubtitle.Appearance.Options.UseForeColor = true;
+        pageSubtitle.Appearance.Options.UseTextOptions = true;
+
         bannerStack.Controls.Add(pageHeading);
         bannerStack.Controls.Add(pageSubtitle);
         pageBanner.Controls.Add(bannerStack);
@@ -430,22 +492,15 @@ public sealed partial class MainForm : Form
         AddPage("Evidence & timeline");
         AddPage("Onboarding");
         AddPage("Backup & settings");
-        tabs.SelectedIndexChanged += async (_, _) =>
+        tabs.SelectedPageChanged += async (_, _) =>
         {
             UpdateChrome();
             ShowLoading();
             await RunAsync(RefreshCurrentPageAsync);
         };
 
-        statusStrip.Renderer = new ModernStatusStripRenderer();
-        statusStrip.BackColor = UiTheme.Header;
-        statusStrip.Padding = new Padding(12, 3, 14, 3);
-        status.ForeColor = UiTheme.Muted;
-        status.Font = UiTheme.Mono(8f);
-        statusStrip.Items.Add(status);
-        statusStrip.Items.Add(activityIndicator);
-
-        workspace = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Canvas };
+        workspace = CreateFlatPanel(UiTheme.Canvas, Padding.Empty);
+        workspace.Dock = DockStyle.Fill;
         workspace.Controls.Add(tabs);
         workspace.Controls.Add(pageBanner);
 
@@ -466,10 +521,72 @@ public sealed partial class MainForm : Form
         Controls.Add(bodyGrid);
         Controls.Add(navBarHost);
         Controls.Add(topBar);
-        Controls.Add(statusStrip);
 
+        ApplyStatusBarTheme();
+        ApplySidebarAccordionTheme();
         UpdateChrome();
         Shown += async (_, _) => await RunAsync(RefreshProjectsAsync);
+    }
+
+    private static PanelControl CreateFlatPanel(Color backColor, Padding padding)
+    {
+        var panel = new PanelControl
+        {
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = padding
+        };
+        panel.Appearance.BackColor = backColor;
+        panel.Appearance.Options.UseBackColor = true;
+        panel.BackColor = backColor;
+        return panel;
+    }
+
+    private void ApplyStatusBarTheme()
+    {
+        var p = UiTheme.Current;
+        statusBar.Appearance.BackColor = p.Header;
+        statusBar.Appearance.ForeColor = p.TextSecondary;
+        statusBar.Appearance.Font = UiTheme.Mono(8f);
+        statusBar.Appearance.Options.UseBackColor = true;
+        statusBar.Appearance.Options.UseForeColor = true;
+        statusBar.Appearance.Options.UseFont = true;
+
+        statusItem.ItemAppearance.Normal.ForeColor = p.TextSecondary;
+        statusItem.ItemAppearance.Normal.Font = UiTheme.Mono(8f);
+        statusItem.ItemAppearance.Normal.Options.UseForeColor = true;
+        statusItem.ItemAppearance.Normal.Options.UseFont = true;
+
+        privacyBadgeItem.ItemAppearance.Normal.ForeColor = p.Success;
+        privacyBadgeItem.ItemAppearance.Normal.Font = UiTheme.Caption(8.2f, FontStyle.Bold);
+        privacyBadgeItem.ItemAppearance.Normal.Options.UseForeColor = true;
+        privacyBadgeItem.ItemAppearance.Normal.Options.UseFont = true;
+    }
+
+    private void ApplySidebarAccordionTheme()
+    {
+        var p = UiTheme.Current;
+        sidebarProjectsAccordion.BackColor = p.Rail;
+        sidebarProjectsAccordion.Appearance.AccordionControl.BackColor = p.Rail;
+        sidebarProjectsAccordion.Appearance.AccordionControl.Options.UseBackColor = true;
+
+        sidebarProjectsAccordion.Appearance.Item.Normal.BackColor = p.Rail;
+        sidebarProjectsAccordion.Appearance.Item.Normal.ForeColor = p.TextSecondary;
+        sidebarProjectsAccordion.Appearance.Item.Normal.Font = UiTheme.Body(9f);
+        sidebarProjectsAccordion.Appearance.Item.Normal.Options.UseBackColor = true;
+        sidebarProjectsAccordion.Appearance.Item.Normal.Options.UseForeColor = true;
+        sidebarProjectsAccordion.Appearance.Item.Normal.Options.UseFont = true;
+
+        sidebarProjectsAccordion.Appearance.Item.Hovered.BackColor = p.SurfaceHover;
+        sidebarProjectsAccordion.Appearance.Item.Hovered.ForeColor = p.TextPrimary;
+        sidebarProjectsAccordion.Appearance.Item.Hovered.Options.UseBackColor = true;
+        sidebarProjectsAccordion.Appearance.Item.Hovered.Options.UseForeColor = true;
+
+        sidebarProjectsAccordion.Appearance.Item.Pressed.BackColor = p.AccentSoft;
+        sidebarProjectsAccordion.Appearance.Item.Pressed.ForeColor = p.Accent;
+        sidebarProjectsAccordion.Appearance.Item.Pressed.Font = UiTheme.Body(9f, FontStyle.Bold);
+        sidebarProjectsAccordion.Appearance.Item.Pressed.Options.UseBackColor = true;
+        sidebarProjectsAccordion.Appearance.Item.Pressed.Options.UseForeColor = true;
+        sidebarProjectsAccordion.Appearance.Item.Pressed.Options.UseFont = true;
     }
 
     private void ToggleExplorerSidebar()
@@ -478,7 +595,7 @@ public sealed partial class MainForm : Form
         bodyGrid.ColumnStyles[0].Width = sidebarCollapsed ? 46 : 236;
         sidebarExplorerTitle.Visible = !sidebarCollapsed;
         sidebarProjectsCount.Visible = !sidebarCollapsed;
-        sidebarProjectsList.Visible = !sidebarCollapsed;
+        sidebarProjectsAccordion.Visible = !sidebarCollapsed;
         observerCard.Visible = !sidebarCollapsed;
         sidebarToggleButton.Text = sidebarCollapsed ? "»" : "«";
     }
@@ -486,62 +603,56 @@ public sealed partial class MainForm : Form
     private void RenderSidebarProjects()
     {
         var p = UiTheme.Current;
-        sidebarProjectsList.SuspendLayout();
+        sidebarProjectsAccordion.BeginUpdate();
         try
         {
-            var old = sidebarProjectsList.Controls.Cast<Control>().ToArray();
-            sidebarProjectsList.Controls.Clear();
-            foreach (var c in old) c.Dispose();
+            sidebarProjectsAccordion.Elements.Clear();
 
-            sidebarProjectsCount.Text = cachedProjects.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            sidebarProjectsCount.Text = cachedProjects.Count.ToString(CultureInfo.InvariantCulture);
             sidebarObserverStatus.Text = selectedProjectId.HasValue ? "active" : "idle";
-            sidebarObserverStatus.ForeColor = selectedProjectId.HasValue ? p.Success : p.TextMuted;
+            sidebarObserverStatus.Appearance.ForeColor = selectedProjectId.HasValue ? p.Success : p.TextMuted;
 
-            var rowW = Math.Max(140, sidebarProjectsList.ClientSize.Width - sidebarProjectsList.Padding.Horizontal - 4);
             if (cachedProjects.Count == 0)
             {
-                sidebarProjectsList.Controls.Add(new Label
+                var emptyItem = new AccordionControlElement
                 {
-                    Text = "No projects yet.\nOpen a folder or create one.",
-                    Width = rowW,
-                    Height = 46,
-                    ForeColor = p.TextMuted,
-                    BackColor = p.Rail,
-                    Font = UiTheme.Caption(8f),
-                    Padding = new Padding(6, 4, 4, 4)
-                });
+                    Style = ElementStyle.Item,
+                    Text = "No projects yet",
+                    Enabled = false
+                };
+                sidebarProjectsAccordion.Elements.Add(emptyItem);
                 return;
             }
 
+            AccordionControlElement? activeElement = null;
             foreach (var project in cachedProjects.Take(20))
             {
                 var isActive = selectedProjectId == project.Id;
-                var row = new ModernButton
+                var element = new AccordionControlElement
                 {
+                    Style = ElementStyle.Item,
                     Text = project.Name,
-                    IconName = "Projects",
-                    Variant = isActive ? ButtonVariant.Secondary : ButtonVariant.Ghost,
-                    Compact = true,
-                    CornerRadius = 6,
-                    AutoSize = false,
-                    Width = rowW,
-                    Height = 32,
-                    Margin = new Padding(0, 0, 0, 3),
-                    AccessibleName = $"Switch to project {project.Name}"
+                    Tag = project.Id
                 };
+                element.ImageOptions.Image = UiTheme.IconImage("Projects", isActive ? p.Accent : p.TextMuted, 15);
                 if (isActive)
-                    row.ForeColor = p.Accent;
-                row.Click += (_, _) =>
                 {
-                    var match = projectSelector.Items.Cast<ProjectChoice>().FirstOrDefault(c => c.Id == project.Id);
-                    if (match is not null) projectSelector.SelectedItem = match;
-                };
-                sidebarProjectsList.Controls.Add(row);
+                    element.Appearance.Normal.BackColor = p.SurfaceElevated;
+                    element.Appearance.Normal.ForeColor = p.Accent;
+                    element.Appearance.Normal.Font = UiTheme.Body(9f, FontStyle.Bold);
+                    element.Appearance.Normal.Options.UseBackColor = true;
+                    element.Appearance.Normal.Options.UseForeColor = true;
+                    element.Appearance.Normal.Options.UseFont = true;
+                    activeElement = element;
+                }
+                sidebarProjectsAccordion.Elements.Add(element);
             }
+
+            sidebarProjectsAccordion.SelectedElement = activeElement;
         }
         finally
         {
-            sidebarProjectsList.ResumeLayout();
+            sidebarProjectsAccordion.EndUpdate();
         }
     }
 
@@ -557,53 +668,75 @@ public sealed partial class MainForm : Form
         var p = UiTheme.Current;
         UiTheme.ApplyWindowChrome(this);
         BackColor = p.Canvas;
+        workspace.Appearance.BackColor = p.Canvas;
         workspace.BackColor = p.Canvas;
+        tabs.Appearance.BackColor = p.Canvas;
+        tabs.AppearancePage.PageClient.BackColor = p.Canvas;
         bodyGrid.BackColor = p.Canvas;
+        pageBanner.Appearance.BackColor = p.Canvas;
         pageBanner.BackColor = p.Canvas;
         foreach (Control c in pageBanner.Controls) c.BackColor = p.Canvas;
-        pageHeading.ForeColor = p.TextPrimary;
-        pageHeading.BackColor = p.Canvas;
-        pageSubtitle.ForeColor = p.TextSecondary;
-        pageSubtitle.BackColor = p.Canvas;
+        pageHeading.Appearance.ForeColor = p.TextPrimary;
+        pageSubtitle.Appearance.ForeColor = p.TextSecondary;
 
+        topBar.Appearance.BackColor = p.Header;
         topBar.BackColor = p.Header;
         foreach (Control c in topBar.Controls)
         {
             c.BackColor = p.Header;
             foreach (Control nested in c.Controls)
             {
-                if (nested is FlowLayoutPanel or Panel or Label or PictureBox) nested.BackColor = p.Header;
+                if (nested is PanelControl panel)
+                {
+                    panel.Appearance.BackColor = p.Header;
+                    panel.BackColor = p.Header;
+                }
+                else if (nested is FlowLayoutPanel or Panel)
+                {
+                    nested.BackColor = p.Header;
+                }
                 foreach (Control leaf in nested.Controls)
-                    if (leaf is Label or PictureBox) leaf.BackColor = p.Header;
+                {
+                    if (leaf is PictureEdit pic)
+                    {
+                        pic.Properties.Appearance.BackColor = p.Header;
+                        pic.Properties.AppearanceReadOnly.BackColor = p.Header;
+                    }
+                }
             }
         }
-        brandTitleLabel.ForeColor = p.TextPrimary;
-        breadcrumb.ForeColor = p.TextMuted;
+        brandTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        breadcrumb.Appearance.ForeColor = p.TextMuted;
+        navBarHost.Appearance.BackColor = p.Header;
         navBarHost.BackColor = p.Header;
         navBar.BackColor = p.Header;
 
         explorerSidebar.BackColor = p.Rail;
         foreach (Control c in explorerSidebar.Controls)
-            if (c is Panel or TableLayoutPanel or FlowLayoutPanel) c.BackColor = p.Rail;
-        sidebarExplorerTitle.ForeColor = p.TextMuted;
-        sidebarExplorerTitle.BackColor = p.Rail;
-        sidebarProjectsCount.ForeColor = p.TextMuted;
-        sidebarProjectsCount.BackColor = p.Rail;
-        sidebarProjectsList.BackColor = p.Rail;
-        NativeWindowChrome.ApplyDarkScrollbars(sidebarProjectsList, p.Mode);
+        {
+            if (c is PanelControl panel)
+            {
+                panel.Appearance.BackColor = p.Rail;
+                panel.BackColor = p.Rail;
+            }
+            else if (c is Panel or TableLayoutPanel or FlowLayoutPanel)
+            {
+                c.BackColor = p.Rail;
+            }
+        }
+        sidebarExplorerTitle.Appearance.ForeColor = p.TextMuted;
+        sidebarProjectsCount.Appearance.ForeColor = p.TextMuted;
+        ApplySidebarAccordionTheme();
 
         observerCard.FillColor = p.Surface;
-        observerCard.BackColor = p.Surface;
         observerCard.BorderColor = p.Border;
-        foreach (Control c in observerCard.Controls) c.BackColor = p.Surface;
-        observerTitleLabel.ForeColor = p.TextPrimary;
-        observerBodyLabel.ForeColor = p.TextMuted;
-        sidebarObserverStatus.ForeColor = selectedProjectId.HasValue ? p.Success : p.TextMuted;
+        dotPanel.BackColor = p.Surface;
+        observerTitleLabel.Appearance.ForeColor = p.TextPrimary;
+        observerBodyLabel.Appearance.ForeColor = p.TextMuted;
+        sidebarObserverStatus.Appearance.ForeColor = selectedProjectId.HasValue ? p.Success : p.TextMuted;
 
-        statusStrip.BackColor = p.Header;
-        status.ForeColor = p.TextSecondary;
-
-        projectSelectorFrame.RefreshTheme();
+        ApplyStatusBarTheme();
+        DevExpressUiControlFactory.ApplyComboTheme(projectSelector, p);
         refreshButton.RefreshTheme();
         quickNewTaskButton.RefreshTheme();
         sidebarToggleButton.RefreshTheme();
@@ -611,7 +744,10 @@ public sealed partial class MainForm : Form
         themeToggleButton.RefreshTheme();
 
         foreach (var page in pages.Values)
+        {
+            page.Appearance.PageClient.BackColor = p.Canvas;
             page.BackColor = p.Canvas;
+        }
         foreach (var btn in navigationButtons.Values)
             btn.RefreshTheme();
 
@@ -619,13 +755,19 @@ public sealed partial class MainForm : Form
         topBar.Invalidate(true);
         navBarHost.Invalidate(true);
         explorerSidebar.Invalidate(true);
-        statusStrip.Invalidate(true);
         UpdateChrome();
     }
 
     private void AddPage(string name)
     {
-        var page = new TabPage(name) { Padding = new Padding(20, 8, 20, 16), BackColor = UiTheme.Canvas };
+        var page = new XtraTabPage
+        {
+            Text = name,
+            Padding = new Padding(20, 8, 20, 16),
+            BackColor = UiTheme.Canvas
+        };
+        page.Appearance.PageClient.BackColor = UiTheme.Canvas;
+        page.Appearance.PageClient.Options.UseBackColor = true;
         pages.Add(name, page);
         tabs.TabPages.Add(page);
 
@@ -641,8 +783,8 @@ public sealed partial class MainForm : Form
             _ => name
         };
 
-        var button = (ModernNavButton)UiTheme.Controls.CreateNavigationButton(label, NavigationIcon(name), $"Open {label}");
-        button.Click += (_, _) => tabs.SelectedTab = page;
+        var button = UiTheme.Controls.CreateNavigationButton(label, NavigationIcon(name), $"Open {label}");
+        button.Click += (_, _) => tabs.SelectedTabPage = page;
         navigationButtons.Add(name, button);
         navBar.Controls.Add(button);
     }
@@ -663,7 +805,7 @@ public sealed partial class MainForm : Form
 
     private void UpdateChrome()
     {
-        var name = tabs.SelectedTab?.Text ?? "Dashboard";
+        var name = tabs.SelectedTabPage?.Text ?? "Dashboard";
         var project = (projectSelector.SelectedItem as ProjectChoice)?.Name ?? "Workspace";
         breadcrumb.Text = $"{project.ToUpperInvariant()}   /   {navigationButtons[name].Text.ToUpperInvariant()}";
         pageHeading.Text = name switch
@@ -701,22 +843,22 @@ public sealed partial class MainForm : Form
     {
         if (IsDisposed) return;
         UseWaitCursor = true;
-        status.Text = "Working...";
-        activityIndicator.Visible = true;
+        statusItem.Caption = "Working...";
+        activityIndicatorItem.Visibility = BarItemVisibility.Always;
         try
         {
             await action();
-            status.Text = "Ready";
+            statusItem.Caption = "Ready";
         }
         catch (Exception error)
         {
-            status.Text = $"Failed: {error.Message}";
-            MessageBox.Show(this, error.Message, "Project Brain Lite", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            statusItem.Caption = $"Failed: {error.Message}";
+            XtraMessageBox.Show(this, error.Message, "Project Brain Lite", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
             UseWaitCursor = false;
-            activityIndicator.Visible = false;
+            activityIndicatorItem.Visibility = BarItemVisibility.Never;
         }
     }
 
@@ -731,18 +873,26 @@ public sealed partial class MainForm : Form
         loadingProjects = true;
         try
         {
-            projectSelector.Items.Clear();
-            foreach (var project in projects)
-                projectSelector.Items.Add(new ProjectChoice(project.Id, project.Name, project.Lifecycle.ToString()));
-            if (projects.Count == 0)
+            projectSelector.Properties.Items.BeginUpdate();
+            try
             {
-                projectSelector.Items.Add(new ProjectChoice(Guid.Empty, "No project selected", "Placeholder"));
-                projectSelector.SelectedIndex = 0;
+                projectSelector.Properties.Items.Clear();
+                foreach (var project in projects)
+                    projectSelector.Properties.Items.Add(new ProjectChoice(project.Id, project.Name, project.Lifecycle.ToString()));
+                if (projects.Count == 0)
+                {
+                    projectSelector.Properties.Items.Add(new ProjectChoice(Guid.Empty, "No project selected", "Placeholder"));
+                    projectSelector.SelectedIndex = 0;
+                }
+                else
+                {
+                    var index = projects.ToList().FindIndex(item => item.Id == previous);
+                    projectSelector.SelectedIndex = index >= 0 ? index : 0;
+                }
             }
-            else
+            finally
             {
-                var index = projects.ToList().FindIndex(item => item.Id == previous);
-                projectSelector.SelectedIndex = index >= 0 ? index : 0;
+                projectSelector.Properties.Items.EndUpdate();
             }
             var choice = projectSelector.SelectedItem as ProjectChoice;
             selectedProjectId = choice is null || choice.Id == Guid.Empty ? null : choice.Id;
@@ -772,8 +922,8 @@ public sealed partial class MainForm : Form
 
     private async Task RefreshCurrentPageAsync()
     {
-        if (tabs.SelectedTab is null) return;
-        switch (tabs.SelectedTab.Text)
+        if (tabs.SelectedTabPage is null) return;
+        switch (tabs.SelectedTabPage.Text)
         {
             case "Workspace": await ShowWorkspaceAsync(); break;
             case "Dashboard": await ShowDashboardAsync(); break;
@@ -787,11 +937,12 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private TabPage Page(string name) => pages[name];
+    private XtraTabPage Page(string name) => pages[name];
+    private void SelectPage(string name) => tabs.SelectedTabPage = Page(name);
 
     private void ShowLoading()
     {
-        if (tabs.SelectedTab is not { } page) return;
+        if (tabs.SelectedTabPage is not { } page) return;
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -802,23 +953,21 @@ public sealed partial class MainForm : Form
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        layout.Controls.Add(new Label
+        var loadingLabel = new LabelControl
         {
             Text = "Loading project workspace...",
-            AutoSize = true,
-            Anchor = AnchorStyles.Bottom,
-            ForeColor = UiTheme.Muted,
-            Font = UiTheme.Body(10.5f)
-        }, 0, 0);
-        layout.Controls.Add(new ProgressBar
-        {
-            Style = ProgressBarStyle.Marquee,
-            MarqueeAnimationSpeed = 22,
-            Width = 220,
-            Height = 6,
-            Anchor = AnchorStyles.Top,
-            Margin = new Padding(0, 14, 0, 0)
-        }, 0, 1);
+            Anchor = AnchorStyles.Bottom
+        };
+        loadingLabel.Appearance.ForeColor = UiTheme.Muted;
+        loadingLabel.Appearance.Font = UiTheme.Body(10.5f);
+        loadingLabel.Appearance.Options.UseForeColor = true;
+        loadingLabel.Appearance.Options.UseFont = true;
+        layout.Controls.Add(loadingLabel, 0, 0);
+
+        var marquee = UiTheme.Controls.CreateMarqueeProgressBar();
+        marquee.Anchor = AnchorStyles.Top;
+        marquee.Margin = new Padding(0, 14, 0, 0);
+        layout.Controls.Add(marquee, 0, 1);
         Render(page, layout);
     }
 
@@ -835,7 +984,7 @@ public sealed partial class MainForm : Form
         AccessibleName = "Page actions and filters"
     };
 
-    private static Button Action(string text, Func<Task> handler, ButtonVariant? variant = null, string? icon = null)
+    private static DevExpressButton Action(string text, Func<Task> handler, ButtonVariant? variant = null, string? icon = null)
     {
         var resolved = variant ?? UiTheme.InferVariant(text);
         var button = UiTheme.Button(text, resolved, icon);
@@ -844,11 +993,11 @@ public sealed partial class MainForm : Form
         return button;
     }
 
-    private static DataGridView Grid() => UiTheme.Grid();
+    private static GridControl Grid() => UiTheme.Grid();
 
-    private void Render(TabPage page, Control content, Control? toolbar = null)
+    private void Render(XtraTabPage page, Control content, Control? toolbar = null)
     {
-        if (tabs.SelectedTab != page)
+        if (tabs.SelectedTabPage != page)
         {
             content.Dispose();
             toolbar?.Dispose();
@@ -892,16 +1041,23 @@ public sealed partial class MainForm : Form
     private Control Empty(string text)
     {
         if (selectedProjectId is not null)
-            return new Label
+        {
+            var emptyLabel = new LabelControl
             {
                 Text = text,
                 Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = UiTheme.Muted,
-                Font = UiTheme.Body(10.5f),
-                BackColor = UiTheme.Canvas,
+                AutoSizeMode = LabelAutoSizeMode.None,
                 AccessibleName = text
             };
+            emptyLabel.Appearance.ForeColor = UiTheme.Muted;
+            emptyLabel.Appearance.Font = UiTheme.Body(10.5f);
+            emptyLabel.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+            emptyLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            emptyLabel.Appearance.Options.UseForeColor = true;
+            emptyLabel.Appearance.Options.UseFont = true;
+            emptyLabel.Appearance.Options.UseTextOptions = true;
+            return emptyLabel;
+        }
 
         var p = UiTheme.Current;
         var frame = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = p.Canvas, Padding = new Padding(24) };
@@ -921,37 +1077,54 @@ public sealed partial class MainForm : Form
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var emblem = new PictureBox
+        var emblem = new PictureEdit
         {
             Image = UiTheme.BrandEmblem(52),
             Size = new Size(56, 56),
             Anchor = AnchorStyles.None,
-            SizeMode = PictureBoxSizeMode.CenterImage,
-            BackColor = p.Surface,
             AccessibleName = "Project workspace icon"
         };
+        emblem.Properties.BorderStyle = BorderStyles.NoBorder;
+        emblem.Properties.SizeMode = PictureSizeMode.Clip;
+        emblem.Properties.ShowMenu = false;
+        emblem.Properties.ReadOnly = true;
+        emblem.Properties.Appearance.BackColor = p.Surface;
+        emblem.Properties.Appearance.Options.UseBackColor = true;
+        emblem.Properties.AppearanceReadOnly.BackColor = p.Surface;
+        emblem.Properties.AppearanceReadOnly.Options.UseBackColor = true;
         content.Controls.Add(emblem, 0, 0);
 
-        content.Controls.Add(new Label
+        var titleLbl = new LabelControl
         {
             Text = "Open your project folder",
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
-            Font = UiTheme.Heading(19),
+            AutoSizeMode = LabelAutoSizeMode.None,
             AccessibleName = "Open your project folder"
-        }, 0, 1);
+        };
+        titleLbl.Appearance.ForeColor = p.TextPrimary;
+        titleLbl.Appearance.Font = UiTheme.Heading(19);
+        titleLbl.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        titleLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        titleLbl.Appearance.Options.UseForeColor = true;
+        titleLbl.Appearance.Options.UseFont = true;
+        titleLbl.Appearance.Options.UseTextOptions = true;
+        content.Controls.Add(titleLbl, 0, 1);
 
-        content.Controls.Add(new Label
+        var subLbl = new LabelControl
         {
             Text = "Choose a repository folder to scan docs, track milestones, and prepare local AI handoff prompts.",
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = p.TextSecondary,
-            BackColor = p.Surface,
-            Font = UiTheme.Body(9.5f)
-        }, 0, 2);
+            AutoSizeMode = LabelAutoSizeMode.None
+        };
+        subLbl.Appearance.ForeColor = p.TextSecondary;
+        subLbl.Appearance.Font = UiTheme.Body(9.5f);
+        subLbl.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        subLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        subLbl.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        subLbl.Appearance.Options.UseForeColor = true;
+        subLbl.Appearance.Options.UseFont = true;
+        subLbl.Appearance.Options.UseTextOptions = true;
+        content.Controls.Add(subLbl, 0, 2);
 
         var pills = new FlowLayoutPanel
         {
@@ -961,7 +1134,7 @@ public sealed partial class MainForm : Form
             BackColor = p.Surface
         };
         var pill1 = UiTheme.Badge("Local SQLite", p.AccentSoft, p.Accent, showDot: true);
-        var pill2 = UiTheme.Badge("Markdown Scanner", p.SuccessSoft, p.Success, showDot: true);
+        var pill2 = UiTheme.Badge("DevExpress UI", p.SuccessSoft, p.Success, showDot: true);
         var pill3 = UiTheme.Badge("Offline AI Prompts", p.WarningSoft, p.Warning, showDot: true);
         pills.Controls.Add(pill1);
         pills.Controls.Add(pill2);
@@ -988,7 +1161,7 @@ public sealed partial class MainForm : Form
         var import = UiTheme.Button("Import a project", ButtonVariant.Secondary, "Import");
         import.AutoSize = false;
         import.Size = new Size(192, 42);
-        import.Click += (_, _) => tabs.SelectedTab = Page("Onboarding");
+        import.Click += (_, _) => tabs.SelectedTabPage = Page("Onboarding");
 
         actions.Controls.Add(create);
         actions.Controls.Add(import);
@@ -1004,7 +1177,7 @@ public sealed partial class MainForm : Form
         return frame;
     }
 
-    private bool Confirm(string text) => MessageBox.Show(this, text, "Confirm action",
+    private bool Confirm(string text) => XtraMessageBox.Show(this, text, "Confirm action",
         MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
 
     private sealed record ProjectChoice(Guid Id, string Name, string Lifecycle)
@@ -1012,26 +1185,17 @@ public sealed partial class MainForm : Form
         public override string ToString() => Lifecycle == "Archived" ? $"{Name} (archived)" : Name;
     }
 
-    private bool IsCurrent(TabPage page, Guid projectId) =>
-        !IsDisposed && selectedProjectId == projectId && tabs.SelectedTab == page;
+    private bool IsCurrent(XtraTabPage page, Guid projectId) =>
+        !IsDisposed && selectedProjectId == projectId && tabs.SelectedTabPage == page;
 
-    private static SplitContainer VerticalSections()
+    private static SplitContainerControl VerticalSections()
     {
-        var container = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Horizontal,
-            BackColor = UiTheme.Canvas,
-            SplitterWidth = 10,
-            SplitterDistance = 190
-        };
-        container.Panel1.BackColor = UiTheme.Canvas;
-        container.Panel2.BackColor = UiTheme.Canvas;
+        var container = UiTheme.SplitContainer(horizontalLayout: false, splitterPosition: 190);
         container.SizeChanged += (_, _) =>
         {
-            var available = container.ClientSize.Height - container.SplitterWidth;
+            var available = container.ClientSize.Height - Math.Max(6, container.SplitterBounds.Height);
             if (available >= 260)
-                container.SplitterDistance = Math.Clamp((int)(available * 0.34), 130, available - 130);
+                container.SplitterPosition = Math.Clamp((int)(available * 0.34), 130, available - 130);
         };
         return container;
     }

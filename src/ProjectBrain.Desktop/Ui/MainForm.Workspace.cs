@@ -1,4 +1,8 @@
 using System.Drawing;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraTab;
 using ProjectBrain.Application.Folders;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
@@ -30,7 +34,7 @@ public sealed partial class MainForm
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            status.Text = "Could not save the startup project preference.";
+            statusItem.Caption = "Could not save the startup project preference.";
         }
     }
 
@@ -39,7 +43,7 @@ public sealed partial class MainForm
     private async Task ChooseWorkspaceFolderAsync(Guid? attachTo)
     {
         if (openingFolder) return;
-        using var picker = new FolderBrowserDialog { Description = "Choose the root folder of your project", UseDescriptionForTitle = true };
+        using var picker = new XtraFolderBrowserDialog { Description = "Choose the root folder of your project" };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
         openingFolder = true;
         try
@@ -64,7 +68,20 @@ public sealed partial class MainForm
                 return (await services.Projects.CreateAsync(name[..Math.Min(name.Length, 120)])).Id;
             });
             await RefreshProjectsAsync();
-            tabs.SelectedTab = Page("Workspace");
+            tabs.SelectedTabPage = Page("Workspace");
+
+            // If this project has no tasks or milestones recorded yet, automatically run Smart Project Analysis
+            if (selectedProjectId is Guid linkedId)
+            {
+                var existingTasks = await services.Planning.ListTasksAsync(linkedId, 5, 0);
+                var existingMilestones = await services.Planning.ListMilestonesAsync(linkedId, 5, 0);
+                if (existingTasks.Count == 0 && existingMilestones.Count == 0)
+                {
+                    var initialScan = await GetFolderAnalysisAsync(linkedId);
+                    if (initialScan is not null && Directory.Exists(initialScan.Root))
+                        await AnalyzeFolderAsync(linkedId, initialScan, Page("Workspace"));
+                }
+            }
         }
         finally { openingFolder = false; }
     }
@@ -78,18 +95,247 @@ public sealed partial class MainForm
         return await Task.Run(() => ProjectFolderScanner.Scan(folder));
     }
 
-    private async Task AnalyzeFolderAsync(Guid id, FolderAnalysis scan, TabPage page)
+    private string? ReadPreferredOllamaModel()
     {
-        var excerpts = string.Join("\n\n", scan.DocumentExcerpts.Take(8).Select(doc =>
-            $"[{doc.Source}]\n{doc.Text[..Math.Min(doc.Text.Length, 700)]}"));
-        var input = $"Documented phase: {scan.Phase}\n{excerpts}";
-        var reviewed = ProjectBrain.Application.Prompts.SecretRiskRedactor.Redact(input, "Folder summary");
-        var answer = await services.LocalAi.AnalyzeAsync(reviewed.Value);
+        var path = Path.Combine(PreferencesDirectory, "ollama-model");
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var value = File.ReadAllText(path).Trim();
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private void SavePreferredOllamaModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return;
+        try
+        {
+            Directory.CreateDirectory(PreferencesDirectory);
+            File.WriteAllText(Path.Combine(PreferencesDirectory, "ollama-model"), model.Trim());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            statusItem.Caption = "Could not save the Ollama model preference.";
+        }
+    }
+
+    private async Task QuickSyncFromFolderAsync(Guid id, FolderAnalysis scan, XtraTabPage page)
+    {
+        var project = await services.Projects.GetAsync(id);
+        var currentPhase = await services.Phases.GetAsync(id);
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
         if (!IsCurrent(page, id)) return;
-        using var dialog = new EntryDialog("Review local AI handoff", ("Session summary", answer.Content, true));
+
+        var report = ProjectBrain.Infrastructure.AI.OllamaProjectAnalyst.BuildDeterministicReport(
+            project.Name,
+            scan,
+            existingTasks,
+            existingMilestones);
+
+        var selection = new ProjectIntelligenceSelection(
+            report,
+            report.Milestones.Where(m => m.SelectedByDefault).ToArray(),
+            report.Tasks.Where(t => t.SelectedByDefault).ToArray(),
+            report.Decisions.Where(d => d.SelectedByDefault).ToArray(),
+            UpdateProjectPurpose: string.IsNullOrWhiteSpace(project.Description) && !string.IsNullOrWhiteSpace(report.ProjectPurpose),
+            UpdateDevelopmentPhase: report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown && report.RecommendedPhase != currentPhase.Phase,
+            SaveSummaryNote: true);
+
+        var summary = await ApplyIntelligenceSelectionAsync(id, scan, selection);
+        if (IsCurrent(page, id)) await RefreshProjectsAsync();
+        XtraMessageBox.Show(this, summary, "Quick Sync Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private async Task AnalyzeFolderAsync(Guid id, FolderAnalysis scan, XtraTabPage page)
+    {
+        var project = await services.Projects.GetAsync(id);
+        var currentPhase = await services.Phases.GetAsync(id);
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
+
+        // Probe local Ollama models quickly (1.5s cap) so the dialog ALWAYS opens instantaneously
+        IReadOnlyList<string> installedModels;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            installedModels = await services.ProjectAnalyst.ListInstalledModelsAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            installedModels = [];
+        }
+
+        var preferredModel = ReadPreferredOllamaModel();
+        if (!IsCurrent(page, id)) return;
+
+        // Open immediately with fast Deep Scan results; user can apply right away OR click 'Enhance with Ollama'
+        var initialReport = await services.ProjectAnalyst.AnalyzeProjectAsync(
+            project.Name,
+            scan,
+            existingTasks,
+            existingMilestones,
+            preferredModel,
+            useLocalAi: false);
+        if (!IsCurrent(page, id)) return;
+
+        using var dialog = new ProjectIntelligenceDialog(
+            project.Name,
+            project.Description,
+            currentPhase.Phase,
+            initialReport,
+            installedModels,
+            preferredModel ?? (installedModels.Count > 0 ? installedModels[0] : null),
+            async (chosenModel, useAi) =>
+            {
+                if (!string.IsNullOrWhiteSpace(chosenModel)) SavePreferredOllamaModel(chosenModel);
+                var freshTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+                var freshMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(id, 100, offset));
+                return await services.ProjectAnalyst.AnalyzeProjectAsync(project.Name, scan, freshTasks, freshMilestones, chosenModel, useAi);
+            });
+
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        await services.Knowledge.CreateKnowledgeAsync(id, "Note / AI handoff", dialog.Value("Session summary"));
-        if (IsCurrent(page, id)) await RefreshCurrentPageAsync();
+        if (!string.IsNullOrWhiteSpace(dialog.SelectedModel))
+            SavePreferredOllamaModel(dialog.SelectedModel);
+
+        var selection = dialog.BuildSelection();
+        var summary = await ApplyIntelligenceSelectionAsync(id, scan, selection);
+        if (IsCurrent(page, id)) await RefreshProjectsAsync();
+        XtraMessageBox.Show(this, summary, "Project Intelligence Applied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private async Task<string> ApplyIntelligenceSelectionAsync(Guid projectId, FolderAnalysis scan, ProjectIntelligenceSelection selection)
+    {
+        var project = await services.Projects.GetAsync(projectId);
+        var purposeUpdated = false;
+        if (selection.UpdateProjectPurpose && !string.IsNullOrWhiteSpace(selection.Report.ProjectPurpose))
+        {
+            project = await services.Projects.UpdateDetailsAsync(projectId, project.Revision, project.Name, selection.Report.ProjectPurpose);
+            purposeUpdated = true;
+        }
+        if (project.Lifecycle == ProjectBrain.Domain.Projects.ProjectLifecycle.Planned &&
+            (selection.SelectedTasks.Count > 0 || selection.SelectedMilestones.Count > 0))
+        {
+            project = await services.Projects.ChangeLifecycleAsync(projectId, project.Revision, ProjectBrain.Domain.Projects.ProjectLifecycle.Active);
+        }
+
+        // 1. Create selected Milestones and index all project milestones by title
+        var existingMilestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
+        var milestoneMap = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existingMs in existingMilestones)
+            milestoneMap[existingMs.Title] = existingMs.Id;
+
+        var createdMilestones = 0;
+        foreach (var ms in selection.SelectedMilestones)
+        {
+            if (milestoneMap.ContainsKey(ms.Title)) continue;
+            var createdMs = await services.Planning.CreateMilestoneAsync(projectId, ms.Title, ms.Description);
+            if (ms.Status == ProjectBrain.Domain.Planning.MilestoneStatus.InProgress)
+                await services.Planning.ChangeMilestoneStatusAsync(projectId, createdMs.Id, createdMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.InProgress);
+            else if (ms.Status == ProjectBrain.Domain.Planning.MilestoneStatus.Completed)
+            {
+                var inProgressMs = await services.Planning.ChangeMilestoneStatusAsync(projectId, createdMs.Id, createdMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.InProgress);
+                await services.Planning.ChangeMilestoneStatusAsync(projectId, inProgressMs.Id, inProgressMs.Revision, ProjectBrain.Domain.Planning.MilestoneStatus.Completed);
+            }
+            milestoneMap[createdMs.Title] = createdMs.Id;
+            createdMilestones++;
+        }
+
+        // 2. Create selected Tasks and link them to matching milestones
+        var existingTasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var createdTasks = 0;
+        foreach (var item in selection.SelectedTasks)
+        {
+            if (existingTasks.Any(t => string.Equals(t.Title, item.Title, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            Guid? milestoneId = null;
+            if (!string.IsNullOrWhiteSpace(item.MilestoneTitle) && milestoneMap.TryGetValue(item.MilestoneTitle, out var exactMsId))
+                milestoneId = exactMsId;
+            else if (!string.IsNullOrWhiteSpace(item.MilestoneTitle))
+            {
+                var partial = milestoneMap.FirstOrDefault(kv =>
+                    kv.Key.Contains(item.MilestoneTitle, StringComparison.OrdinalIgnoreCase) ||
+                    item.MilestoneTitle.Contains(kv.Key, StringComparison.OrdinalIgnoreCase));
+                if (partial.Value != Guid.Empty) milestoneId = partial.Value;
+            }
+
+            var description = $"{item.Description}\nSource: {item.Source}";
+            var created = await services.Planning.CreateTaskAsync(projectId, item.Title, description, item.Priority, milestoneId: milestoneId);
+
+            if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Current)
+            {
+                await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+            }
+            else if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Completed)
+            {
+                var inProgress = await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.InProgress, null);
+                await services.Planning.ChangeTaskStatusAsync(projectId, inProgress.Id, inProgress.Revision, ProjectBrain.Domain.Planning.TaskStatus.Completed, null);
+            }
+            else if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Blocked)
+            {
+                var reason = string.IsNullOrWhiteSpace(item.Description) ? $"Blocked ({item.Source})" : item.Description;
+                await services.Planning.ChangeTaskStatusAsync(projectId, created.Id, created.Revision, ProjectBrain.Domain.Planning.TaskStatus.Blocked, reason);
+            }
+
+            createdTasks++;
+        }
+
+        // 3. Update Development Phase step-by-step
+        var phaseUpdated = false;
+        if (selection.UpdateDevelopmentPhase && selection.Report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown)
+        {
+            var phaseState = await services.Phases.GetAsync(projectId);
+            var target = selection.Report.RecommendedPhase;
+            while (phaseState.Phase != target)
+            {
+                var step = target > phaseState.Phase
+                    ? (ProjectBrain.Domain.Projects.ProjectDevelopmentPhase)((int)phaseState.Phase + 1)
+                    : (ProjectBrain.Domain.Projects.ProjectDevelopmentPhase)((int)phaseState.Phase - 1);
+                phaseState = await services.Phases.ChangeAsync(projectId, phaseState.Revision, step);
+                phaseUpdated = true;
+            }
+        }
+
+        // 4. Create selected Technical Decisions (and mark adopted ones Accepted so Project Brief surfaces them)
+        var createdDecisions = 0;
+        foreach (var decision in selection.SelectedDecisions)
+        {
+            var createdDec = await services.Knowledge.CreateDecisionAsync(
+                projectId,
+                decision.Title,
+                decision.Context,
+                decision.Rationale,
+                "Extracted from repository documentation and codebase analysis.",
+                $"Source: {decision.Source}");
+            if (decision.AcceptOnSync)
+                await services.Knowledge.ChangeDecisionStatusAsync(projectId, createdDec.Id, createdDec.Revision, ProjectBrain.Domain.Knowledge.DecisionStatus.Accepted);
+            createdDecisions++;
+        }
+
+        // 5. Save Executive Summary & Codebase Architecture Overview Note
+        if (selection.SaveSummaryNote && !string.IsNullOrWhiteSpace(selection.Report.ExecutiveSummary))
+        {
+            var modulesSummary = scan.Modules.Count > 0
+                ? "\nModules:\n" + string.Join("\n", scan.Modules.Take(6).Select(m => $"- {m.Name} ({m.RootPath}, {m.FileCount} files)"))
+                : string.Empty;
+            var noteBody = $"{selection.Report.ExecutiveSummary}\n\n" +
+                $"Provider: {selection.Report.Provider} ({selection.Report.Model})\n" +
+                $"Recommended phase: {selection.Report.RecommendedPhase} — {selection.Report.PhaseReason}\n" +
+                (selection.Report.TechStack.Count > 0 ? $"Tech stack: {string.Join(", ", selection.Report.TechStack)}" : string.Empty) +
+                modulesSummary;
+            await services.Knowledge.CreateKnowledgeAsync(projectId, "Note / AI Project Intelligence", noteBody);
+        }
+
+        return $"Synced project intelligence:\n" +
+            $"• Project purpose: {(purposeUpdated ? "updated" : "unchanged")}\n" +
+            $"• {createdMilestones} milestone(s) added\n" +
+            $"• {createdTasks} task(s) added to your board\n" +
+            $"• {createdDecisions} technical decision(s) recorded\n" +
+            $"• Development phase: {(phaseUpdated ? $"updated to {selection.Report.RecommendedPhase}" : "unchanged")}\n" +
+            $"• Architecture & summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
     }
 
     private async Task CaptureMemoryAsync(Guid projectId, bool conversation)
@@ -107,7 +353,7 @@ public sealed partial class MainForm
                 await services.Knowledge.CreateKnowledgeAsync(projectId, prefix + title, body);
                 break;
             }
-            MessageBox.Show(this, $"Enter a title of 1 to {160 - prefix.Length} characters and up to 12,000 characters of content.",
+            XtraMessageBox.Show(this, $"Enter a title of 1 to {160 - prefix.Length} characters and up to 12,000 characters of content.",
                 "Review entry", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         if (selectedProjectId == projectId) await RefreshCurrentPageAsync();
@@ -148,26 +394,39 @@ public sealed partial class MainForm
         repoLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         repoLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         repoLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        repoLayout.Controls.Add(new PictureBox
+
+        var folderPic = new PictureEdit
         {
             Image = UiTheme.IconImage("Projects", scan is null ? p.TextMuted : p.Accent, 16),
             Dock = DockStyle.Fill,
-            SizeMode = PictureBoxSizeMode.CenterImage,
-            BackColor = p.SurfaceElevated,
             Margin = Padding.Empty
-        }, 0, 0);
-        repoLayout.Controls.Add(new Label
+        };
+        folderPic.Properties.BorderStyle = BorderStyles.NoBorder;
+        folderPic.Properties.SizeMode = PictureSizeMode.Clip;
+        folderPic.Properties.ShowMenu = false;
+        folderPic.Properties.ReadOnly = true;
+        folderPic.Properties.Appearance.BackColor = p.SurfaceElevated;
+        folderPic.Properties.Appearance.Options.UseBackColor = true;
+        folderPic.Properties.AppearanceReadOnly.BackColor = p.SurfaceElevated;
+        folderPic.Properties.AppearanceReadOnly.Options.UseBackColor = true;
+        repoLayout.Controls.Add(folderPic, 0, 0);
+
+        var repoPathLabel = new LabelControl
         {
             Text = scan is null ? "No repository folder linked yet — link a folder to scan docs and tasks." : scan.Root,
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true,
-            UseMnemonic = false,
-            Font = scan is null ? UiTheme.Body(9f) : UiTheme.Mono(8.5f),
-            ForeColor = scan is null ? p.TextSecondary : p.TextPrimary,
-            BackColor = p.SurfaceElevated,
+            AutoSizeMode = LabelAutoSizeMode.None,
             Margin = new Padding(6, 0, 8, 0)
-        }, 1, 0);
+        };
+        repoPathLabel.Appearance.Font = scan is null ? UiTheme.Body(9f) : UiTheme.Mono(8.5f);
+        repoPathLabel.Appearance.ForeColor = scan is null ? p.TextSecondary : p.TextPrimary;
+        repoPathLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        repoPathLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        repoPathLabel.Appearance.Options.UseFont = true;
+        repoPathLabel.Appearance.Options.UseForeColor = true;
+        repoPathLabel.Appearance.Options.UseTextOptions = true;
+        repoLayout.Controls.Add(repoPathLabel, 1, 0);
+
         var repoBadges = new FlowLayoutPanel
         {
             AutoSize = true,
@@ -178,9 +437,12 @@ public sealed partial class MainForm
         };
         if (scan is not null)
         {
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.Paths.Length} files", p.AccentSoft, p.Accent));
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.DocumentExcerpts.Count} docs", p.InfoSoft, p.Info));
-            repoBadges.Controls.Add(UiTheme.Badge($"{scan.NextSteps.Length} next steps", p.SuccessSoft, p.Success));
+            if (scan.Git.IsGitRepository)
+                repoBadges.Controls.Add(UiTheme.Badge($"git: {scan.Git.Branch}", p.InfoSoft, p.Info, showDot: true));
+            repoBadges.Controls.Add(UiTheme.Badge($"{scan.CompletedItems.Count} done", p.SuccessSoft, p.Success));
+            if (scan.CurrentItems.Count > 0 || scan.Git.PendingChangeCount > 0)
+                repoBadges.Controls.Add(UiTheme.Badge($"{scan.CurrentItems.Count + scan.Git.PendingChangeCount} active", p.WarningSoft, p.Warning));
+            repoBadges.Controls.Add(UiTheme.Badge($"{scan.NextSteps.Length} next", p.AccentSoft, p.Accent));
         }
         else
         {
@@ -197,8 +459,8 @@ public sealed partial class MainForm
             actions.Controls.Add(Action("Link this project", () => RunAsync(() => ChooseWorkspaceFolderAsync(id)), ButtonVariant.Primary, "Link"));
         else
             actions.Controls.Add(Action("Rescan", () => RunAsync(ShowWorkspaceAsync), ButtonVariant.Secondary, "Refresh"));
-        if (scan?.DocumentExcerpts.Count > 0)
-            actions.Controls.Add(Action("Analyze with Ollama", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            actions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
         actions.Controls.Add(Action("Add note", () => RunAsync(() => CaptureMemoryAsync(id, false)), ButtonVariant.Secondary, "Add"));
         actions.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(id, true)), ButtonVariant.Secondary, "Conversation"));
         root.Controls.Add(actions, 0, 1);
@@ -231,15 +493,16 @@ public sealed partial class MainForm
             BackColor = p.Surface,
             Margin = new Padding(0, 0, 0, 8)
         };
-        focusHeader.Controls.Add(new Label
+        var nextTaskHeading = new LabelControl
         {
             Text = "Next task",
-            AutoSize = true,
-            Font = UiTheme.Heading(12.5f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
             Margin = new Padding(0, 2, 10, 0)
-        });
+        };
+        nextTaskHeading.Appearance.Font = UiTheme.Heading(12.5f);
+        nextTaskHeading.Appearance.ForeColor = p.TextPrimary;
+        nextTaskHeading.Appearance.Options.UseFont = true;
+        nextTaskHeading.Appearance.Options.UseForeColor = true;
+        focusHeader.Controls.Add(nextTaskHeading);
         focusHeader.Controls.Add(UiTheme.Badge($"Phase: {dashboard.DevelopmentPhase}", p.AccentSoft, p.Accent, showDot: true));
         focusLayout.Controls.Add(focusHeader, 0, 0);
 
@@ -255,25 +518,23 @@ public sealed partial class MainForm
         actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        var choices = new ModernComboBox { AccessibleName = "Recommended task", DropDownWidth = 520 };
+        var choices = UiTheme.ComboBox("Recommended task", dropDownWidth: 520);
+        choices.Dock = DockStyle.Fill;
+        choices.Margin = new Padding(0, 2, 10, 2);
         foreach (var title in dashboard.NextActions.Select(action => action.Title)
             .Concat(scan?.NextSteps.Select(step => step.Text) ?? []).Distinct(StringComparer.OrdinalIgnoreCase))
-            choices.Items.Add(title);
-        if (choices.Items.Count > 0) choices.SelectedIndex = 0;
-        else choices.Items.Add("Choose a task or enter an objective in Codex prompts.");
+            choices.Properties.Items.Add(title);
+        if (choices.Properties.Items.Count > 0) choices.SelectedIndex = 0;
+        else choices.Properties.Items.Add("Choose a task or enter an objective in Codex prompts.");
         if (choices.SelectedIndex < 0) choices.SelectedIndex = 0;
-
-        var choicesFrame = UiTheme.ComboFrame(choices);
-        choicesFrame.Dock = DockStyle.Fill;
-        choicesFrame.Margin = new Padding(0, 2, 10, 2);
-        actionRow.Controls.Add(choicesFrame, 0, 0);
+        actionRow.Controls.Add(choices, 0, 0);
 
         var draft = UiTheme.Button("Draft Codex prompt", ButtonVariant.Primary, "Prompt");
         draft.Margin = new Padding(0, 2, 8, 2);
         draft.Click += (_, _) =>
         {
             requestedPrompt = (id, choices.SelectedItem?.ToString() ?? "");
-            tabs.SelectedTab = Page("Prompt generator");
+            tabs.SelectedTabPage = Page("Prompt generator");
         };
         actionRow.Controls.Add(draft, 1, 0);
 
@@ -293,16 +554,18 @@ public sealed partial class MainForm
 
         if (scan is not null)
         {
-            var hints = new Label
+            var hints = new LabelControl
             {
-                AutoSize = true,
+                AutoSizeMode = LabelAutoSizeMode.Vertical,
+                Width = 760,
                 MaximumSize = new Size(920, 0),
-                AutoEllipsis = true,
-                Font = UiTheme.Mono(8.5f),
-                ForeColor = p.TextMuted,
-                BackColor = p.Surface,
+                UseMnemonic = false,
                 Margin = new Padding(2, 8, 0, 0)
             };
+            hints.Appearance.Font = UiTheme.Mono(8.5f);
+            hints.Appearance.ForeColor = p.TextMuted;
+            hints.Appearance.Options.UseFont = true;
+            hints.Appearance.Options.UseForeColor = true;
             void UpdateHints()
             {
                 var task = choices.SelectedItem?.ToString() ?? "";
@@ -319,45 +582,51 @@ public sealed partial class MainForm
         focus.Controls.Add(focusLayout);
         root.Controls.Add(focus, 0, 2);
 
-        // 4. Modern underlined sub-tabs
-        var details = new ModernSubTabs { Dock = DockStyle.Fill, AccessibleName = "Workspace details" };
+        // 4. DevExpress XtraTabControl sub-tabs
+        var details = UiTheme.SubTabs();
+        details.Dock = DockStyle.Fill;
+        details.AccessibleName = "Workspace details";
+
         var lastNotes = notes.OrderByDescending(n => n.UpdatedAtUtc).Take(4)
-            .Select(n => $"{n.Title}\n{n.Content[..Math.Min(n.Content.Length, 500)]}");
-        var resume = $"Tracked phase:      {dashboard.DevelopmentPhase}\nDocumented phase:   {scan?.Phase ?? "Folder not linked"}\n\n" +
-            $"RECENT NOTES AND CONVERSATIONS\n{string.Join("\n\n", lastNotes.DefaultIfEmpty("Add a session note to record where you stopped."))}\n\n" +
-            $"RECENT ACTIVITY\n{string.Join("\n", dashboard.RecentActivity.Take(6).Select(a => $"{UiTheme.FormatTimestamp(a.OccurredAtUtc)}   ·   {a.Summary}"))}";
+            .Select(n => $"{n.Title}\r\n{n.Content[..Math.Min(n.Content.Length, 500)]}");
+        var resume = $"Tracked phase:      {dashboard.DevelopmentPhase}\r\nDocumented phase:   {scan?.Phase ?? "Folder not linked"}\r\n\r\n" +
+            $"RECENT NOTES AND CONVERSATIONS\r\n{string.Join("\r\n\r\n", lastNotes.DefaultIfEmpty("Add a session note to record where you stopped."))}\r\n\r\n" +
+            $"RECENT ACTIVITY\r\n{string.Join("\r\n", dashboard.RecentActivity.Take(6).Select(a => $"{UiTheme.FormatTimestamp(a.OccurredAtUtc)}   ·   {a.Summary}"))}";
         AddDetails("Resume", resume);
 
         if (scan is not null)
         {
-            var warnings = string.Join("\n", scan.Warnings);
-            AddDetails("Requirements", string.Join("\n\n", scan.Requirements.Select(r => $"•  {r.Text}\n   {r.Source}").DefaultIfEmpty("No explicit requirements found in scanned Markdown documents.")));
-            AddDetails("Next steps", string.Join("\n\n", scan.NextSteps.Select(r => $"•  {r.Text}\n   {r.Source}").DefaultIfEmpty("Record a task in Tasks & milestones.")));
+            var warnings = string.Join("\r\n", scan.Warnings);
+            var activeLines = scan.CurrentItems.Select(r => $"•  [Active] {r.Text}\r\n   {r.Source}")
+                .Concat(scan.BlockedItems.Select(r => $"•  [Blocked/Risk] {r.Text}\r\n   {r.Source}"))
+                .Concat(scan.Git.ModifiedFiles.Select(f => $"•  [Git Modified] {f}"))
+                .Concat(scan.Git.UntrackedFiles.Select(f => $"•  [Git New] {f}"));
+            AddDetails($"Active & Git ({scan.CurrentItems.Count + scan.Git.PendingChangeCount})",
+                string.Join("\r\n\r\n", activeLines.DefaultIfEmpty("No active or uncommitted changes detected.")));
+
+            var doneLines = scan.CompletedItems.Select(r => $"✓  {r.Text}\r\n   {r.Source}")
+                .Concat(scan.Git.RecentCommits.Select(c => $"✓  [{c.Hash} · {c.Date}] {c.Subject}"));
+            AddDetails($"Done ({scan.CompletedItems.Count + scan.Git.RecentCommits.Count})",
+                string.Join("\r\n\r\n", doneLines.DefaultIfEmpty("No completed items or recent commits found yet.")));
+
+            AddDetails("Requirements", string.Join("\r\n\r\n", scan.Requirements.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("No explicit requirements found in scanned Markdown documents.")));
+            AddDetails("Next steps", string.Join("\r\n\r\n", scan.NextSteps.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("Record a task in Tasks & milestones.")));
 
             var filesRoot = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
             filesRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             filesRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-            var filePicker = new ModernComboBox { AccessibleName = "Project file" };
-            filePicker.Items.AddRange(scan.Paths);
-            var filePickerFrame = UiTheme.ComboFrame(filePicker);
-            filePickerFrame.Dock = DockStyle.Fill;
-            filePickerFrame.Margin = new Padding(0, 0, 0, 8);
+            var filePicker = UiTheme.ComboBox("Project file");
+            filePicker.Dock = DockStyle.Fill;
+            filePicker.Margin = new Padding(0, 0, 0, 8);
+            filePicker.Properties.Items.AddRange(scan.Paths);
 
-            var preview = new RichTextBox
-            {
-                Dock = DockStyle.Fill,
-                ReadOnly = true,
-                DetectUrls = false,
-                BorderStyle = BorderStyle.None,
-                BackColor = p.InputBack,
-                ForeColor = p.TextPrimary,
-                Font = UiTheme.Mono(9.5f),
-                AccessibleName = "Project file preview",
-                Text = "Select a project file above to preview its contents."
-            };
-            var previewFrame = UiTheme.RichTextFrame(preview);
-            previewFrame.Dock = DockStyle.Fill;
+            var preview = UiTheme.MemoInput(
+                text: "Select a project file above to preview its contents.",
+                readOnly: true,
+                monospace: true);
+            preview.Dock = DockStyle.Fill;
+            preview.AccessibleName = "Project file preview";
 
             filePicker.SelectedIndexChanged += async (_, _) =>
             {
@@ -368,8 +637,8 @@ public sealed partial class MainForm
                 if (!preview.IsDisposed && Equals(filePicker.SelectedItem, file)) preview.Text = content;
             };
 
-            filesRoot.Controls.Add(filePickerFrame, 0, 0);
-            filesRoot.Controls.Add(previewFrame, 0, 1);
+            filesRoot.Controls.Add(filePicker, 0, 0);
+            filesRoot.Controls.Add(preview, 0, 1);
             details.AddTab($"Files ({scan.Paths.Length})", filesRoot, new Padding(14));
 
             if (warnings.Length > 0) AddDetails("Scan notices", warnings);
@@ -380,35 +649,13 @@ public sealed partial class MainForm
 
         void AddDetails(string name, string text)
         {
-            var box = new RichTextBox
-            {
-                Dock = DockStyle.Fill,
-                BorderStyle = BorderStyle.None,
-                BackColor = p.Surface,
-                ForeColor = p.TextPrimary,
-                ReadOnly = true,
-                Text = text,
-                DetectUrls = false,
-                Font = UiTheme.Body(10f),
-                AccessibleName = name
-            };
-            NativeWindowChrome.ApplyDarkScrollbars(box, p.Mode);
-            FormatRichHeadings(box, "RECENT NOTES AND CONVERSATIONS", "RECENT ACTIVITY");
+            var box = UiTheme.MemoInput(text: text, readOnly: true, monospace: false);
+            box.Dock = DockStyle.Fill;
+            box.Properties.BorderStyle = BorderStyles.NoBorder;
+            box.Properties.AppearanceReadOnly.BackColor = p.Surface;
+            box.Properties.Appearance.BackColor = p.Surface;
+            box.AccessibleName = name;
             details.AddTab(name, box, new Padding(16));
         }
-    }
-
-    private static void FormatRichHeadings(RichTextBox box, params string[] headings)
-    {
-        var p = UiTheme.Current;
-        foreach (var heading in headings)
-        {
-            var index = box.Text.IndexOf(heading, StringComparison.Ordinal);
-            if (index < 0) continue;
-            box.Select(index, heading.Length);
-            box.SelectionColor = p.Accent;
-            box.SelectionFont = UiTheme.Body(8.5f, FontStyle.Bold);
-        }
-        box.Select(0, 0);
     }
 }

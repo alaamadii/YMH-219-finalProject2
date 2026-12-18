@@ -1,14 +1,18 @@
 using System.Drawing;
 using System.Drawing.Text;
 using System.Globalization;
+using DevExpress.LookAndFeel;
+using DevExpress.UserSkins;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
 using ProjectBrain.Desktop.Ui.Controls;
 using ProjectBrain.Desktop.Ui.Theming;
 
 namespace ProjectBrain.Desktop.Ui;
 
 /// <summary>
-/// Centralized presentation design system bridging semantic palettes, vector iconography,
-/// typography, and the DevExpress-switchable <see cref="IUiControlFactory"/>.
+/// Centralized presentation design system bridging semantic AxiomNode palettes, DevExpress
+/// LookAndFeel skins, vector iconography, typography, and the swappable <see cref="IUiControlFactory"/>.
 /// </summary>
 internal static class UiTheme
 {
@@ -22,8 +26,9 @@ internal static class UiTheme
             : "Consolas";
 
     private static ThemeMode activeMode = ThemeMode.Dark;
+    private static bool devExpressInitialized;
 
-    public static IUiControlFactory Controls { get; set; } = new ModernWinFormsControlFactory();
+    public static IUiControlFactory Controls { get; set; } = new DevExpressUiControlFactory();
 
     public static ThemeMode Mode => activeMode;
 
@@ -31,14 +36,44 @@ internal static class UiTheme
         ? ThemePalette.HighContrast
         : activeMode == ThemeMode.Dark ? ThemePalette.Dark : ThemePalette.Light;
 
+    /// <summary>
+    /// Registers DevExpress vector skins, configures Fluent scrollbars and DPI-aware settings,
+    /// and synchronizes the active DevExpress LookAndFeel skin with the current theme mode.
+    /// </summary>
+    public static void InitializeDevExpress()
+    {
+        if (!devExpressInitialized)
+        {
+            BonusSkins.Register();
+            WindowsFormsSettings.SetDPIAware();
+            WindowsFormsSettings.DefaultFont = Body();
+            WindowsFormsSettings.ScrollUIMode = ScrollUIMode.Fluent;
+            XtraMessageBox.AllowCustomLookAndFeel = true;
+            devExpressInitialized = true;
+        }
+
+        ApplyDevExpressSkin(activeMode);
+    }
+
+    public static void ApplyDevExpressSkin(ThemeMode mode)
+    {
+        if (SystemInformation.HighContrast) return;
+        if (mode == ThemeMode.Dark)
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Darkness);
+        else
+            UserLookAndFeel.Default.SetSkinStyle(SkinStyle.WXI, SkinSvgPalette.WXI.Default);
+    }
+
     public static void SetTheme(ThemeMode mode)
     {
         activeMode = mode;
+        ApplyDevExpressSkin(activeMode);
     }
 
     public static ThemeMode ToggleTheme()
     {
         activeMode = activeMode == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+        ApplyDevExpressSkin(activeMode);
         return activeMode;
     }
 
@@ -105,26 +140,33 @@ internal static class UiTheme
         return ButtonVariant.Secondary;
     }
 
-    public static Panel Card(Padding? padding = null, Color? accentStripe = null, bool elevated = false) =>
+    public static PanelControl Card(Padding? padding = null, Color? accentStripe = null, bool elevated = false) =>
         Controls.CreateCard(padding, accentStripe, elevated);
 
-    public static Button Button(string text, bool primary = false, string? icon = null) =>
-        Controls.CreateButton(text, InferVariant(text, primary), icon ?? ActionIcon(text));
+    public static DevExpressButton Button(string text, bool primary = false, string? icon = null, bool compact = false) =>
+        Controls.CreateButton(text, InferVariant(text, primary), icon ?? ActionIcon(text), compact);
 
-    public static Button Button(string text, ButtonVariant variant, string? icon = null) =>
-        Controls.CreateButton(text, variant, icon ?? ActionIcon(text));
+    public static DevExpressButton Button(string text, ButtonVariant variant, string? icon = null, bool compact = false) =>
+        Controls.CreateButton(text, variant, icon ?? ActionIcon(text), compact);
 
-    public static Label Badge(string text, Color background, Color? foreground = null, bool showDot = false) =>
+    public static DevExpressBadge Badge(string text, Color background, Color? foreground = null, bool showDot = false) =>
         Controls.CreateBadge(text, foreground ?? Current.TextPrimary, background, showDot);
 
-    public static DataGridView Grid() => Controls.CreateDataGrid();
+    public static GridControl Grid() => Controls.CreateDataGrid();
 
-    public static Control InputFrame(TextBox box, string? leadingIcon = null) =>
-        Controls.CreateTextBoxFrame(box, leadingIcon);
+    public static TextEdit TextInput(string? text = null, string? placeholder = null, string? leadingIcon = null, bool password = false, bool readOnly = false) =>
+        Controls.CreateTextEdit(text, placeholder, leadingIcon, password, readOnly);
 
-    public static Control RichTextFrame(RichTextBox box) => Controls.CreateRichTextFrame(box);
+    public static MemoEdit MemoInput(string? text = null, string? placeholder = null, bool readOnly = false, bool monospace = false) =>
+        Controls.CreateMemoEdit(text, placeholder, readOnly, monospace);
 
-    public static Control ComboFrame(ComboBox combo) => Controls.CreateComboBoxFrame(combo);
+    public static ComboBoxEdit ComboBox(string? accessibleName = null, int dropDownWidth = 0) =>
+        Controls.CreateComboBox(accessibleName, dropDownWidth);
+
+    public static SplitContainerControl SplitContainer(bool horizontalLayout, int splitterPosition) =>
+        Controls.CreateSplitContainer(horizontalLayout, splitterPosition);
+
+    public static DevExpressSubTabs SubTabs() => Controls.CreateSubTabs();
 
     public static void ApplyWindowChrome(Form form)
     {
@@ -138,6 +180,15 @@ internal static class UiTheme
 
     public static string FormatDate(DateTimeOffset utc) =>
         utc.ToLocalTime().ToString("MMM dd, yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>Normalizes LF/CR line endings to Windows CRLF so DevExpress MemoEdit renders every line break cleanly.</summary>
+    public static string NormalizeLineEndings(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        return value.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+    }
 
     public static Color ResolveBackColor(Control? parent, Color fallback)
     {

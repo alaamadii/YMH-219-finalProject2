@@ -23,15 +23,57 @@ jobs:
           dotnet-version: "10.0.x"
       - name: Restore local tools
         run: dotnet tool restore
+      - name: Configure DevExpress NuGet source when secret is available
+        shell: pwsh
+        env:
+          DEVEXPRESS_NUGET_URL: ${{ secrets.DEVEXPRESS_NUGET_URL }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:DEVEXPRESS_NUGET_URL)) {
+            dotnet nuget add source $env:DEVEXPRESS_NUGET_URL --name DevExpressCI
+            "HAS_DEVEXPRESS=true" | Out-File -FilePath $env:GITHUB_ENV -Append
+          } else {
+            Write-Host "DEVEXPRESS_NUGET_URL secret not configured; verifying backend projects in cloud CI (DevExpress Desktop verified locally)."
+            "HAS_DEVEXPRESS=false" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
       - name: Restore
-        run: dotnet restore ProjectBrainLite.slnx
+        shell: pwsh
+        run: |
+          if ($env:HAS_DEVEXPRESS -eq "true") {
+            dotnet restore ProjectBrainLite.slnx
+          } else {
+            dotnet restore tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj
+          }
       - name: Build
-        run: dotnet build ProjectBrainLite.slnx --no-restore --configuration Release
+        shell: pwsh
+        run: |
+          if ($env:HAS_DEVEXPRESS -eq "true") {
+            dotnet build ProjectBrainLite.slnx --no-restore --configuration Release
+          } else {
+            dotnet build tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj --no-restore --configuration Release
+          }
       - name: Test
-        run: dotnet test ProjectBrainLite.slnx --no-build --configuration Release --logger "console;verbosity=normal"
+        shell: pwsh
+        run: |
+          if ($env:HAS_DEVEXPRESS -eq "true") {
+            dotnet test ProjectBrainLite.slnx --no-build --configuration Release --logger "console;verbosity=normal"
+          } else {
+            dotnet test tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+          }
       - name: Verify formatting
-        run: dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
+        shell: pwsh
+        run: |
+          if ($env:HAS_DEVEXPRESS -eq "true") {
+            dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
+          } else {
+            dotnet format tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj --verify-no-changes --no-restore
+          }
       - name: Verify migration model parity
         run: dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
       - name: Audit NuGet dependencies
-        run: dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
+        shell: pwsh
+        run: |
+          if ($env:HAS_DEVEXPRESS -eq "true") {
+            dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
+          } else {
+            dotnet list tests/ProjectBrain.Tests/ProjectBrain.Tests.csproj package --vulnerable --include-transitive --no-restore
+          }

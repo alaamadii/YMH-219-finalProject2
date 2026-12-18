@@ -1,6 +1,10 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
+using DevExpress.LookAndFeel;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using ProjectBrain.Application.Dashboard;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
@@ -39,11 +43,11 @@ public sealed partial class MainForm
         else
             dashboardActions.Controls.Add(VisualProjectButton("View scanned files", () =>
             {
-                tabs.SelectedTab = Page("Workspace");
+                tabs.SelectedTabPage = Page("Workspace");
                 return Task.CompletedTask;
             }, ButtonVariant.Secondary, "Open"));
-        if (scan?.DocumentExcerpts.Count > 0)
-            dashboardActions.Controls.Add(VisualProjectButton("Analyze with Ollama", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            dashboardActions.Controls.Add(VisualProjectButton("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
         dashboardActions.Controls.Add(VisualProjectButton("Add task", NavigateToPlanningAsync, ButtonVariant.Primary, "Add"));
         root.Controls.Add(dashboardActions);
 
@@ -63,15 +67,16 @@ public sealed partial class MainForm
             BackColor = p.Surface,
             Margin = new Padding(0, 0, 0, 6)
         };
-        headerRow.Controls.Add(new Label
+        var projectTitle = new LabelControl
         {
             Text = dashboard.Project.Name,
-            AutoSize = true,
-            Font = UiTheme.Heading(16f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
             Margin = new Padding(0, 0, 10, 0)
-        });
+        };
+        projectTitle.Appearance.Font = UiTheme.Heading(16f);
+        projectTitle.Appearance.ForeColor = p.TextPrimary;
+        projectTitle.Appearance.Options.UseFont = true;
+        projectTitle.Appearance.Options.UseForeColor = true;
+        headerRow.Controls.Add(projectTitle);
         headerRow.Controls.Add(UiTheme.Badge($"{dashboard.DevelopmentPhase} phase", p.AccentSoft, p.Accent, showDot: true));
         var isArchived = dashboard.Project.Lifecycle == ProjectLifecycle.Archived;
         headerRow.Controls.Add(UiTheme.Badge(dashboard.Project.Lifecycle.ToString(),
@@ -93,12 +98,21 @@ public sealed partial class MainForm
 
         var completion = dashboard.Progress?.CompletionPercent;
         var percentValue = completion.HasValue ? (int)Math.Clamp(completion.Value, 0, 100) : 0;
-        var progressRow = new Panel { Height = 16, Width = 360, BackColor = p.Surface, Margin = new Padding(0, 8, 0, 6) };
+        var progressRow = CreateFlatPanel(p.Surface, Padding.Empty);
+        progressRow.Height = 16;
+        progressRow.Width = 360;
+        progressRow.Margin = new Padding(0, 8, 0, 6);
         var progressBar = UiTheme.Controls.CreateProgressBar(percentValue);
         progressBar.Dock = DockStyle.Fill;
         progressRow.Controls.Add(progressBar);
         summaryBody.Controls.Add(progressRow);
-        summaryBody.SizeChanged += (_, _) => progressRow.Width = Math.Max(140, summaryBody.ClientSize.Width - 16);
+        summaryBody.SizeChanged += (_, _) =>
+        {
+            var innerW = Math.Max(180, summaryBody.ClientSize.Width - 16);
+            progressRow.Width = innerW;
+            foreach (var lbl in summaryBody.Controls.OfType<LabelControl>())
+                lbl.Width = innerW;
+        };
 
         summaryBody.Controls.Add(VisualProjectLabel(completion.HasValue
             ? $"{completion.Value:0.##}% task completion   ·   {dashboard.Milestones.Completed}/{dashboard.Milestones.Total} milestones completed"
@@ -125,43 +139,50 @@ public sealed partial class MainForm
         recBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         recBody.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
 
-        recBody.Controls.Add(new Label
-        {
-            Text = "RECOMMENDED NEXT STEP",
-            Dock = DockStyle.Fill,
-            Font = UiTheme.Body(8f, FontStyle.Bold),
-            ForeColor = p.AiAccent,
-            BackColor = p.SurfaceElevated
-        }, 0, 0);
+        var recEyebrow = new LabelControl { Text = "RECOMMENDED NEXT STEP", Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        recEyebrow.Appearance.Font = UiTheme.Body(8f, FontStyle.Bold);
+        recEyebrow.Appearance.ForeColor = p.AiAccent;
+        recEyebrow.Appearance.Options.UseFont = true;
+        recEyebrow.Appearance.Options.UseForeColor = true;
+        recBody.Controls.Add(recEyebrow, 0, 0);
 
         var next = dashboard.NextActions.Count > 0 ? dashboard.NextActions[0] : null;
         var suggestion = scan?.NextSteps.FirstOrDefault();
-        recBody.Controls.Add(new Label
+        var recTitle = new LabelControl
         {
             Text = next?.Title ?? suggestion?.Text ?? "No recommended task yet",
-            AutoSize = true,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Width = 360,
             MaximumSize = new Size(420, 0),
-            Font = UiTheme.Heading(13.5f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.SurfaceElevated,
+            UseMnemonic = false,
             Margin = new Padding(0, 4, 0, 6)
-        }, 0, 1);
+        };
+        recTitle.Appearance.Font = UiTheme.Heading(13.5f);
+        recTitle.Appearance.ForeColor = p.TextPrimary;
+        recTitle.Appearance.Options.UseFont = true;
+        recTitle.Appearance.Options.UseForeColor = true;
+        recBody.Controls.Add(recTitle, 0, 1);
 
-        recBody.Controls.Add(new Label
+        var recExplain = new LabelControl
         {
             Text = next?.Explanation ?? suggestion?.Source ?? "Add a tracked task or link a repository folder to surface actionable guidance.",
             Dock = DockStyle.Fill,
-            Font = UiTheme.Body(9f),
-            ForeColor = p.TextSecondary,
-            BackColor = p.SurfaceElevated
-        }, 0, 2);
+            AutoSizeMode = LabelAutoSizeMode.None
+        };
+        recExplain.Appearance.Font = UiTheme.Body(9f);
+        recExplain.Appearance.ForeColor = p.TextSecondary;
+        recExplain.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        recExplain.Appearance.Options.UseFont = true;
+        recExplain.Appearance.Options.UseForeColor = true;
+        recExplain.Appearance.Options.UseTextOptions = true;
+        recBody.Controls.Add(recExplain, 0, 2);
 
         if (next is null && suggestion is not null)
         {
             var draftBtn = VisualProjectButton("Draft Codex prompt", () =>
             {
                 requestedPrompt = (dashboard.Project.Id, suggestion.Text);
-                tabs.SelectedTab = Page("Prompt generator");
+                tabs.SelectedTabPage = Page("Prompt generator");
                 return Task.CompletedTask;
             }, ButtonVariant.Primary, "Prompt");
             draftBtn.Anchor = AnchorStyles.Left;
@@ -178,7 +199,7 @@ public sealed partial class MainForm
         top.Controls.Add(recommendation, 1, 0);
         root.Controls.Add(top);
 
-        // 4 KPI Metric Tiles (AxiomNode Metric card style with glowing indicator dot)
+        // 4 KPI Metric Tiles
         var metrics = VisualProjectColumns(104, 25, 25, 25, 25);
         metrics.Margin = new Padding(0, 12, 0, 12);
         metrics.Controls.Add(VisualProjectMetric("Active tasks", dashboard.Progress?.Outstanding ?? 0, "Open work items", p.Accent, rightGap: true), 0, 0);
@@ -228,7 +249,7 @@ public sealed partial class MainForm
         var details = new Dictionary<Guid, ProjectDashboard>();
         foreach (var project in visible)
             details[project.Id] = await services.Dashboard.GetAsync(project.Id);
-        if (IsDisposed || tabs.SelectedTab != page || viewVersion != projectsViewVersion) return;
+        if (IsDisposed || tabs.SelectedTabPage != page || viewVersion != projectsViewVersion) return;
 
         var p = UiTheme.Current;
         var root = VisualProjectPage();
@@ -253,13 +274,10 @@ public sealed partial class MainForm
             BackColor = p.Canvas,
             Padding = Padding.Empty
         };
-        var search = new TextBox
-        {
-            Width = 260,
-            PlaceholderText = "Search projects...",
-            Text = projectsQuery,
-            AccessibleName = "Search projects by name"
-        };
+        var search = UiTheme.TextInput(projectsQuery, "Search projects...", leadingIcon: "Search");
+        search.Width = 270;
+        search.Margin = new Padding(0, 2, 8, 2);
+        search.AccessibleName = "Search projects by name";
         search.KeyDown += async (_, args) =>
         {
             if (args.KeyCode != Keys.Enter) return;
@@ -268,10 +286,7 @@ public sealed partial class MainForm
             projectsPage = 0;
             await RunAsync(ShowProjectsAsync);
         };
-        var searchFrame = UiTheme.InputFrame(search, "Search");
-        searchFrame.Width = 270;
-        searchFrame.Margin = new Padding(0, 2, 8, 2);
-        filters.Controls.Add(searchFrame);
+        filters.Controls.Add(search);
 
         var searchBtn = VisualProjectButton("Search", () =>
         {
@@ -320,16 +335,21 @@ public sealed partial class MainForm
                     : "No projects here yet. Create a project to get started.";
             var empty = UiTheme.Card(new Padding(24));
             empty.Height = 148;
-            empty.Controls.Add(new Label
+            var emptyLbl = new LabelControl
             {
                 Text = message,
                 Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = p.TextSecondary,
-                BackColor = p.Surface,
-                Font = UiTheme.Body(10.5f),
+                AutoSizeMode = LabelAutoSizeMode.None,
                 AccessibleName = message
-            });
+            };
+            emptyLbl.Appearance.ForeColor = p.TextSecondary;
+            emptyLbl.Appearance.Font = UiTheme.Body(10.5f);
+            emptyLbl.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+            emptyLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+            emptyLbl.Appearance.Options.UseForeColor = true;
+            emptyLbl.Appearance.Options.UseFont = true;
+            emptyLbl.Appearance.Options.UseTextOptions = true;
+            empty.Controls.Add(emptyLbl);
             root.Controls.Add(empty);
         }
         else
@@ -361,15 +381,16 @@ public sealed partial class MainForm
         nextPage.Enabled = projectsPage + 1 < pageCount;
 
         pager.Controls.Add(previous);
-        pager.Controls.Add(new Label
+        var pageStatus = new LabelControl
         {
             Text = $"Page {projectsPage + 1} of {pageCount}   ·   {filtered.Length} projects",
-            AutoSize = true,
-            ForeColor = p.TextMuted,
-            BackColor = p.Canvas,
-            Font = UiTheme.Body(9f),
             Padding = new Padding(8, 10, 12, 0)
-        });
+        };
+        pageStatus.Appearance.ForeColor = p.TextMuted;
+        pageStatus.Appearance.Font = UiTheme.Body(9f);
+        pageStatus.Appearance.Options.UseForeColor = true;
+        pageStatus.Appearance.Options.UseFont = true;
+        pager.Controls.Add(pageStatus);
         pager.Controls.Add(nextPage);
         root.Controls.Add(pager);
 
@@ -395,7 +416,7 @@ public sealed partial class MainForm
                 catch (ProjectConcurrencyException)
                 {
                     project = await Current();
-                    MessageBox.Show(this, $"This project changed in another operation. Your edits are preserved in the dialog.\n\nCurrent name: {project.Name}\nCurrent description: {project.Description}\n\nReview the latest values before saving again.",
+                    XtraMessageBox.Show(this, $"This project changed in another operation. Your edits are preserved in the dialog.\n\nCurrent name: {project.Name}\nCurrent description: {project.Description}\n\nReview the latest values before saving again.",
                         "Review project changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
@@ -431,7 +452,7 @@ public sealed partial class MainForm
         }
     }
 
-    private Panel VisualProjectCard(ProjectRecord project, ProjectDashboard dashboard)
+    private PanelControl VisualProjectCard(ProjectRecord project, ProjectDashboard dashboard)
     {
         var p = UiTheme.Current;
         var isCurrent = selectedProjectId == project.Id;
@@ -490,38 +511,43 @@ public sealed partial class MainForm
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var titleLine = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = p.Surface, Margin = Padding.Empty };
-        titleLine.Controls.Add(new Label
-        {
-            Text = project.Name,
-            AutoSize = true,
-            Font = UiTheme.Heading(12.5f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
-            Margin = new Padding(0, 1, 8, 0)
-        });
+        var titleLbl = new LabelControl { Text = project.Name, Margin = new Padding(0, 1, 8, 0) };
+        titleLbl.Appearance.Font = UiTheme.Heading(12.5f);
+        titleLbl.Appearance.ForeColor = p.TextPrimary;
+        titleLbl.Appearance.Options.UseFont = true;
+        titleLbl.Appearance.Options.UseForeColor = true;
+        titleLine.Controls.Add(titleLbl);
         if (isCurrent)
             titleLine.Controls.Add(UiTheme.Badge("Current", p.AccentSoft, p.Accent, showDot: true));
         body.Controls.Add(titleLine, 0, 0);
 
-        body.Controls.Add(new Label
+        var metaLbl = new LabelControl
         {
             Text = $"{dashboard.Progress?.Outstanding ?? 0} active tasks   ·   {dashboard.Milestones.Total} milestones   ·   Updated {UiTheme.FormatTimestamp(project.UpdatedAtUtc)}",
             Dock = DockStyle.Fill,
-            AutoEllipsis = true,
-            Font = UiTheme.Caption(8.5f),
-            ForeColor = p.TextMuted,
-            BackColor = p.Surface
-        }, 0, 1);
+            AutoSizeMode = LabelAutoSizeMode.None
+        };
+        metaLbl.Appearance.Font = UiTheme.Caption(8.5f);
+        metaLbl.Appearance.ForeColor = p.TextMuted;
+        metaLbl.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        metaLbl.Appearance.Options.UseFont = true;
+        metaLbl.Appearance.Options.UseForeColor = true;
+        metaLbl.Appearance.Options.UseTextOptions = true;
+        body.Controls.Add(metaLbl, 0, 1);
 
-        body.Controls.Add(new Label
+        var descLbl = new LabelControl
         {
             Text = string.IsNullOrWhiteSpace(project.Description) ? "No description added yet." : project.Description,
             Dock = DockStyle.Fill,
-            AutoEllipsis = true,
-            Font = UiTheme.Body(9f),
-            ForeColor = p.TextSecondary,
-            BackColor = p.Surface
-        }, 0, 2);
+            AutoSizeMode = LabelAutoSizeMode.None
+        };
+        descLbl.Appearance.Font = UiTheme.Body(9f);
+        descLbl.Appearance.ForeColor = p.TextSecondary;
+        descLbl.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        descLbl.Appearance.Options.UseFont = true;
+        descLbl.Appearance.Options.UseForeColor = true;
+        descLbl.Appearance.Options.UseTextOptions = true;
+        body.Controls.Add(descLbl, 0, 2);
         row.Controls.Add(body, 1, 0);
 
         var actions = new FlowLayoutPanel
@@ -540,15 +566,15 @@ public sealed partial class MainForm
 
         var openBtn = VisualProjectButton("Open project →", () =>
         {
-            var choice = projectSelector.Items.Cast<ProjectChoice>().FirstOrDefault(item => item.Id == project.Id);
+            var choice = projectSelector.Properties.Items.Cast<ProjectChoice>().FirstOrDefault(item => item.Id == project.Id);
             if (choice is null)
             {
-                MessageBox.Show(this, "Project is no longer available. Refresh the project list.", "Project Brain Lite",
+                XtraMessageBox.Show(this, "Project is no longer available. Refresh the project list.", "Project Brain Lite",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return Task.CompletedTask;
             }
             projectSelector.SelectedItem = choice;
-            tabs.SelectedTab = Page("Dashboard");
+            tabs.SelectedTabPage = Page("Dashboard");
             return Task.CompletedTask;
         }, isCurrent ? ButtonVariant.Primary : ButtonVariant.Secondary, "Open");
         openBtn.Margin = new Padding(0, 8, 0, 0);
@@ -574,7 +600,7 @@ public sealed partial class MainForm
     private string? Choice(string title, string[] options, string? selected = null)
     {
         var p = UiTheme.Current;
-        using var dialog = new Form
+        using var dialog = new XtraForm
         {
             Text = title,
             StartPosition = FormStartPosition.CenterParent,
@@ -588,18 +614,26 @@ public sealed partial class MainForm
         };
         dialog.HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(dialog);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 56, BackColor = p.Header, Padding = new Padding(20, 14, 20, 10) };
+        var header = CreateFlatPanel(p.Header, new Padding(20, 14, 20, 10));
+        header.Dock = DockStyle.Top;
+        header.Height = 56;
         header.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1); };
-        header.Controls.Add(new Label { Text = title, Dock = DockStyle.Fill, Font = UiTheme.Heading(13f), ForeColor = p.TextPrimary, BackColor = p.Header });
+        var hLbl = new LabelControl { Text = title, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        hLbl.Appearance.Font = UiTheme.Heading(13f);
+        hLbl.Appearance.ForeColor = p.TextPrimary;
+        hLbl.Appearance.Options.UseFont = true;
+        hLbl.Appearance.Options.UseForeColor = true;
+        header.Controls.Add(hLbl);
 
-        var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 18, 20, 12), BackColor = p.Canvas };
-        var combo = new ModernComboBox { AccessibleName = title };
-        combo.Items.AddRange(options);
-        if (combo.Items.Count > 0) combo.SelectedIndex = selected is not null && combo.Items.Contains(selected)
-            ? combo.Items.IndexOf(selected) : 0;
-        var comboFrame = UiTheme.ComboFrame(combo);
-        comboFrame.Dock = DockStyle.Top;
-        content.Controls.Add(comboFrame);
+        var content = CreateFlatPanel(p.Canvas, new Padding(20, 18, 20, 12));
+        content.Dock = DockStyle.Fill;
+        var combo = UiTheme.ComboBox(title);
+        combo.Dock = DockStyle.Top;
+        combo.Properties.Items.AddRange(options);
+        if (combo.Properties.Items.Count > 0)
+            combo.SelectedIndex = selected is not null && combo.Properties.Items.Contains(selected)
+                ? combo.Properties.Items.IndexOf(selected) : 0;
+        content.Controls.Add(combo);
 
         var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.RightToLeft, BackColor = p.Header, Padding = new Padding(16, 12, 20, 8) };
         footer.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0); };
@@ -620,7 +654,7 @@ public sealed partial class MainForm
 
     private Task NavigateToPlanningAsync()
     {
-        tabs.SelectedTab = Page("Tasks & milestones");
+        tabs.SelectedTabPage = Page("Tasks & milestones");
         return Task.CompletedTask;
     }
 
@@ -654,19 +688,28 @@ public sealed partial class MainForm
         BackColor = backColor ?? UiTheme.Surface
     };
 
-    private static Label VisualProjectLabel(string text, float size, bool strong = false, Color? color = null) => new()
+    private static LabelControl VisualProjectLabel(string text, float size, bool strong = false, Color? color = null)
     {
-        Text = text,
-        AutoSize = true,
-        MaximumSize = new Size(680, 0),
-        Margin = new Padding(0, 0, 0, 6),
-        Font = UiTheme.Body(size, strong ? FontStyle.Bold : FontStyle.Regular),
-        ForeColor = color ?? (strong ? UiTheme.Navy : UiTheme.Muted),
-        BackColor = Color.Transparent,
-        AccessibleName = text
-    };
+        var lbl = new LabelControl
+        {
+            Text = text,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Width = 540,
+            MaximumSize = new Size(680, 0),
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, 0, 6),
+            AccessibleName = text
+        };
+        lbl.Appearance.Font = UiTheme.Body(size, strong ? FontStyle.Bold : FontStyle.Regular);
+        lbl.Appearance.ForeColor = color ?? (strong ? UiTheme.Navy : UiTheme.Muted);
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        lbl.Appearance.Options.UseFont = true;
+        lbl.Appearance.Options.UseForeColor = true;
+        lbl.Appearance.Options.UseTextOptions = true;
+        return lbl;
+    }
 
-    private static Button VisualProjectButton(string text, Func<Task> handler, ButtonVariant variant = ButtonVariant.Secondary, string? icon = null)
+    private static DevExpressButton VisualProjectButton(string text, Func<Task> handler, ButtonVariant variant = ButtonVariant.Secondary, string? icon = null)
     {
         var button = UiTheme.Button(text, variant, icon);
         button.Click += async (_, _) => await handler();
@@ -690,7 +733,7 @@ public sealed partial class MainForm
         return panel;
     }
 
-    private static Panel VisualProjectMetric(string label, int value, string subtitle, Color accent, bool rightGap)
+    private static PanelControl VisualProjectMetric(string label, int value, string subtitle, Color accent, bool rightGap)
     {
         var p = UiTheme.Current;
         var panel = UiTheme.Card(new Padding(16, 12, 16, 12));
@@ -711,15 +754,14 @@ public sealed partial class MainForm
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        layout.Controls.Add(new Label
-        {
-            Text = label.ToUpperInvariant(),
-            Dock = DockStyle.Fill,
-            Font = UiTheme.Mono(7.8f, FontStyle.Bold),
-            ForeColor = p.TextMuted,
-            BackColor = p.Surface,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 0);
+        var headingLbl = new LabelControl { Text = label.ToUpperInvariant(), Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        headingLbl.Appearance.Font = UiTheme.Mono(7.8f, FontStyle.Bold);
+        headingLbl.Appearance.ForeColor = p.TextMuted;
+        headingLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        headingLbl.Appearance.Options.UseFont = true;
+        headingLbl.Appearance.Options.UseForeColor = true;
+        headingLbl.Appearance.Options.UseTextOptions = true;
+        layout.Controls.Add(headingLbl, 0, 0);
 
         var dotHost = new Panel
         {
@@ -738,32 +780,30 @@ public sealed partial class MainForm
         };
         layout.Controls.Add(dotHost, 1, 0);
 
-        layout.Controls.Add(new Label
-        {
-            Text = value.ToString(CultureInfo.InvariantCulture),
-            Dock = DockStyle.Fill,
-            Font = UiTheme.Heading(21f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 1);
+        var valLbl = new LabelControl { Text = value.ToString(CultureInfo.InvariantCulture), Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        valLbl.Appearance.Font = UiTheme.Heading(21f);
+        valLbl.Appearance.ForeColor = p.TextPrimary;
+        valLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        valLbl.Appearance.Options.UseFont = true;
+        valLbl.Appearance.Options.UseForeColor = true;
+        valLbl.Appearance.Options.UseTextOptions = true;
+        layout.Controls.Add(valLbl, 0, 1);
 
-        layout.Controls.Add(new Label
-        {
-            Text = subtitle,
-            Dock = DockStyle.Fill,
-            Font = UiTheme.Caption(8f),
-            ForeColor = p.TextSecondary,
-            BackColor = p.Surface,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 2);
-        layout.SetColumnSpan(layout.GetControlFromPosition(0, 2)!, 2);
+        var subLbl = new LabelControl { Text = subtitle, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        subLbl.Appearance.Font = UiTheme.Caption(8f);
+        subLbl.Appearance.ForeColor = p.TextSecondary;
+        subLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        subLbl.Appearance.Options.UseFont = true;
+        subLbl.Appearance.Options.UseForeColor = true;
+        subLbl.Appearance.Options.UseTextOptions = true;
+        layout.Controls.Add(subLbl, 0, 2);
+        layout.SetColumnSpan(subLbl, 2);
 
         panel.Controls.Add(layout);
         return panel;
     }
 
-    private static Panel VisualProjectListCard(
+    private static PanelControl VisualProjectListCard(
         string heading,
         (string Title, string Meta, Color Color)[] rows,
         string empty,
@@ -791,24 +831,19 @@ public sealed partial class MainForm
         var head = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
         head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        head.Controls.Add(new Label
-        {
-            Text = heading,
-            Dock = DockStyle.Fill,
-            Font = UiTheme.Heading(12.5f),
-            ForeColor = p.TextPrimary,
-            BackColor = p.Surface,
-            TextAlign = ContentAlignment.MiddleLeft
-        }, 0, 0);
+        var headLbl = new LabelControl { Text = heading, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        headLbl.Appearance.Font = UiTheme.Heading(12.5f);
+        headLbl.Appearance.ForeColor = p.TextPrimary;
+        headLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        headLbl.Appearance.Options.UseFont = true;
+        headLbl.Appearance.Options.UseForeColor = true;
+        headLbl.Appearance.Options.UseTextOptions = true;
+        head.Controls.Add(headLbl, 0, 0);
+
         if (headerActionText is not null && headerAction is not null)
         {
-            var btn = new ModernButton
-            {
-                Text = headerActionText,
-                Variant = ButtonVariant.Ghost,
-                Compact = true,
-                Margin = Padding.Empty
-            };
+            var btn = UiTheme.Button(headerActionText, ButtonVariant.Ghost, compact: true);
+            btn.Margin = Padding.Empty;
             btn.Click += async (_, _) => await headerAction();
             head.Controls.Add(btn, 1, 0);
         }
@@ -826,53 +861,52 @@ public sealed partial class MainForm
         NativeWindowChrome.ApplyDarkScrollbars(list, p.Mode);
         if (rows.Length == 0)
         {
-            list.Controls.Add(new Label
+            var emptyLbl = new LabelControl
             {
                 Text = empty,
-                AutoSize = true,
+                AutoSizeMode = LabelAutoSizeMode.Vertical,
                 MaximumSize = new Size(460, 0),
-                ForeColor = p.TextMuted,
-                BackColor = p.Surface,
-                Font = UiTheme.Body(9.5f),
                 Margin = new Padding(0, 12, 0, 0)
-            });
+            };
+            emptyLbl.Appearance.ForeColor = p.TextMuted;
+            emptyLbl.Appearance.Font = UiTheme.Body(9.5f);
+            emptyLbl.Appearance.Options.UseForeColor = true;
+            emptyLbl.Appearance.Options.UseFont = true;
+            list.Controls.Add(emptyLbl);
         }
         else
         {
             foreach (var row in rows)
             {
-                var itemCard = new RoundedPanel
+                var itemCard = new DevExpressCardPanel
                 {
                     Height = 52,
                     Width = 420,
                     CornerRadius = 8,
                     FillColor = p.SurfaceElevated,
-                    BackColor = p.SurfaceElevated,
                     BorderColor = p.Border,
                     AccentStripeColor = row.Color,
                     Padding = new Padding(14, 7, 10, 6),
                     Margin = new Padding(0, 0, 0, 8)
                 };
-                itemCard.Controls.Add(new Label
-                {
-                    Text = row.Meta,
-                    Dock = DockStyle.Bottom,
-                    Height = 16,
-                    AutoEllipsis = true,
-                    Font = UiTheme.Caption(8f),
-                    ForeColor = p.TextMuted,
-                    BackColor = p.SurfaceElevated
-                });
-                itemCard.Controls.Add(new Label
-                {
-                    Text = row.Title,
-                    Dock = DockStyle.Top,
-                    Height = 20,
-                    AutoEllipsis = true,
-                    Font = UiTheme.Body(9.5f, FontStyle.Bold),
-                    ForeColor = p.TextPrimary,
-                    BackColor = p.SurfaceElevated
-                });
+                var meta = new LabelControl { Text = row.Meta, Dock = DockStyle.Bottom, Height = 16, AutoSizeMode = LabelAutoSizeMode.None };
+                meta.Appearance.Font = UiTheme.Caption(8f);
+                meta.Appearance.ForeColor = p.TextMuted;
+                meta.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+                meta.Appearance.Options.UseFont = true;
+                meta.Appearance.Options.UseForeColor = true;
+                meta.Appearance.Options.UseTextOptions = true;
+
+                var title = new LabelControl { Text = row.Title, Dock = DockStyle.Top, Height = 20, AutoSizeMode = LabelAutoSizeMode.None };
+                title.Appearance.Font = UiTheme.Body(9.5f, FontStyle.Bold);
+                title.Appearance.ForeColor = p.TextPrimary;
+                title.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+                title.Appearance.Options.UseFont = true;
+                title.Appearance.Options.UseForeColor = true;
+                title.Appearance.Options.UseTextOptions = true;
+
+                itemCard.Controls.Add(meta);
+                itemCard.Controls.Add(title);
                 list.Controls.Add(itemCard);
             }
             list.SizeChanged += (_, _) =>

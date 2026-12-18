@@ -1,5 +1,10 @@
 using System.Drawing;
 using System.Globalization;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
+using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Views.Grid;
 using ProjectBrain.Application.Knowledge;
 using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
@@ -29,90 +34,92 @@ public sealed partial class MainForm
         if (!IsCurrent(page, projectId)) return;
 
         var p = UiTheme.Current;
-        var container = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            SplitterWidth = 10,
-            BackColor = p.Canvas
-        };
-        container.Panel1.BackColor = p.Canvas;
-        container.Panel2.BackColor = p.Canvas;
+        var container = UiTheme.SplitContainer(horizontalLayout: true, splitterPosition: 460);
         container.SizeChanged += (_, _) =>
         {
-            var available = container.ClientSize.Width - container.SplitterWidth;
+            var available = container.ClientSize.Width - Math.Max(6, container.SplitterBounds.Width);
             if (available >= 440)
-                container.SplitterDistance = Math.Clamp((int)(available * 0.45), 240, available - 240);
+                container.SplitterPosition = Math.Clamp((int)(available * 0.45), 240, available - 240);
         };
 
         var notes = entries.Where(item => !item.Title.StartsWith("Conversation / ", StringComparison.Ordinal)).ToArray();
         var chats = entries.Where(item => item.Title.StartsWith("Conversation / ", StringComparison.Ordinal)).ToArray();
-        var noteGrid = EntryGrid(notes);
-        var chatGrid = EntryGrid(chats);
+        var noteGrid = EntryGrid(notes, "Notes");
+        var chatGrid = EntryGrid(chats, "Conversations");
 
-        static DataGridView EntryGrid(KnowledgeEntryRecord[] records)
+        static GridControl EntryGrid(KnowledgeEntryRecord[] records, string accessibleName)
         {
             var grid = Grid();
-            grid.DataBindingComplete += (_, _) =>
-            {
-                if (grid.Columns["Id"] is { } column) column.Visible = false;
-                if (grid.Columns["Updated"] is { } updatedCol) updatedCol.FillWeight = 36;
-            };
+            grid.AccessibleName = accessibleName;
+            grid.BindingContext = new BindingContext();
             grid.DataSource = records.Select(item => new
             {
                 item.Title,
                 Updated = UiTheme.FormatTimestamp(item.UpdatedAtUtc),
                 item.Id
             }).ToList();
+            grid.ForceInitialize();
+            var view = (GridView)grid.MainView;
+            view.PopulateColumns();
+            if (view.Columns["Id"] is { } idCol) idCol.Visible = false;
+            if (view.Columns["Updated"] is { } updatedCol) updatedCol.Width = 120;
             return grid;
         }
 
         var decisionGrid = Grid();
-        decisionGrid.DataBindingComplete += (_, _) =>
+        decisionGrid.AccessibleName = "Decisions";
+        decisionGrid.BindingContext = new BindingContext();
+        decisionGrid.DataSource = decisions.Select(item => new
         {
-            if (decisionGrid.Columns["Context"] is { } contextColumn) contextColumn.Visible = false;
-            if (decisionGrid.Columns["Id"] is { } decisionIdColumn) decisionIdColumn.Visible = false;
-            if (decisionGrid.Columns["Status"] is { } statusCol) statusCol.FillWeight = 34;
-        };
-        decisionGrid.DataSource = decisions.Select(item => new { item.Title, Status = item.Status.ToString(), item.Context, item.Id }).ToList();
+            item.Title,
+            Status = item.Status.ToString(),
+            item.Context,
+            item.Id
+        }).ToList();
+        decisionGrid.ForceInitialize();
+        var decisionView = (GridView)decisionGrid.MainView;
+        decisionView.PopulateColumns();
+        if (decisionView.Columns["Context"] is { } contextColumn) contextColumn.Visible = false;
+        if (decisionView.Columns["Id"] is { } decisionIdColumn) decisionIdColumn.Visible = false;
+        if (decisionView.Columns["Status"] is { } statusCol) statusCol.Width = 110;
 
-        var subTabs = new ModernSubTabs { Dock = DockStyle.Fill };
+        var subTabs = UiTheme.SubTabs();
+        subTabs.Dock = DockStyle.Fill;
         var knowledgeTab = subTabs.AddTab($"Notes ({notes.Length})", noteGrid, new Padding(0));
         var conversationTab = subTabs.AddTab($"Conversations ({chats.Length})", chatGrid, new Padding(0));
         var decisionTab = subTabs.AddTab($"Decisions ({decisions.Count})", decisionGrid, new Padding(0));
         var library = subTabs.InnerTabs;
         subTabs.SelectTab(librarySection);
 
-        DataGridView ActiveEntryGrid() => library.SelectedTab == conversationTab ? chatGrid : noteGrid;
+        GridControl ActiveEntryGrid() => library.SelectedTabPage == conversationTab ? chatGrid : noteGrid;
         container.Panel1.Controls.Add(subTabs);
 
-        // Right detail reader card
-        var detail = new RichTextBox
-        {
-            Dock = DockStyle.Fill,
-            ReadOnly = true,
-            BorderStyle = BorderStyle.None,
-            BackColor = p.Surface,
-            ForeColor = p.TextPrimary,
-            Font = UiTheme.Body(10f),
-            AccessibleName = "Selected library entry details"
-        };
+        // Right detail reader card using DevExpress MemoEdit
+        var detail = UiTheme.MemoInput(readOnly: true, monospace: false);
+        detail.Dock = DockStyle.Fill;
+        detail.Properties.BorderStyle = BorderStyles.NoBorder;
+        detail.Properties.AppearanceReadOnly.BackColor = p.Surface;
+        detail.Properties.Appearance.BackColor = p.Surface;
+        detail.AccessibleName = "Selected library entry details";
+
         var detailPanel = UiTheme.Card(new Padding(1));
         detailPanel.Dock = DockStyle.Fill;
 
-        var detailHeader = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = p.GridHeaderBack, Padding = new Padding(16, 0, 16, 0) };
+        var detailHeader = CreateFlatPanel(p.GridHeaderBack, new Padding(16, 0, 16, 0));
+        detailHeader.Dock = DockStyle.Top;
+        detailHeader.Height = 44;
         detailHeader.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, detailHeader.Height - 1, detailHeader.Width, detailHeader.Height - 1); };
-        detailHeader.Controls.Add(new Label
-        {
-            Text = "ENTRY DETAILS",
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Font = UiTheme.Body(8.5f, FontStyle.Bold),
-            ForeColor = p.TextSecondary,
-            BackColor = p.GridHeaderBack
-        });
+        var detailTitle = new LabelControl { Text = "ENTRY DETAILS", Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        detailTitle.Appearance.Font = UiTheme.Body(8.5f, FontStyle.Bold);
+        detailTitle.Appearance.ForeColor = p.TextSecondary;
+        detailTitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        detailTitle.Appearance.Options.UseFont = true;
+        detailTitle.Appearance.Options.UseForeColor = true;
+        detailTitle.Appearance.Options.UseTextOptions = true;
+        detailHeader.Controls.Add(detailTitle);
 
-        var detailBody = new Panel { Dock = DockStyle.Fill, BackColor = p.Surface, Padding = new Padding(20, 16, 20, 16) };
+        var detailBody = CreateFlatPanel(p.Surface, new Padding(20, 16, 20, 16));
+        detailBody.Dock = DockStyle.Fill;
         detailBody.Controls.Add(detail);
         detailPanel.Controls.Add(detailBody);
         detailPanel.Controls.Add(detailHeader);
@@ -121,38 +128,31 @@ public sealed partial class MainForm
         async Task UpdateDetailAsync()
         {
             if (!IsCurrent(page, projectId) || detail.IsDisposed) return;
-            if (library.SelectedTab == decisionTab)
+            if (library.SelectedTabPage == decisionTab)
             {
-                var selectedId = decisionGrid.CurrentRow?.Cells["Id"].Value as Guid?;
+                var selectedId = TrySelectedId(decisionGrid);
                 var selected = decisions.FirstOrDefault(item => item.Id == selectedId);
                 detail.Text = selected is null ? "Select a decision on the left to inspect its full rationale and trade-offs." :
-                    $"{selected.Title}\n\nStatus: {selected.Status}\n\nCONTEXT\n{selected.Context}\n\n" +
-                    $"RATIONALE\n{selected.Rationale}\n\nALTERNATIVES\n{selected.Alternatives}\n\nCONSEQUENCES\n{selected.Consequences}";
-                if (selected is not null)
-                    StyleEntryReader(detail, selected.Title, "CONTEXT", "RATIONALE", "ALTERNATIVES", "CONSEQUENCES");
+                    $"{selected.Title}\r\n\r\nStatus: {selected.Status}\r\n\r\nCONTEXT\r\n{selected.Context}\r\n\r\n" +
+                    $"RATIONALE\r\n{selected.Rationale}\r\n\r\nALTERNATIVES\r\n{selected.Alternatives}\r\n\r\nCONSEQUENCES\r\n{selected.Consequences}";
                 return;
             }
-            var entryId = ActiveEntryGrid().CurrentRow?.Cells["Id"].Value as Guid?;
+            var entryId = TrySelectedId(ActiveEntryGrid());
             var entry = entries.FirstOrDefault(item => item.Id == entryId);
             if (entry is null) { detail.Text = "Select a note or conversation on the left to inspect it."; return; }
             var tags = await services.Knowledge.GetKnowledgeTagsAsync(projectId, entry.Id);
-            if (!IsCurrent(page, projectId) || detail.IsDisposed || library.SelectedTab == decisionTab || ActiveEntryGrid().CurrentRow?.Cells["Id"].Value is not Guid current || current != entry.Id) return;
-            detail.Text = $"{entry.Title}\n\nTags: {(tags.Count == 0 ? "None" : string.Join(", ", tags.Select(t => t.Name)))}\n\n" + entry.Content;
-            StyleEntryReader(detail, entry.Title);
+            if (!IsCurrent(page, projectId) || detail.IsDisposed || library.SelectedTabPage == decisionTab || TrySelectedId(ActiveEntryGrid()) != entry.Id) return;
+            detail.Text = $"{entry.Title}\r\n\r\nTags: {(tags.Count == 0 ? "None" : string.Join(", ", tags.Select(t => t.Name)))}\r\n\r\n" + entry.Content;
         }
 
-        chatGrid.SelectionChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
-        noteGrid.SelectionChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
-        decisionGrid.SelectionChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
+        ((GridView)chatGrid.MainView).FocusedRowChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
+        ((GridView)noteGrid.MainView).FocusedRowChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
+        decisionView.FocusedRowChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
 
         var toolbar = Toolbar();
-        var search = new TextBox
-        {
-            Width = 230,
-            Text = knowledgeQuery,
-            PlaceholderText = "Search notes or tag:name...",
-            AccessibleName = "Search knowledge and decisions"
-        };
+        var search = UiTheme.TextInput(knowledgeQuery, "Search notes or tag:name...", leadingIcon: "Search");
+        search.Width = 250;
+        search.AccessibleName = "Search knowledge and decisions";
         search.KeyDown += async (_, args) =>
         {
             if (args.KeyCode != Keys.Enter) return;
@@ -160,9 +160,7 @@ public sealed partial class MainForm
             knowledgeQuery = search.Text.Trim();
             await RunAsync(ShowKnowledgeAsync);
         };
-        var searchFrame = UiTheme.InputFrame(search, "Search");
-        searchFrame.Width = 250;
-        toolbar.Controls.Add(searchFrame);
+        toolbar.Controls.Add(search);
 
         toolbar.Controls.Add(Action("Add note", () => RunAsync(NewKnowledgeAsync), ButtonVariant.Primary, "Add"));
         toolbar.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(projectId, true)), ButtonVariant.Primary, "Conversation"));
@@ -177,19 +175,19 @@ public sealed partial class MainForm
 
         void SetLibraryActions()
         {
-            librarySection = library.SelectedIndex;
-            var decision = library.SelectedTab == decisionTab;
-            foreach (var button in toolbar.Controls.OfType<Button>())
+            librarySection = library.SelectedTabPageIndex;
+            var decision = library.SelectedTabPage == decisionTab;
+            foreach (var button in toolbar.Controls.OfType<SimpleButton>())
                 button.Visible = button.Text switch
                 {
                     "New decision" or "Edit decision" or "Decision status" or "Archive decision" => decision,
-                    "Save conversation" => library.SelectedTab == conversationTab,
-                    "Add note" => library.SelectedTab == knowledgeTab,
+                    "Save conversation" => library.SelectedTabPage == conversationTab,
+                    "Add note" => library.SelectedTabPage == knowledgeTab,
                     "Edit knowledge" or "Archive knowledge" or "Tags" => !decision,
                     _ => true
                 };
         }
-        library.SelectedIndexChanged += async (_, _) => { SetLibraryActions(); await RunAsync(UpdateDetailAsync); };
+        library.SelectedPageChanged += async (_, _) => { SetLibraryActions(); await RunAsync(UpdateDetailAsync); };
         SetLibraryActions();
         Render(page, container, toolbar);
         await UpdateDetailAsync();
@@ -225,7 +223,7 @@ public sealed partial class MainForm
                 catch (KnowledgeEntryConcurrencyException)
                 {
                     item = await services.Knowledge.GetKnowledgeAsync(projectId, item.Id);
-                    MessageBox.Show(this, $"This knowledge entry changed elsewhere. Your edits are preserved. Current title: {item.Title}. Review before saving again.",
+                    XtraMessageBox.Show(this, $"This knowledge entry changed elsewhere. Your edits are preserved. Current title: {item.Title}. Review before saving again.",
                         "Review knowledge changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
@@ -277,7 +275,7 @@ public sealed partial class MainForm
                 catch (TechnicalDecisionConcurrencyException)
                 {
                     item = await services.Knowledge.GetDecisionAsync(projectId, item.Id);
-                    MessageBox.Show(this, $"This decision changed elsewhere. Your edits are preserved. Current title: {item.Title}; status: {item.Status}. Review before saving again.",
+                    XtraMessageBox.Show(this, $"This decision changed elsewhere. Your edits are preserved. Current title: {item.Title}; status: {item.Status}. Review before saving again.",
                         "Review decision changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
@@ -319,19 +317,6 @@ public sealed partial class MainForm
         }
     }
 
-    private static void StyleEntryReader(RichTextBox box, string title, params string[] headings)
-    {
-        var p = UiTheme.Current;
-        if (!string.IsNullOrEmpty(title) && box.Text.StartsWith(title, StringComparison.Ordinal))
-        {
-            box.Select(0, title.Length);
-            box.SelectionFont = UiTheme.Heading(14f);
-            box.SelectionColor = p.TextPrimary;
-        }
-        FormatRichHeadings(box, headings);
-        box.Select(0, 0);
-    }
-
     private async Task ShowEvidenceAsync()
     {
         var page = Page("Evidence & timeline");
@@ -342,24 +327,16 @@ public sealed partial class MainForm
         if (!IsCurrent(page, projectId)) return;
 
         var p = UiTheme.Current;
-        var container = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Orientation = Orientation.Vertical,
-            SplitterWidth = 10,
-            BackColor = p.Canvas
-        };
-        container.Panel1.BackColor = p.Canvas;
-        container.Panel2.BackColor = p.Canvas;
+        var container = UiTheme.SplitContainer(horizontalLayout: true, splitterPosition: 460);
         container.SizeChanged += (_, _) =>
         {
-            var available = container.ClientSize.Width - container.SplitterWidth;
+            var available = container.ClientSize.Width - Math.Max(6, container.SplitterBounds.Width);
             if (available >= 440)
-                container.SplitterDistance = Math.Clamp((int)(available * 0.48), 240, available - 240);
+                container.SplitterPosition = Math.Clamp((int)(available * 0.48), 240, available - 240);
         };
 
         Guid? selectedEvidenceId = evidence.Count > 0 ? evidence[0].Id : null;
-        SelectableRowCard? selectedEvidenceCard = null;
+        DevExpressSelectableRowCard? selectedEvidenceCard = null;
 
         var references = new FlowLayoutPanel
         {
@@ -373,19 +350,22 @@ public sealed partial class MainForm
         NativeWindowChrome.ApplyDarkScrollbars(references, p.Mode);
         if (evidence.Count == 0)
         {
-            references.Controls.Add(new Label
+            var emptyEv = new LabelControl
             {
                 Text = "No evidence references yet. Add a pull request, commit, or documentation link to a task or project.",
                 Width = 380,
                 Height = 72,
-                ForeColor = p.TextMuted,
-                BackColor = p.Surface,
-                Font = UiTheme.Body(9.5f)
-            });
+                AutoSizeMode = LabelAutoSizeMode.Vertical
+            };
+            emptyEv.Appearance.ForeColor = p.TextMuted;
+            emptyEv.Appearance.Font = UiTheme.Body(9.5f);
+            emptyEv.Appearance.Options.UseForeColor = true;
+            emptyEv.Appearance.Options.UseFont = true;
+            references.Controls.Add(emptyEv);
         }
         foreach (var item in evidence)
         {
-            var card = new SelectableRowCard(item.Label, item.Url.ToString(), item.Kind.ToString(), "Evidence", p.Accent, p.AccentSoft);
+            var card = new DevExpressSelectableRowCard(item.Label, item.Url.ToString(), item.Kind.ToString(), "Evidence", p.Accent, p.AccentSoft);
             card.AccessibleName = $"Select evidence {item.Label}";
             if (selectedEvidenceId == item.Id)
             {
@@ -412,26 +392,39 @@ public sealed partial class MainForm
         var evidencePanel = UiTheme.Card(new Padding(1));
         evidencePanel.Dock = DockStyle.Fill;
 
-        var evidenceHeader = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = p.GridHeaderBack, Padding = new Padding(16, 0, 16, 0) };
+        var evidenceHeader = CreateFlatPanel(p.GridHeaderBack, new Padding(16, 0, 16, 0));
+        evidenceHeader.Dock = DockStyle.Top;
+        evidenceHeader.Height = 44;
         evidenceHeader.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, evidenceHeader.Height - 1, evidenceHeader.Width, evidenceHeader.Height - 1); };
         var evHeadFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = p.GridHeaderBack, Padding = new Padding(0, 10, 0, 0) };
-        evHeadFlow.Controls.Add(new Label { Text = "EVIDENCE REFERENCES", AutoSize = true, Font = UiTheme.Body(8.5f, FontStyle.Bold), ForeColor = p.TextSecondary, BackColor = p.GridHeaderBack, Margin = new Padding(0, 4, 8, 0) });
+        var evHeadLbl = new LabelControl { Text = "EVIDENCE REFERENCES", Margin = new Padding(0, 4, 8, 0) };
+        evHeadLbl.Appearance.Font = UiTheme.Body(8.5f, FontStyle.Bold);
+        evHeadLbl.Appearance.ForeColor = p.TextSecondary;
+        evHeadLbl.Appearance.Options.UseFont = true;
+        evHeadLbl.Appearance.Options.UseForeColor = true;
+        evHeadFlow.Controls.Add(evHeadLbl);
         evHeadFlow.Controls.Add(UiTheme.Badge(evidence.Count.ToString(CultureInfo.InvariantCulture), p.AccentSoft, p.Accent));
         evidenceHeader.Controls.Add(evHeadFlow);
 
-        var noticeWrap = new Panel { Dock = DockStyle.Top, Height = 46, BackColor = p.Surface, Padding = new Padding(14, 10, 14, 2) };
+        var noticeWrap = CreateFlatPanel(p.Surface, new Padding(14, 10, 14, 2));
+        noticeWrap.Dock = DockStyle.Top;
+        noticeWrap.Height = 46;
         var notice = UiTheme.Card(new Padding(12, 6, 12, 6), accentStripe: p.Warning, elevated: true);
         notice.Dock = DockStyle.Fill;
-        notice.Controls.Add(new Label
+        var noticeLbl = new LabelControl
         {
             Text = "References do not automatically verify tasks — review explicitly before verifying.",
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = p.TextSecondary,
-            BackColor = p.SurfaceElevated,
-            Font = UiTheme.Caption(8.5f),
+            AutoSizeMode = LabelAutoSizeMode.None,
             AccessibleName = "Evidence does not automatically verify tasks"
-        });
+        };
+        noticeLbl.Appearance.ForeColor = p.TextSecondary;
+        noticeLbl.Appearance.Font = UiTheme.Caption(8.5f);
+        noticeLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        noticeLbl.Appearance.Options.UseForeColor = true;
+        noticeLbl.Appearance.Options.UseFont = true;
+        noticeLbl.Appearance.Options.UseTextOptions = true;
+        notice.Controls.Add(noticeLbl);
         noticeWrap.Controls.Add(notice);
 
         evidencePanel.Controls.Add(references);
@@ -452,15 +445,18 @@ public sealed partial class MainForm
         NativeWindowChrome.ApplyDarkScrollbars(timeline, p.Mode);
         if (activity.Count == 0)
         {
-            timeline.Controls.Add(new Label
+            var emptyAct = new LabelControl
             {
                 Text = "No project activity recorded yet.",
                 Width = 380,
                 Height = 68,
-                ForeColor = p.TextMuted,
-                BackColor = p.Surface,
-                Font = UiTheme.Body(9.5f)
-            });
+                AutoSizeMode = LabelAutoSizeMode.Vertical
+            };
+            emptyAct.Appearance.ForeColor = p.TextMuted;
+            emptyAct.Appearance.Font = UiTheme.Body(9.5f);
+            emptyAct.Appearance.Options.UseForeColor = true;
+            emptyAct.Appearance.Options.UseFont = true;
+            timeline.Controls.Add(emptyAct);
         }
         foreach (var item in activity)
         {
@@ -468,7 +464,7 @@ public sealed partial class MainForm
             var stripe = entityName.Contains("Task", StringComparison.OrdinalIgnoreCase) ? p.Accent
                 : entityName.Contains("Decision", StringComparison.OrdinalIgnoreCase) ? p.AiAccent
                 : p.Success;
-            var row = new RoundedPanel
+            var row = new DevExpressCardPanel
             {
                 Width = 320,
                 Height = 60,
@@ -476,31 +472,40 @@ public sealed partial class MainForm
                 Padding = new Padding(14, 8, 12, 8),
                 CornerRadius = 8,
                 FillColor = p.SurfaceElevated,
-                BackColor = p.SurfaceElevated,
                 BorderColor = p.Border,
                 AccentStripeColor = stripe,
                 AccessibleName = $"{item.Summary} at {UiTheme.FormatTimestamp(item.OccurredAtUtc)}"
             };
-            row.Controls.Add(new Label
+            var meta = new LabelControl
             {
                 Text = $"{UiTheme.FormatTimestamp(item.OccurredAtUtc)}   ·   {item.EntityType}   ·   {item.Kind}",
                 Dock = DockStyle.Bottom,
                 Height = 18,
-                AutoEllipsis = true,
-                Font = UiTheme.Caption(8f),
-                ForeColor = p.TextMuted,
-                BackColor = p.SurfaceElevated
-            });
-            row.Controls.Add(new Label
+                AutoSizeMode = LabelAutoSizeMode.None
+            };
+            meta.Appearance.Font = UiTheme.Caption(8f);
+            meta.Appearance.ForeColor = p.TextMuted;
+            meta.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            meta.Appearance.Options.UseFont = true;
+            meta.Appearance.Options.UseForeColor = true;
+            meta.Appearance.Options.UseTextOptions = true;
+
+            var summary = new LabelControl
             {
                 Text = item.Summary,
                 Dock = DockStyle.Top,
                 Height = 22,
-                AutoEllipsis = true,
-                Font = UiTheme.Body(9.5f, FontStyle.Bold),
-                ForeColor = p.TextPrimary,
-                BackColor = p.SurfaceElevated
-            });
+                AutoSizeMode = LabelAutoSizeMode.None
+            };
+            summary.Appearance.Font = UiTheme.Body(9.5f, FontStyle.Bold);
+            summary.Appearance.ForeColor = p.TextPrimary;
+            summary.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+            summary.Appearance.Options.UseFont = true;
+            summary.Appearance.Options.UseForeColor = true;
+            summary.Appearance.Options.UseTextOptions = true;
+
+            row.Controls.Add(meta);
+            row.Controls.Add(summary);
             timeline.Controls.Add(row);
         }
         void FitTimelineWidths()
@@ -515,10 +520,17 @@ public sealed partial class MainForm
         var timelinePanel = UiTheme.Card(new Padding(1));
         timelinePanel.Dock = DockStyle.Fill;
 
-        var tlHeader = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = p.GridHeaderBack, Padding = new Padding(16, 0, 16, 0) };
+        var tlHeader = CreateFlatPanel(p.GridHeaderBack, new Padding(16, 0, 16, 0));
+        tlHeader.Dock = DockStyle.Top;
+        tlHeader.Height = 44;
         tlHeader.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, tlHeader.Height - 1, tlHeader.Width, tlHeader.Height - 1); };
         var tlHeadFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = p.GridHeaderBack, Padding = new Padding(0, 10, 0, 0) };
-        tlHeadFlow.Controls.Add(new Label { Text = "PROJECT TIMELINE", AutoSize = true, Font = UiTheme.Body(8.5f, FontStyle.Bold), ForeColor = p.TextSecondary, BackColor = p.GridHeaderBack, Margin = new Padding(0, 4, 8, 0) });
+        var tlHeadLbl = new LabelControl { Text = "PROJECT TIMELINE", Margin = new Padding(0, 4, 8, 0) };
+        tlHeadLbl.Appearance.Font = UiTheme.Body(8.5f, FontStyle.Bold);
+        tlHeadLbl.Appearance.ForeColor = p.TextSecondary;
+        tlHeadLbl.Appearance.Options.UseFont = true;
+        tlHeadLbl.Appearance.Options.UseForeColor = true;
+        tlHeadFlow.Controls.Add(tlHeadLbl);
         tlHeadFlow.Controls.Add(UiTheme.Badge(activity.Count.ToString(CultureInfo.InvariantCulture), p.SuccessSoft, p.Success));
         tlHeader.Controls.Add(tlHeadFlow);
 

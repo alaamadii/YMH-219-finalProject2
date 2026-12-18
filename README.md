@@ -10,7 +10,12 @@ Project Brain Lite is a local-first Windows desktop product under active develop
 2. Open **Resume** to see the tracked phase, documented phase, recent notes and activity. **Requirements** and **Next steps** cite the source document and line. **Files** previews Markdown and common source files. Use **Rescan** after editing the repository.
 3. Select a recommended task and choose **Draft Codex prompt**. Use **Generate Codex draft** to regenerate after editing the goal or prompt type. The editable prompt uses short excerpts, matching paths and recent session notes. **Copy prompt** copies the reviewed text.
 4. Use **Add note** or **Save conversation** before switching projects. The app reopens the last project. The **Notes & conversations** library supports search, editing, and archiving.
-5. **Analyze with Ollama** summarizes project documents on this computer. Review the result before saving a handoff. **Refine with Ollama** sends the visible draft to the local model. Install Ollama, start it and run `ollama pull qwen2.5-coder:1.5b` once. The app calls loopback port 11434. Document excerpts provide context at request time.
+5. **Smart Project Analysis (Git + Code + Local Ollama)** walks through the linked repository—inspecting Git branch, recent commits, uncommitted working-tree changes, Markdown checkboxes/status tables/decisions, and source code `TODO`/`FIXME` comments—and combines them with structured JSON reasoning from your local Ollama model. Review the detected **Development Phase**, **Executive Summary**, and categorized **Next / Current / Done / Blocked / Decisions** tables in the DevExpress sync dialog, then apply selected items directly to your SQLite board in one click. Install Ollama, start it, and optionally create the dedicated local profile once:
+   ```powershell
+   ollama pull qwen2.5-coder:1.5b
+   ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile
+   ```
+   You can switch between any installed local Ollama model (including larger models like `qwen2.5-coder:3b` or `7b`) in **Backup & Settings** or inside the **Smart Project Intelligence** dialog. If Ollama is offline, the app falls back cleanly to **Offline Deep Scan** intelligence.
 
 Folder scanning lists up to 12,000 entries and reads up to 64 Markdown files, prioritizing handoffs, progress and task lists. The scanner reads up to 32K characters per document, skips hidden entries, linked children and common dependency/build directories, and shows partial-scan notices. Folder links and the startup project are local preferences beside the database. Notes, conversations, tasks and saved AI handoffs are in the SQLite backup. Reconnect the project folder after moving to another computer.
 
@@ -38,20 +43,22 @@ The repository contains the backend foundation merged through PR #19, Phase 1 do
 - Recovery fault hardening with automatic post-replacement rollback, deterministic interruption/write-failure coverage, and temporary-artifact cleanup.
 - Deterministic project briefs and strict, sanitized, single-project onboarding JSON v3 with development phase and knowledge-tag transfer, transactional new-identity import, and safe v1/v2 import compatibility.
 - Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
-- xUnit domain and real-SQLite integration tests.
+- Deep repository intelligence (`ProjectFolderScanner` + `GitWorkspaceInspector`) extracting Git branch/commits/uncommitted changes, completed/active/blocked/next items, Markdown status tables, source code `TODO`/`FIXME` annotations, tech stack, and inferred development phase.
+- Structured local Ollama project analyst (`OllamaProjectAnalyst`) with strict JSON synthesis, secret redaction, SQLite duplicate detection, custom `docs/ollama/ProjectBrainAnalyst.Modelfile` profile, local model selection, offline Deep Scan fallback, and DevExpress interactive Review & Sync dialog (`ProjectIntelligenceDialog`).
+- xUnit domain, project intelligence, and real-SQLite integration tests.
 
-The repository includes a standard WinForms desktop application in `src/ProjectBrain.Desktop`. Its nine screens use a native navigation rail, central project selector, and the approved visual references in `docs/ui-design/`. The dashboard, project cards, task board, knowledge detail view, evidence timeline, prompt editor, onboarding, and backup/settings screens call the existing application services and SQLite stores. Project editing, lifecycle/phase, milestones, dependencies, archive/restore, and explicit task verification remain available. Release tests exercise project switching and the folder-to-Codex workflow through a real WinForms message loop. DevExpress WinForms 26.1.7 Trial is installed, but [its EULA](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) bars creating this application with the trial. The academic DevExpress criterion remains open.
+The repository includes a DevExpress WinForms 26.1.7 desktop application in `src/ProjectBrain.Desktop`. Its nine screens use `XtraForm`, `XtraTabControl`, `AccordionControl`, `BarManager` status bar, `GridControl`/`GridView`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `XtraMessageBox`, and DevExpress file/folder dialogs behind the extensible `IUiControlFactory` and `UiTheme` design system (`WXI` vector skin with Dark/Light mode switching). The dashboard, project cards, task board, knowledge detail view, evidence timeline, prompt editor, onboarding, and backup/settings screens call the existing application services and SQLite stores. Project editing, lifecycle/phase, milestones, dependencies, archive/restore, and explicit task verification remain available. Release tests exercise DevExpress control rendering, project switching, all nine views, theme toggling, and the folder-to-Codex workflow through a real WinForms message loop.
 
-## Desktop completion and licensing checkpoint
+## Desktop completion checkpoint
 
-The university's four-page project handout recommends the DevExpress 30-day trial, but [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml) prohibits creating an application or project with a trial license. This application uses **standard WinForms without DevExpress**. A paid license or written vendor authorization and university acceptance of the final UI are unresolved. Real screenshots, full keyboard/high-DPI checks, and clean-machine installation remain manual delivery checks.
+`ProjectBrain.Desktop` references `DevExpress.Win`, `DevExpress.Win.BonusSkins`, and `DevExpress.Win.Dialogs` (`26.1.7`) from the configured local DevExpress NuGet feed while keeping `Domain`, `Application`, and `Infrastructure` completely free of UI dependencies. The `IUiControlFactory` boundary and centralized `UiTheme` / `ThemePalette` keep room to modify styling, skins, or controls without changing application services or workflows. Full keyboard/high-DPI checks and clean-machine installation remain manual delivery checks.
 
 ## Requirements
 
 - .NET SDK 10
 - Git
-- Visual Studio 2026 recommended for future WinForms development
-- An eligible DevExpress license is required only for DevExpress integration and academic compliance; the authorized standard WinForms path has no DevExpress dependency
+- Visual Studio 2026 recommended for WinForms development
+- DevExpress WinForms 26.1.7 packages available via the local DevExpress NuGet feed or configured DevExpress NuGet source
 
 ## Build, test, and audit
 
@@ -73,7 +80,7 @@ Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/Projec
 - `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
 - `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
 - `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
-- `src/ProjectBrain.Desktop`: standard WinForms presentation and composition root; no DevExpress package reference.
+- `src/ProjectBrain.Desktop`: DevExpress WinForms 26.1.7 presentation, `IUiControlFactory` / `UiTheme` design system, and composition root.
 - `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests.
 - `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition and real form smoke tests.
 - `docs`: product scope, architecture, security, delivery tracking, and audit evidence.

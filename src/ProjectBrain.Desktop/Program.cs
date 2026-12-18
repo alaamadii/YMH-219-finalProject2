@@ -1,3 +1,4 @@
+using DevExpress.XtraEditors;
 using ProjectBrain.Desktop.Ui;
 
 namespace ProjectBrain.Desktop;
@@ -8,6 +9,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        UiTheme.InitializeDevExpress();
         try
         {
             using var services = DesktopServices.CreateAsync().GetAwaiter().GetResult();
@@ -15,7 +17,7 @@ internal static class Program
         }
         catch (Exception)
         {
-            MessageBox.Show(
+            XtraMessageBox.Show(
                 "Project Brain Lite could not start. Check access to your local application data and restart. " +
                 "If the problem continues, preserve your database and contact support.",
                 "Project Brain Lite startup error",

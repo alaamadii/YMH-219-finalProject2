@@ -1,4 +1,6 @@
 using System.Drawing;
+using DevExpress.Utils;
+using DevExpress.XtraEditors;
 using ProjectBrain.Application.AI;
 using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Application.Prompts;
@@ -34,23 +36,14 @@ public sealed partial class MainForm
         }
 
         var p = UiTheme.Current;
-        var split = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Size = new Size(960, 620),
-            SplitterDistance = 360,
-            SplitterWidth = 10,
-            Panel1MinSize = 290,
-            Panel2MinSize = 340,
-            BackColor = p.Canvas
-        };
-        split.Panel1.BackColor = p.Canvas;
-        split.Panel2.BackColor = p.Canvas;
+        var split = UiTheme.SplitContainer(horizontalLayout: true, splitterPosition: 360);
+        split.Panel1.MinSize = 290;
+        split.Panel2.MinSize = 340;
         split.SizeChanged += (_, _) =>
         {
-            var available = split.ClientSize.Width - split.SplitterWidth;
-            if (available >= split.Panel1MinSize + split.Panel2MinSize)
-                split.SplitterDistance = Math.Clamp((int)(available * 0.40), split.Panel1MinSize, available - split.Panel2MinSize);
+            var available = split.ClientSize.Width - Math.Max(6, split.SplitterBounds.Width);
+            if (available >= split.Panel1.MinSize + split.Panel2.MinSize)
+                split.SplitterPosition = Math.Clamp((int)(available * 0.40), split.Panel1.MinSize, available - split.Panel2.MinSize);
         };
 
         // Left pane: Configuration Card
@@ -71,79 +64,73 @@ public sealed partial class MainForm
         setup.Controls.Add(ToolNote("Build a local prompt draft from your project. Nothing is sent online without your approval."));
 
         setup.Controls.Add(ToolFieldLabel("Task or objective"));
-        var taskSelector = new ModernComboBox
-        {
-            AccessibleName = "Task for the prompt",
-            DropDownWidth = 380
-        };
-        taskSelector.Items.Add(new PromptTaskChoice(null, "(No task selected)"));
-        foreach (var task in tasks) taskSelector.Items.Add(new PromptTaskChoice(task.Id, task.Title));
+        var taskSelector = UiTheme.ComboBox("Task for the prompt", dropDownWidth: 380);
+        taskSelector.Width = 280;
+        taskSelector.Properties.Items.Add(new PromptTaskChoice(null, "(No task selected)"));
+        foreach (var task in tasks) taskSelector.Properties.Items.Add(new PromptTaskChoice(task.Id, task.Title));
         if (folder is not null)
             foreach (var suggestion in folder.NextSteps)
                 if (!tasks.Any(task => task.Title == suggestion.Text))
-                    taskSelector.Items.Add(new PromptTaskChoice(null, suggestion.Text));
+                    taskSelector.Properties.Items.Add(new PromptTaskChoice(null, suggestion.Text));
 
         var generateOnOpen = false;
         if (requestedPrompt is { } target && target.Project == projectId)
         {
             promptSelectedTitle = target.Task;
-            generateOnOpen = taskSelector.Items.Cast<PromptTaskChoice>().Any(item => item.Title == target.Task);
+            generateOnOpen = taskSelector.Properties.Items.Cast<PromptTaskChoice>().Any(item => item.Title == target.Task);
             promptDraftText = "";
             requestedPrompt = null;
         }
-        var selectedIndex = taskSelector.Items.Cast<PromptTaskChoice>().ToList().FindIndex(item => item.Title == promptSelectedTitle);
-        taskSelector.SelectedIndex = selectedIndex >= 0 ? selectedIndex : taskSelector.Items.Count > 1 ? 1 : 0;
+        var selectedIndex = taskSelector.Properties.Items.Cast<PromptTaskChoice>().ToList().FindIndex(item => item.Title == promptSelectedTitle);
+        taskSelector.SelectedIndex = selectedIndex >= 0 ? selectedIndex : taskSelector.Properties.Items.Count > 1 ? 1 : 0;
         taskSelector.SelectedIndexChanged += (_, _) => promptSelectedTitle = taskSelector.SelectedItem?.ToString();
-        var taskFrame = UiTheme.ComboFrame(taskSelector);
-        taskFrame.Width = 280;
-        setup.Controls.Add(taskFrame);
+        setup.Controls.Add(taskSelector);
 
         setup.Controls.Add(ToolFieldLabel("Prompt type"));
-        var type = new ModernComboBox { AccessibleName = "Prompt type" };
-        type.Items.AddRange(Enum.GetNames<PromptType>());
+        var type = UiTheme.ComboBox("Prompt type");
+        type.Width = 280;
+        type.Properties.Items.AddRange(Enum.GetNames<PromptType>());
         type.SelectedItem = promptSelectedType.ToString();
         type.SelectedIndexChanged += (_, _) =>
         {
             if (Enum.TryParse<PromptType>(type.SelectedItem?.ToString(), out var selected)) promptSelectedType = selected;
         };
-        var typeFrame = UiTheme.ComboFrame(type);
-        typeFrame.Width = 280;
-        setup.Controls.Add(typeFrame);
+        setup.Controls.Add(type);
 
         setup.Controls.Add(ToolFieldLabel("Additional instructions"));
-        var instructions = new TextBox
-        {
-            Width = 280,
-            Height = 100,
-            Multiline = true,
-            ScrollBars = ScrollBars.Vertical,
-            PlaceholderText = "Include edge cases, constraints, and acceptance criteria...",
-            AccessibleName = "Additional instructions",
-            Text = promptAdditionalInstructions
-        };
-        instructions.TextChanged += (_, _) =>
+        var instructions = UiTheme.MemoInput(
+            text: promptAdditionalInstructions,
+            placeholder: "Include edge cases, constraints, and acceptance criteria...",
+            readOnly: false,
+            monospace: false);
+        instructions.Width = 280;
+        instructions.Height = 96;
+        instructions.AccessibleName = "Additional instructions";
+        instructions.EditValueChanged += (_, _) =>
         {
             if (selectedProjectId == projectId) promptAdditionalInstructions = instructions.Text;
         };
-        var instructionsFrame = UiTheme.InputFrame(instructions);
-        instructionsFrame.Width = 260;
-        instructionsFrame.Height = 86;
-        setup.Controls.Add(instructionsFrame);
+        setup.Controls.Add(instructions);
 
-        RichTextBox editor = null!;
+        MemoEdit editor = null!;
         var generateBtn = Action("Generate Codex draft", () => RunAsync(GenerateAsync), ButtonVariant.Primary, "Prompt");
         generateBtn.Margin = new Padding(0, 4, 0, 8);
         setup.Controls.Add(generateBtn);
 
+        var activeOllamaModel = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
         setup.Controls.Add(ToolNote("Uses short document excerpts and session notes. Review the editable draft before copying."));
-        setup.Controls.Add(UiTheme.Badge("Local Ollama: Qwen2.5-Coder 1.5B", p.AiSoft, p.AiAccent, showDot: true));
+        setup.Controls.Add(UiTheme.Badge($"Local Ollama: {activeOllamaModel}", p.AiSoft, p.AiAccent, showDot: true));
 
         void FitSetupWidths()
         {
             var width = Math.Max(160, setup.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 10);
-            taskFrame.Width = typeFrame.Width = instructionsFrame.Width = width;
-            foreach (var note in setup.Controls.OfType<Label>())
-                if (note is not ModernBadge) note.MaximumSize = new Size(width, 0);
+            taskSelector.Width = type.Width = instructions.Width = width;
+            foreach (var note in setup.Controls.OfType<LabelControl>())
+                if (note is not DevExpressBadge)
+                {
+                    note.Width = width;
+                    note.MaximumSize = new Size(width, 0);
+                }
         }
         setup.SizeChanged += (_, _) => FitSetupWidths();
         setup.HandleCreated += (_, _) => FitSetupWidths();
@@ -177,22 +164,20 @@ public sealed partial class MainForm
             Margin = new Padding(0, 0, 0, 8)
         };
         previewHeader.Controls.Add(ToolHeading("2. Review your prompt"));
-        previewHeader.Controls.Add(ToolNote("Edit the draft freely before copying, refining locally with Ollama, or reviewing for OpenAI."));
+        var previewNote = ToolNote("Edit the draft freely before copying, refining locally with Ollama, or reviewing for OpenAI.");
+        previewNote.Width = 560;
+        previewHeader.Controls.Add(previewNote);
+        previewHeader.SizeChanged += (_, _) => previewNote.Width = Math.Max(220, previewHeader.ClientSize.Width - 8);
         previewLayout.Controls.Add(previewHeader, 0, 0);
 
-        editor = new RichTextBox
-        {
-            Font = UiTheme.Mono(9.5f),
-            Text = promptDraftText,
-            AccessibleName = "Editable prompt draft"
-        };
-        editor.TextChanged += (_, _) =>
+        editor = UiTheme.MemoInput(text: promptDraftText, readOnly: false, monospace: true);
+        editor.Dock = DockStyle.Fill;
+        editor.AccessibleName = "Editable prompt draft";
+        editor.EditValueChanged += (_, _) =>
         {
             if (selectedProjectId == projectId) promptDraftText = editor.Text;
         };
-        var editorFrame = UiTheme.RichTextFrame(editor);
-        editorFrame.Dock = DockStyle.Fill;
-        previewLayout.Controls.Add(editorFrame, 0, 1);
+        previewLayout.Controls.Add(editor, 0, 1);
 
         var footer = new FlowLayoutPanel
         {
@@ -214,8 +199,9 @@ public sealed partial class MainForm
         {
             if (string.IsNullOrWhiteSpace(editor.Text)) throw new InvalidOperationException("Generate a draft first.");
             var original = editor.Text;
+            var model = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
             var result = await services.LocalAi.EnhanceAsync(new AiPromptEnhancementRequest(new PromptDraft(original, []),
-                ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel, true));
+                model, true));
             if (!IsCurrent(page, projectId) || editor.IsDisposed || editor.Text != original) return;
             using var review = new EntryDialog("Review Ollama suggestion", ("Original draft", original, true),
                 ("Suggested prompt (verify paths and requirements)", result.Content, true));
@@ -243,7 +229,9 @@ public sealed partial class MainForm
                 folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
             if (!IsCurrent(page, projectId)) return;
             editor.Text = draft.Content;
-            if (draft.RequiresReview) MessageBox.Show(this, "Potential secrets were redacted. Review the prompt before using it.",
+            editor.SelectionStart = 0;
+            editor.SelectionLength = 0;
+            if (draft.RequiresReview) XtraMessageBox.Show(this, "Potential secrets were redacted. Review the prompt before using it.",
                 "Review prompt", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         async Task EnhanceAsync()
@@ -268,44 +256,67 @@ public sealed partial class MainForm
         public override string ToString() => Title;
     }
 
-    private static Label ToolHeading(string text, DockStyle dock = DockStyle.None) => new()
+    private static LabelControl ToolHeading(string text, DockStyle dock = DockStyle.None)
     {
-        Text = text,
-        Font = UiTheme.Heading(13f),
-        ForeColor = UiTheme.Navy,
-        BackColor = Color.Transparent,
-        AutoSize = true,
-        Dock = dock,
-        Margin = new Padding(0, 0, 0, 6),
-        AccessibleName = text
-    };
+        var lbl = new LabelControl
+        {
+            Text = text,
+            Dock = dock,
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, 0, 6),
+            AccessibleName = text
+        };
+        lbl.Appearance.Font = UiTheme.Heading(13f);
+        lbl.Appearance.ForeColor = UiTheme.Navy;
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        lbl.Appearance.Options.UseFont = true;
+        lbl.Appearance.Options.UseForeColor = true;
+        lbl.Appearance.Options.UseTextOptions = true;
+        return lbl;
+    }
 
-    private static Label ToolFieldLabel(string text) => new()
+    private static LabelControl ToolFieldLabel(string text)
     {
-        Text = text,
-        Font = UiTheme.Body(9f, FontStyle.Bold),
-        ForeColor = UiTheme.Navy,
-        BackColor = Color.Transparent,
-        AutoSize = true,
-        Margin = new Padding(0, 10, 0, 4)
-    };
+        var lbl = new LabelControl
+        {
+            Text = text,
+            UseMnemonic = false,
+            Margin = new Padding(0, 10, 0, 4)
+        };
+        lbl.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
+        lbl.Appearance.ForeColor = UiTheme.Navy;
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        lbl.Appearance.Options.UseFont = true;
+        lbl.Appearance.Options.UseForeColor = true;
+        lbl.Appearance.Options.UseTextOptions = true;
+        return lbl;
+    }
 
-    private static Label ToolNote(string text, DockStyle dock = DockStyle.None) => new()
+    private static LabelControl ToolNote(string text, DockStyle dock = DockStyle.None)
     {
-        Text = text,
-        Font = UiTheme.Caption(8.5f),
-        ForeColor = UiTheme.Muted,
-        BackColor = Color.Transparent,
-        AutoSize = true,
-        MaximumSize = new Size(460, 0),
-        Dock = dock,
-        Margin = new Padding(0, 0, 0, 10)
-    };
+        var lbl = new LabelControl
+        {
+            Text = text,
+            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Width = 520,
+            MaximumSize = new Size(760, 0),
+            UseMnemonic = false,
+            Dock = dock,
+            Margin = new Padding(0, 0, 0, 10)
+        };
+        lbl.Appearance.Font = UiTheme.Caption(8.5f);
+        lbl.Appearance.ForeColor = UiTheme.Muted;
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        lbl.Appearance.Options.UseFont = true;
+        lbl.Appearance.Options.UseForeColor = true;
+        lbl.Appearance.Options.UseTextOptions = true;
+        return lbl;
+    }
 
     private bool ConfirmExternalPrompt(string visiblePrompt, string model)
     {
         var p = UiTheme.Current;
-        using var dialog = new Form
+        using var dialog = new XtraForm
         {
             Text = "Review OpenAI disclosure",
             StartPosition = FormStartPosition.CenterParent,
@@ -319,37 +330,53 @@ public sealed partial class MainForm
         };
         dialog.HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(dialog);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = p.Header, Padding = new Padding(22, 14, 22, 10) };
+        var header = CreateFlatPanel(p.Header, new Padding(22, 14, 22, 10));
+        header.Dock = DockStyle.Top;
+        header.Height = 78;
         header.Paint += (_, e) => { using var pen = new Pen(p.Border, 1f); e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1); };
-        header.Controls.Add(new Label { Text = "Review before sending", Location = new Point(22, 14), AutoSize = true, Font = UiTheme.Heading(14.5f), ForeColor = p.TextPrimary, BackColor = p.Header });
-        header.Controls.Add(new Label { Text = $"External request target: OpenAI ({model})", Location = new Point(22, 46), AutoSize = true, Font = UiTheme.Caption(8.5f), ForeColor = p.Warning, BackColor = p.Header });
+        var hTitle = new LabelControl { Text = "Review before sending", Location = new Point(22, 14) };
+        hTitle.Appearance.Font = UiTheme.Heading(14.5f);
+        hTitle.Appearance.ForeColor = p.TextPrimary;
+        hTitle.Appearance.Options.UseFont = true;
+        hTitle.Appearance.Options.UseForeColor = true;
+        header.Controls.Add(hTitle);
 
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(22, 14, 22, 14), BackColor = p.Canvas };
+        var hSub = new LabelControl { Text = $"External request target: OpenAI ({model})", Location = new Point(22, 46) };
+        hSub.Appearance.Font = UiTheme.Caption(8.5f);
+        hSub.Appearance.ForeColor = p.Warning;
+        hSub.Appearance.Options.UseFont = true;
+        hSub.Appearance.Options.UseForeColor = true;
+        header.Controls.Add(hSub);
+
+        var body = CreateFlatPanel(p.Canvas, new Padding(22, 14, 22, 14));
+        body.Dock = DockStyle.Fill;
         var disclosureCard = UiTheme.Card(new Padding(14, 10, 14, 10), accentStripe: p.Warning, elevated: true);
         disclosureCard.Dock = DockStyle.Top;
         disclosureCard.Height = 76;
-        disclosureCard.Controls.Add(new Label
+        var discLbl = new LabelControl
         {
             Text = $"Only the prompt shown below will be sent to OpenAI using {model}. It may contain your project name, selected task, short document excerpts, notes, and instructions. Review carefully for sensitive information.",
             Dock = DockStyle.Fill,
-            ForeColor = p.TextSecondary,
-            BackColor = p.SurfaceElevated,
-            Font = UiTheme.Caption(8.5f),
+            AutoSizeMode = LabelAutoSizeMode.None,
             AccessibleName = "Information proposed for OpenAI request"
-        });
-
-        var spacer = new Panel { Dock = DockStyle.Top, Height = 12, BackColor = p.Canvas };
-        var content = new RichTextBox
-        {
-            Text = visiblePrompt,
-            ReadOnly = true,
-            Font = UiTheme.Mono(9.5f),
-            AccessibleName = "Exact prompt to send to OpenAI"
         };
-        var contentFrame = UiTheme.RichTextFrame(content);
-        contentFrame.Dock = DockStyle.Fill;
+        discLbl.Appearance.ForeColor = p.TextSecondary;
+        discLbl.Appearance.Font = UiTheme.Caption(8.5f);
+        discLbl.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+        discLbl.Appearance.Options.UseForeColor = true;
+        discLbl.Appearance.Options.UseFont = true;
+        discLbl.Appearance.Options.UseTextOptions = true;
+        disclosureCard.Controls.Add(discLbl);
 
-        body.Controls.Add(contentFrame);
+        var spacer = CreateFlatPanel(p.Canvas, Padding.Empty);
+        spacer.Dock = DockStyle.Top;
+        spacer.Height = 12;
+
+        var content = UiTheme.MemoInput(visiblePrompt, readOnly: true, monospace: true);
+        content.Dock = DockStyle.Fill;
+        content.AccessibleName = "Exact prompt to send to OpenAI";
+
+        body.Controls.Add(content);
         body.Controls.Add(spacer);
         body.Controls.Add(disclosureCard);
 
@@ -376,23 +403,14 @@ public sealed partial class MainForm
         var projectId = selectedProjectId;
         var p = UiTheme.Current;
 
-        var split = new SplitContainer
-        {
-            Dock = DockStyle.Fill,
-            Size = new Size(960, 620),
-            SplitterDistance = 545,
-            SplitterWidth = 10,
-            Panel1MinSize = 320,
-            Panel2MinSize = 280,
-            BackColor = p.Canvas
-        };
-        split.Panel1.BackColor = p.Canvas;
-        split.Panel2.BackColor = p.Canvas;
+        var split = UiTheme.SplitContainer(horizontalLayout: true, splitterPosition: 545);
+        split.Panel1.MinSize = 320;
+        split.Panel2.MinSize = 280;
         split.SizeChanged += (_, _) =>
         {
-            var available = split.ClientSize.Width - split.SplitterWidth;
-            if (available >= split.Panel1MinSize + split.Panel2MinSize)
-                split.SplitterDistance = Math.Clamp((int)(available * 0.58), split.Panel1MinSize, available - split.Panel2MinSize);
+            var available = split.ClientSize.Width - Math.Max(6, split.SplitterBounds.Width);
+            if (available >= split.Panel1.MinSize + split.Panel2.MinSize)
+                split.SplitterPosition = Math.Clamp((int)(available * 0.58), split.Panel1.MinSize, available - split.Panel2.MinSize);
         };
 
         var briefCard = UiTheme.Card(new Padding(20), accentStripe: p.Accent);
@@ -415,18 +433,15 @@ public sealed partial class MainForm
         briefHeader.Controls.Add(ToolNote("Generate an editable handoff brief or export a validated onboarding JSON package."));
         briefLayout.Controls.Add(briefHeader, 0, 0);
 
-        var preview = new RichTextBox
-        {
-            ReadOnly = false,
-            Font = UiTheme.Mono(9.5f),
-            AccessibleName = "Editable project brief preview",
-            Text = projectId.HasValue
+        var preview = UiTheme.MemoInput(
+            text: projectId.HasValue
                 ? "Click 'Generate brief' below to build an editable project summary here."
-                : "Create a project or import an onboarding JSON package on the right to get started."
-        };
-        var previewFrame = UiTheme.RichTextFrame(preview);
-        previewFrame.Dock = DockStyle.Fill;
-        briefLayout.Controls.Add(previewFrame, 0, 1);
+                : "Create a project or import an onboarding JSON package on the right to get started.",
+            readOnly: false,
+            monospace: true);
+        preview.Dock = DockStyle.Fill;
+        preview.AccessibleName = "Editable project brief preview";
+        briefLayout.Controls.Add(preview, 0, 1);
 
         var briefActions = new FlowLayoutPanel
         {
@@ -443,6 +458,25 @@ public sealed partial class MainForm
             briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
+            var linkedFolder = Bindings.GetFolder(projectId.Value);
+            if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
+            {
+                briefActions.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                    {
+                        await QuickSyncFromFolderAsync(projectId.Value, scan, page);
+                        await BriefAsync();
+                    }
+                }), ButtonVariant.Success, "Check"));
+                briefActions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(async () =>
+                {
+                    var scan = await GetFolderAnalysisAsync(projectId.Value);
+                    if (scan is not null && Directory.Exists(scan.Root))
+                        await AnalyzeFolderAsync(projectId.Value, scan, page);
+                }), ButtonVariant.Ai, "Ollama"));
+            }
         }
         briefLayout.Controls.Add(briefActions, 0, 2);
         briefCard.Controls.Add(briefLayout);
@@ -470,8 +504,12 @@ public sealed partial class MainForm
         importStack.SizeChanged += (_, _) =>
         {
             var w = Math.Max(180, importStack.ClientSize.Width - 16);
-            foreach (var label in importStack.Controls.OfType<Label>())
-                if (label is not ModernBadge) label.MaximumSize = new Size(w, 0);
+            foreach (var label in importStack.Controls.OfType<LabelControl>())
+                if (label is not DevExpressBadge)
+                {
+                    label.Width = w;
+                    label.MaximumSize = new Size(w, 0);
+                }
         };
         importCard.Controls.Add(importStack);
         split.Panel2.Controls.Add(importCard);
@@ -480,10 +518,47 @@ public sealed partial class MainForm
 
         async Task BriefAsync()
         {
-            var brief = await services.CreateBriefAsync(projectId!.Value);
+            var scan = await GetFolderAnalysisAsync(projectId!.Value);
+            var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
             if (!IsCurrent(page, projectId.Value)) return;
-            preview.Text = brief.Content;
-            if (brief.RequiresReview) MessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
+
+            var content = brief.Content;
+            if (scan is not null && Directory.Exists(scan.Root))
+            {
+                var trackedTasks = await services.Planning.ListTasksAsync(projectId.Value, 1, 0);
+                if (trackedTasks.Count == 0)
+                {
+                    var live = new System.Text.StringBuilder();
+                    live.AppendLine();
+                    live.AppendLine();
+                    live.AppendLine("## Live folder intelligence (click 'Quick Sync from Folder' to save to SQLite)");
+                    if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
+                    if (scan.TechStack.Count > 0)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
+                    if (scan.Git.IsGitRepository)
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+                    if (scan.Modules.Count > 0)
+                    {
+                        live.AppendLine("- Code modules:");
+                        foreach (var mod in scan.Modules.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files)");
+                    }
+                    if (scan.NextSteps.Length > 0)
+                    {
+                        live.AppendLine("- Detected next steps:");
+                        foreach (var step in scan.NextSteps.Take(6))
+                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
+                    }
+                    content += live.ToString().TrimEnd();
+                }
+            }
+
+            preview.Text = content;
+            preview.SelectionStart = 0;
+            preview.SelectionLength = 0;
+            if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
         }
         async Task SaveBriefAsync()
         {
@@ -496,7 +571,7 @@ public sealed partial class MainForm
                 preview.Text = reviewed.Value;
                 throw new InvalidOperationException("Potential secrets were redacted. Review the revised brief before saving.");
             }
-            using var dialog = new SaveFileDialog { Filter = "Markdown (*.md)|*.md", FileName = "project-brief.md" };
+            using var dialog = new XtraSaveFileDialog { Filter = "Markdown (*.md)|*.md", FileName = "project-brief.md" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             await File.WriteAllTextAsync(dialog.FileName, preview.Text);
         }
@@ -508,14 +583,14 @@ public sealed partial class MainForm
             var message = $"Export project '{package.Project.Name}' with {package.Tasks.Count} tasks, {package.Milestones.Count} milestones, {package.Knowledge.Count} knowledge entries, {package.Decisions.Count} decisions and {package.Evidence.Count} evidence references? Review the JSON before sharing.";
             if (export.RequiresReview) message += "\n\nPotential secrets were redacted. Inspect the exported file carefully.";
             if (!Confirm(message)) return;
-            using var dialog = new SaveFileDialog { Filter = "Project Brain JSON (*.json)|*.json", FileName = "project-brain-export.json" };
+            using var dialog = new XtraSaveFileDialog { Filter = "Project Brain JSON (*.json)|*.json", FileName = "project-brain-export.json" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             await services.OnboardingCodec.WriteAsync(package, dialog.FileName);
-            MessageBox.Show(this, "Project export saved. Review it before sharing.");
+            XtraMessageBox.Show(this, "Project export saved. Review it before sharing.");
         }
         async Task ImportAsync()
         {
-            using var dialog = new OpenFileDialog { Filter = "Project Brain JSON (*.json)|*.json", CheckFileExists = true };
+            using var dialog = new XtraOpenFileDialog { Filter = "Project Brain JSON (*.json)|*.json", CheckFileExists = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             var package = await services.OnboardingCodec.ReadAsync(dialog.FileName);
             var findings = OnboardingPackageValidator.Validate(package);
@@ -524,7 +599,7 @@ public sealed partial class MainForm
             var result = await services.OnboardingImport.ImportAsync(package);
             selectedProjectId = result.ImportedProjectId;
             await RefreshProjectsAsync();
-            MessageBox.Show(this, "Project imported with a new identity.");
+            XtraMessageBox.Show(this, "Project imported with a new identity.");
         }
     }
 
@@ -542,19 +617,20 @@ public sealed partial class MainForm
         localContent.Controls.Add(ToolHeading("Local data protection"));
         localContent.Controls.Add(ToolNote("All projects, tasks, decisions, and activity logs are stored locally in SQLite. Create periodic backups to protect against disk failure."));
         localContent.Controls.Add(ToolFieldLabel("Database location"));
-        var databasePath = new TextBox
-        {
-            Text = services.DatabasePath,
-            ReadOnly = true,
-            Width = 680,
-            Font = UiTheme.Mono(9f),
-            AccessibleName = "Local database location"
-        };
-        var dbFrame = UiTheme.InputFrame(databasePath, "Backup");
-        dbFrame.Width = 700;
-        localContent.Controls.Add(dbFrame);
+        var databasePath = UiTheme.TextInput(services.DatabasePath, leadingIcon: "Backup", readOnly: true);
+        databasePath.Width = 700;
+        databasePath.Properties.AppearanceReadOnly.Font = UiTheme.Mono(9f);
+        databasePath.Properties.Appearance.Font = UiTheme.Mono(9f);
+        databasePath.AccessibleName = "Local database location";
+        localContent.Controls.Add(databasePath);
         localContent.Controls.Add(Action("Create backup", () => RunAsync(BackupAsync), ButtonVariant.Primary, "Backup"));
-        localContent.SizeChanged += (_, _) => dbFrame.Width = Math.Max(260, localContent.ClientSize.Width - 16);
+        localContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, localContent.ClientSize.Width - 16);
+            databasePath.Width = w;
+            foreach (var lbl in localContent.Controls.OfType<LabelControl>())
+                lbl.Width = w;
+        };
         localCard.Controls.Add(localContent);
         root.Controls.Add(localCard);
 
@@ -572,16 +648,61 @@ public sealed partial class MainForm
 
         var restoreButtons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, BackColor = p.Surface };
         string? selectedBackup = null;
-        Button restoreButton = null!;
+        DevExpressButton restoreButton = null!;
         restoreButtons.Controls.Add(Action("Choose backup to review", () => RunAsync(ChooseBackupAsync), ButtonVariant.Secondary, "Open"));
         restoreButton = Action("Restore database", () => RunAsync(RestoreAsync), ButtonVariant.Primary, "Restore");
         restoreButton.Enabled = false;
         restoreButtons.Controls.Add(restoreButton);
         restoreContent.Controls.Add(restoreButtons);
+        restoreContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, restoreContent.ClientSize.Width - 16);
+            foreach (var lbl in restoreContent.Controls.OfType<LabelControl>())
+                if (lbl is not DevExpressBadge) lbl.Width = w;
+        };
         restoreCard.Controls.Add(restoreContent);
         root.Controls.Add(restoreCard);
 
-        // 3. Optional OpenAI settings card
+        // 3. Local Ollama intelligence settings card
+        var ollamaModels = await services.ProjectAnalyst.ListInstalledModelsAsync();
+        if (IsDisposed || tabs.SelectedTabPage != page) return;
+        var currentOllamaModel = ReadPreferredOllamaModel()
+            ?? (ollamaModels.Count > 0 ? ollamaModels[0] : ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel);
+
+        var ollamaCard = UiTheme.Card(new Padding(20), accentStripe: p.Success);
+        ollamaCard.Height = 222;
+        ollamaCard.Margin = new Padding(0, 0, 0, 12);
+        var ollamaContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };
+        ollamaContent.Controls.Add(ToolHeading("Local Ollama intelligence model"));
+        ollamaContent.Controls.Add(ToolNote("Choose which installed local Ollama model powers Smart Project Analysis and prompt refinement. Use 'ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile' for the dedicated analyst profile."));
+
+        var modelRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = true, AutoSize = true, BackColor = p.Surface, Margin = new Padding(0, 4, 0, 0) };
+        var modelPicker = UiTheme.ComboBox("Default local Ollama model", dropDownWidth: 280);
+        modelPicker.Width = 260;
+        foreach (var m in ollamaModels) modelPicker.Properties.Items.Add(m);
+        if (!modelPicker.Properties.Items.Contains(currentOllamaModel))
+            modelPicker.Properties.Items.Add(currentOllamaModel);
+        modelPicker.SelectedItem = currentOllamaModel;
+        modelRow.Controls.Add(modelPicker);
+        modelRow.Controls.Add(Action("Save local model", () =>
+        {
+            var chosen = modelPicker.SelectedItem?.ToString();
+            if (string.IsNullOrWhiteSpace(chosen)) throw new InvalidOperationException("Select a local Ollama model first.");
+            SavePreferredOllamaModel(chosen);
+            XtraMessageBox.Show(this, $"Local Ollama model set to '{chosen}'.", "Project Brain Lite", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return Task.CompletedTask;
+        }, ButtonVariant.Primary, "Save"));
+        ollamaContent.Controls.Add(modelRow);
+        ollamaContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, ollamaContent.ClientSize.Width - 16);
+            foreach (var lbl in ollamaContent.Controls.OfType<LabelControl>())
+                if (lbl is not DevExpressBadge) lbl.Width = w;
+        };
+        ollamaCard.Controls.Add(ollamaContent);
+        root.Controls.Add(ollamaCard);
+
+        // 4. Optional OpenAI settings card
         var aiCard = UiTheme.Card(new Padding(20), accentStripe: p.AiAccent);
         aiCard.Height = 196;
         var aiContent = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = p.Surface };
@@ -591,6 +712,12 @@ public sealed partial class MainForm
         aiButtons.Controls.Add(Action("Manage API key", () => RunAsync(SaveKeyAsync), ButtonVariant.Ai, "Key"));
         aiButtons.Controls.Add(Action("Remove API key", () => RunAsync(DeleteKeyAsync), ButtonVariant.Danger, "Archive"));
         aiContent.Controls.Add(aiButtons);
+        aiContent.SizeChanged += (_, _) =>
+        {
+            var w = Math.Max(260, aiContent.ClientSize.Width - 16);
+            foreach (var lbl in aiContent.Controls.OfType<LabelControl>())
+                lbl.Width = w;
+        };
         aiCard.Controls.Add(aiContent);
         root.Controls.Add(aiCard);
 
@@ -599,25 +726,22 @@ public sealed partial class MainForm
 
         async Task BackupAsync()
         {
-            using var dialog = new SaveFileDialog { Filter = "Project Brain backup (*.bak)|*.bak", FileName = $"project-brain-{DateTime.Now:yyyyMMdd-HHmmss}.bak" };
+            using var dialog = new XtraSaveFileDialog { Filter = "Project Brain backup (*.bak)|*.bak", FileName = $"project-brain-{DateTime.Now:yyyyMMdd-HHmmss}.bak" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             var result = await services.Recovery.CreateBackupAsync(dialog.FileName);
-            MessageBox.Show(this, $"Backup created ({result.Length:N0} bytes).");
+            XtraMessageBox.Show(this, $"Backup created ({result.Length:N0} bytes).");
         }
         Task ChooseBackupAsync()
         {
-            using var dialog = new OpenFileDialog { Filter = "Project Brain backup (*.bak)|*.bak", CheckFileExists = true };
+            using var dialog = new XtraOpenFileDialog { Filter = "Project Brain backup (*.bak)|*.bak", CheckFileExists = true };
             if (dialog.ShowDialog(this) == DialogResult.OK)
             {
                 selectedBackup = dialog.FileName;
                 selectedFileBadge.Text = $"Selected: {Path.GetFileName(selectedBackup)}";
-                if (selectedFileBadge is ModernBadge badge)
-                {
-                    badge.PillFill = p.SuccessSoft;
-                    badge.PillText = p.Success;
-                    badge.ShowDot = true;
-                    badge.Invalidate();
-                }
+                selectedFileBadge.PillFill = p.SuccessSoft;
+                selectedFileBadge.PillText = p.Success;
+                selectedFileBadge.ShowDot = true;
+                selectedFileBadge.Invalidate();
                 restoreButton.Enabled = true;
             }
             return Task.CompletedTask;
@@ -629,20 +753,20 @@ public sealed partial class MainForm
             var result = await services.Recovery.RestoreAsync(selectedBackup);
             selectedProjectId = null;
             await RefreshProjectsAsync();
-            MessageBox.Show(this, $"Restore complete. Safety backup: {result.SafetyBackupPath}");
+            XtraMessageBox.Show(this, $"Restore complete. Safety backup: {result.SafetyBackupPath}");
         }
         async Task SaveKeyAsync()
         {
             using var dialog = new EntryDialog("OpenAI key", ("API key", "", false));
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             await services.CredentialStore.SaveAsync(dialog.Value("API key"));
-            MessageBox.Show(this, "API key stored in Windows Credential Manager.");
+            XtraMessageBox.Show(this, "API key stored in Windows Credential Manager.");
         }
         async Task DeleteKeyAsync()
         {
             if (!Confirm("Remove the saved OpenAI API key?")) return;
             await services.CredentialStore.DeleteAsync();
-            MessageBox.Show(this, "API key removed.");
+            XtraMessageBox.Show(this, "API key removed.");
         }
     }
 }
