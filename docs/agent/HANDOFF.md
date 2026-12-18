@@ -1,5 +1,16 @@
 # Handoff checkpoint
 
+## DevExpress WinForms 26.1.7 migration checkpoint (2026-12-18)
+
+The desktop presentation layer (`src/ProjectBrain.Desktop`) has been migrated from custom-painted standard WinForms controls to **DevExpress WinForms 26.1.7** (`DevExpress.Win`, `DevExpress.Win.BonusSkins`, `DevExpress.Win.Dialogs`) while preserving the clean architectural boundary and room for future modifications:
+
+- **Swappable control factory & theming:** `IUiControlFactory` (`DevExpressUiControlFactory` in `Ui/Controls/DevExpressControls.cs`) and `UiTheme` centralize all DevExpress controls and synchronize DevExpress `UserLookAndFeel.Default` (`WXI` vector skin: `Darkness` / `Default`) with the AxiomNode `ThemePalette`. Legacy `ModernControls.cs` was removed.
+- **DevExpress components across all nine screens and dialogs:** `MainForm` and dialogs (`EntryDialog`, Choice, Task details, OpenAI disclosure) inherit from `XtraForm`; main navigation and sub-tabs use `XtraTabControl`; project explorer uses `AccordionControl`; status bar uses `BarManager` + `Bar` (`BarStaticItem` + `RepositoryItemMarqueeProgressBar`); milestones, notes, conversations, and decisions use `GridControl` + `GridView`; inputs/editors use `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `MarqueeProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `PictureEdit`, `SimpleButton`, `XtraMessageBox`, `XtraOpenFileDialog`, `XtraSaveFileDialog`, and `XtraFolderBrowserDialog`.
+- **Clean boundaries:** `ProjectBrain.Domain`, `ProjectBrain.Application`, and `ProjectBrain.Infrastructure` remain completely free of WinForms and DevExpress dependencies.
+- **Verified checks:** `dotnet restore`, `dotnet build --configuration Release` (0 warnings, 0 errors), `dotnet test --configuration Release` (**189/189 passed**: 182 backend + 7 DevExpress desktop tests including all 9 screens and Dark/Light theme traversal), `dotnet format --verify-no-changes`, `dotnet list package --vulnerable --include-transitive` (0 vulnerabilities), and `dotnet publish -c Release -r win-x64 /p:PublishProfile=LocalWin64`.
+
+Remaining manual items: full interactive F01–F11 demonstration, student cover details in `docs/university-report-tr.md`, embedding final screenshots into the report, and clean-machine installation check.
+
 ## Approved UI design checkpoint (2026-12-13)
 
 The nine approved `docs/ui-design/` references were reviewed before application edits; `docs/agent/UI_DESIGN_PLAN.md` maps every screen and six dialog/state flows. The standard WinForms presentation now uses a shared design system and visual structure while preserving the existing Application services and SQLite behavior. The earlier 185-test result applies to the prior UI; the redesigned UI requires final Release verification, publish, visual screenshots, and manual DPI/keyboard/dialog review. DevExpress remains an unmet academic requirement. Do not reapply the old desktop stash over this work.

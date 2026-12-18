@@ -1,5 +1,12 @@
 # Progress
 
+## DevExpress WinForms 26.1.7 migration (2026-12-18)
+
+- Added `DevExpress.Win`, `DevExpress.Win.BonusSkins`, and `DevExpress.Win.Dialogs` (`26.1.7`) to `src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj` only; Domain, Application, and Infrastructure remain UI-independent.
+- Replaced `ModernControls.cs` with `DevExpressControls.cs` (`DevExpressUiControlFactory : IUiControlFactory`) and synced `UiTheme` with DevExpress `WXI` vector skins (`Darkness` and `Default`) alongside the AxiomNode `ThemePalette`.
+- Migrated `MainForm`, `EntryDialog`, all sub-dialogs, and all nine workspace screens (`Workspace`, `Dashboard`, `Projects`, `Tasks & milestones`, `Knowledge & decisions`, `Evidence & timeline`, `Prompt generator`, `Onboarding`, `Backup & settings`) to DevExpress controls (`XtraForm`, `XtraTabControl`, `GridControl`/`GridView`, `AccordionControl`, `BarManager` status bar, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `MarqueeProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `PictureEdit`, `XtraMessageBox`, and DevExpress file/folder dialogs).
+- Verified Release build (0 warnings), full Release tests (**189/189 passed**), `dotnet format --verify-no-changes`, NuGet vulnerability check (0 vulnerable packages), visual screenshot inspection of all 9 pages + Light mode, and `win-x64` publish.
+
 ## Approved UI design checkpoint (2026-12-13)
 
 All nine approved files in `docs/ui-design/` were reviewed and mapped in `docs/agent/UI_DESIGN_PLAN.md` before application edits. The standard WinForms shell now has a navigation rail and centralized `UiTheme`; Dashboard/Projects, planning board, knowledge/detail, evidence/timeline, prompt, onboarding, and backup/settings views follow the reference structure while retaining existing services and actions. Independent review found and prompted fixes for implicit task selection, incomplete evidence paging, clipped settings controls, high-contrast pairings, hidden filtered creations, prompt no-task selection, and edit drafts after revision conflicts. The final build/test/publish and interactive visual acceptance evidence should be recorded below after verification.

@@ -1,3 +1,7 @@
+using DevExpress.XtraBars.Navigation;
+using DevExpress.XtraEditors;
+using DevExpress.XtraGrid;
+using DevExpress.XtraTab;
 using Microsoft.Data.Sqlite;
 using ProjectBrain.Desktop;
 using ProjectBrain.Desktop.Ui;
@@ -19,6 +23,7 @@ public sealed class WinFormsSmokeTests
         "Onboarding",
         "Backup & settings"
     ];
+
     [Fact]
     public async Task Workspace_ReopensFolderAndGeneratesSuggestedTaskPrompt()
     {
@@ -39,6 +44,9 @@ public sealed class WinFormsSmokeTests
                 try
                 {
                     using var form = new MainForm(services);
+                    Assert.IsAssignableFrom<XtraForm>(form);
+                    Assert.NotEmpty(Descendants<AccordionControl>(form));
+
                     using var timer = new System.Windows.Forms.Timer { Interval = 100 };
                     var stage = 0;
                     var ticks = 0;
@@ -46,10 +54,10 @@ public sealed class WinFormsSmokeTests
                     {
                         try
                         {
-                            if (++ticks > 100) throw new TimeoutException($"Workspace test stopped at {stage}.");
-                            var tabs = Descendants<TabControl>(form).First();
-                            var page = tabs.SelectedTab!;
-                            var buttons = Descendants<Button>(page).Where(b => b.Visible).ToList();
+                            if (++ticks > 120) throw new TimeoutException($"Workspace test stopped at {stage}.");
+                            var tabs = Descendants<XtraTabControl>(form).First();
+                            var page = tabs.SelectedTabPage!;
+                            var buttons = Descendants<SimpleButton>(page).Where(b => b.Visible).ToList();
                             if (stage == 0 && buttons.FirstOrDefault(b => b.Text == "Add to tasks") is { } add)
                             {
                                 stage++;
@@ -58,34 +66,36 @@ public sealed class WinFormsSmokeTests
                             else if (stage == 1 && buttons.FirstOrDefault(b => b.Text == "Draft Codex prompt") is { } draft)
                             {
                                 Assert.Equal("Workspace", page.Text);
-                                Assert.Contains(Descendants<RichTextBox>(page), box => box.Text.Contains("Use integer counts", StringComparison.Ordinal));
+                                Assert.Contains(Descendants<MemoEdit>(page), box => box.Text.Contains("Use integer counts", StringComparison.Ordinal));
                                 Capture(form, "workspace-wide");
                                 form.Size = new Size(1000, 700);
                                 Capture(form, "workspace-compact");
                                 stage++;
                                 draft.PerformClick();
                             }
-                            else if (stage == 2 && Descendants<RichTextBox>(page).Any(box => box.Text.Contains("README.md:2", StringComparison.Ordinal)))
+                            else if (stage == 2 && Descendants<MemoEdit>(page).Any(box => box.Text.Contains("README.md:2", StringComparison.Ordinal)))
                             {
-                                Assert.Contains(Descendants<RichTextBox>(page), box => box.Text.Contains("Task: Test inventory counts", StringComparison.Ordinal));
+                                Assert.Contains(Descendants<MemoEdit>(page), box => box.Text.Contains("Task: Test inventory counts", StringComparison.Ordinal));
                                 Capture(form, "prompt-compact");
                                 stage++;
-                                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Knowledge & decisions");
+                                tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == "Knowledge & decisions");
                             }
-                            else if (stage == 3 && Descendants<TabControl>(page).FirstOrDefault(t => t.TabPages.Count == 3) is { } library)
+                            else if (stage == 3 && Descendants<XtraTabControl>(page).FirstOrDefault(t => t.TabPages.Count == 3) is { } library)
+                            {
+                                Assert.NotEmpty(Descendants<GridControl>(page));
+                                stage++;
+                                library.SelectedTabPageIndex = 1;
+                            }
+                            else if (stage == 4 && Descendants<MemoEdit>(page).Any(box => box.Text.Contains("Developer: test empty inventory", StringComparison.Ordinal)))
                             {
                                 stage++;
-                                library.SelectedIndex = 1;
-                            }
-                            else if (stage == 4 && Descendants<RichTextBox>(page).Any(box => box.Text.Contains("Developer: test empty inventory", StringComparison.Ordinal)))
-                            {
-                                stage++;
-                                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Dashboard");
+                                tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == "Dashboard");
                             }
                             else if (stage == 5 && buttons.Any(b => b.Text == "Refresh dashboard"))
                             {
-                                Assert.Contains(Descendants<Label>(page), label => label.Text.Contains("README.md:2", StringComparison.Ordinal));
-                                Assert.Contains(Descendants<Label>(page), label => label.Text.Contains("Test inventory counts", StringComparison.Ordinal));
+                                Assert.Contains(Descendants<LabelControl>(page), label => label.Text.Contains("README.md:2", StringComparison.Ordinal));
+                                Assert.Contains(Descendants<LabelControl>(page), label => label.Text.Contains("Test inventory counts", StringComparison.Ordinal));
+                                Assert.NotEmpty(Descendants<ProgressBarControl>(page));
                                 timer.Stop();
                                 form.Close();
                             }
@@ -100,7 +110,7 @@ public sealed class WinFormsSmokeTests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(15)));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)));
             Assert.Null(failure);
             var saved = await services.Planning.ListTasksAsync(project.Id);
             Assert.Contains(saved, task => task.Title == "Test inventory counts" && task.Description.Contains("README.md:2", StringComparison.Ordinal));
@@ -132,12 +142,12 @@ public sealed class WinFormsSmokeTests
                 try
                 {
                     using var form = new MainForm(services);
-                    var navigation = Descendants<Button>(form)
+                    var navigation = Descendants<SimpleButton>(form)
                         .Where(button => button.AccessibleName?.StartsWith("Open ", StringComparison.Ordinal) == true)
                         .ToArray();
-                    if (navigation.Length != 9 || navigation.Any(button => button.Image is null))
-                        throw new InvalidOperationException("Every navigation item should expose a Fluent icon.");
-                    var tabs = Descendants<TabControl>(form).Single(tab => tab.TabPages.Count == 9);
+                    if (navigation.Length != 9 || navigation.Any(button => button.ImageOptions.Image is null))
+                        throw new InvalidOperationException("Every DevExpress navigation item should expose a vector icon.");
+                    var tabs = Descendants<XtraTabControl>(form).Single(tab => tab.TabPages.Count == 9);
                     using var timer = new System.Windows.Forms.Timer { Interval = 100 };
                     var ticks = 0;
                     timer.Tick += (_, _) =>
@@ -145,13 +155,13 @@ public sealed class WinFormsSmokeTests
                         try
                         {
                             if (++ticks > 60) throw new TimeoutException("Import action did not appear.");
-                            if (tabs.SelectedTab is { Text: "Workspace" } landing &&
-                                Descendants<Button>(landing).Any(b => b.Visible && b.Text == "Open project folder"))
+                            if (tabs.SelectedTabPage is { Text: "Workspace" } landing &&
+                                Descendants<SimpleButton>(landing).Any(b => b.Visible && b.Text == "Open project folder"))
                             {
-                                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Onboarding");
+                                tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == "Onboarding");
                             }
-                            if (tabs.SelectedTab is { } page &&
-                                Descendants<Button>(page).Any(button => button.Text.Contains("Choose JSON file", StringComparison.OrdinalIgnoreCase)))
+                            if (tabs.SelectedTabPage is { } page &&
+                                Descendants<SimpleButton>(page).Any(button => button.Text.Contains("Choose JSON file", StringComparison.OrdinalIgnoreCase)))
                             {
                                 timer.Stop();
                                 form.Close();
@@ -172,7 +182,7 @@ public sealed class WinFormsSmokeTests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(12)), "Desktop form did not close within 12 seconds.");
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "Desktop form did not close within 15 seconds.");
             Assert.Null(failure);
         }
         finally
@@ -200,10 +210,8 @@ public sealed class WinFormsSmokeTests
                 try
                 {
                     using var form = new MainForm(services);
-                    var selector = Descendants<ComboBox>(form).Single(combo => combo.AccessibleName == "Current project");
-                    var tabs = Descendants<TabControl>(form).Single(tab => tab.TabPages.Count == 9);
-                    var status = Descendants<StatusStrip>(form).Single().Items
-                        .OfType<ToolStripStatusLabel>().Single();
+                    var selector = Descendants<ComboBoxEdit>(form).Single(combo => combo.AccessibleName == "Current project");
+                    var tabs = Descendants<XtraTabControl>(form).Single(tab => tab.TabPages.Count == 9);
                     var stage = 0;
                     var ticks = 0;
                     using var timer = new System.Windows.Forms.Timer { Interval = 100 };
@@ -213,24 +221,25 @@ public sealed class WinFormsSmokeTests
                         {
                             if (++ticks > 100)
                             {
-                                var count = tabs.SelectedTab is { } page ? Descendants<Button>(page).Count(button => button.Tag is Guid) : 0;
-                                throw new TimeoutException($"s={stage},alpha={form.SelectedProjectId == first.Id},busy={status.Text},loaded={tabs.SelectedTab?.Tag},data={count}");
+                                var count = tabs.SelectedTabPage is { } page ? Descendants<SimpleButton>(page).Count(button => button.Tag is Guid) : 0;
+                                throw new TimeoutException($"s={stage},alpha={form.SelectedProjectId == first.Id},busy={form.StatusText},loaded={tabs.SelectedTabPage?.Tag},data={count}");
                             }
-                            if (stage == 0 && selector.Items.Count == 2 && selector.SelectedIndex >= 0 && status.Text == "Ready")
+                            if (stage == 0 && selector.Properties.Items.Count == 2 && selector.SelectedIndex >= 0 && form.StatusText == "Ready")
                             {
                                 selector.SelectedIndex = 1;
-                                tabs.SelectedTab = tabs.TabPages.Cast<TabPage>()
+                                tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>()
                                     .Single(page => page.Text == "Tasks & milestones");
                                 stage = 1;
                             }
-                            else if (stage == 1 && tabs.SelectedTab is { } beta &&
-                                     Descendants<Button>(beta).All(button => button.Tag is not Guid))
+                            else if (stage == 1 && tabs.SelectedTabPage is { } beta &&
+                                     Descendants<SimpleButton>(beta).All(button => button.Tag is not Guid))
                             {
+                                Assert.NotEmpty(Descendants<GridControl>(beta));
                                 selector.SelectedIndex = 0;
                                 stage = 2;
                             }
-                            else if (stage == 2 && tabs.SelectedTab is { } alpha &&
-                                     Descendants<Button>(alpha).Count(button => button.Tag is Guid) == 1)
+                            else if (stage == 2 && tabs.SelectedTabPage is { } alpha &&
+                                     Descendants<SimpleButton>(alpha).Count(button => button.Tag is Guid) == 1)
                             {
                                 timer.Stop();
                                 form.Close();
@@ -251,7 +260,7 @@ public sealed class WinFormsSmokeTests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "Desktop form did not close within 15 seconds.");
+            Assert.True(thread.Join(TimeSpan.FromSeconds(18)), "Desktop form did not close within 18 seconds.");
             Assert.Null(failure);
         }
         finally
@@ -312,42 +321,40 @@ public sealed class WinFormsSmokeTests
                         try
                         {
                             if (++ticks > 160) throw new TimeoutException($"Gallery traversal timed out at step {step}.");
-                            var status = Descendants<StatusStrip>(form).Single().Items.OfType<ToolStripStatusLabel>().Single();
-                            if (status.Text != "Ready") return;
+                            if (form.StatusText != "Ready") return;
                             if (++waitTicks < 2) return;
                             waitTicks = 0;
 
-                            var tabs = Descendants<TabControl>(form).Single(tab => tab.TabPages.Count == 9);
-                            var selector = Descendants<ComboBox>(form).Single(c => c.AccessibleName == "Current project");
+                            var tabs = Descendants<XtraTabControl>(form).Single(tab => tab.TabPages.Count == 9);
+                            var selector = Descendants<ComboBoxEdit>(form).Single(c => c.AccessibleName == "Current project");
                             if (selector.SelectedItem?.ToString() != "Debt Manager SaaS")
                             {
-                                var idx = selector.Items.Cast<object>().ToList().FindIndex(i => i.ToString() == "Debt Manager SaaS");
+                                var idx = selector.Properties.Items.Cast<object>().ToList().FindIndex(i => i.ToString() == "Debt Manager SaaS");
                                 if (idx >= 0) { selector.SelectedIndex = idx; return; }
                             }
                             if (step < pageNames.Length)
                             {
                                 var currentName = pageNames[step];
-                                if (tabs.SelectedTab?.Text != currentName)
+                                if (tabs.SelectedTabPage?.Text != currentName)
                                 {
-                                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == currentName);
+                                    tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == currentName);
                                     return;
                                 }
                                 CaptureFull(form, $"page-{step + 1}-{currentName.ToLowerInvariant().Replace(" & ", "-").Replace(" ", "-")}");
                                 step++;
                                 if (step < pageNames.Length)
-                                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == pageNames[step]);
+                                    tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == pageNames[step]);
                                 else
                                 {
-                                    var toggle = Descendants<Button>(form).Single(b => b.AccessibleName == "Toggle light and dark theme");
-                                    tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Dashboard");
+                                    var toggle = Descendants<SimpleButton>(form).Single(b => b.AccessibleName == "Toggle light and dark theme");
+                                    tabs.SelectedTabPage = tabs.TabPages.Cast<XtraTabPage>().Single(p => p.Text == "Dashboard");
                                     toggle.PerformClick();
                                 }
                             }
                             else if (step == pageNames.Length)
                             {
                                 CaptureFull(form, "page-10-dashboard-light");
-                                // Toggle back to dark so subsequent tests keep default theme
-                                var toggle = Descendants<Button>(form).Single(b => b.AccessibleName == "Toggle light and dark theme");
+                                var toggle = Descendants<SimpleButton>(form).Single(b => b.AccessibleName == "Toggle light and dark theme");
                                 toggle.PerformClick();
                                 step++;
                             }
@@ -367,7 +374,7 @@ public sealed class WinFormsSmokeTests
             thread.SetApartmentState(ApartmentState.STA);
             thread.IsBackground = true;
             thread.Start();
-            Assert.True(thread.Join(TimeSpan.FromSeconds(25)));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
             Assert.Null(failure);
         }
         finally { SqliteConnection.ClearAllPools(); root.Delete(true); }

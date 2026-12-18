@@ -1,6 +1,6 @@
 # Üniversite Proje Raporu Taslağı
 
-> **13 Aralık 2026 masaüstü durumu:** Üniversitenin dört sayfalık yönergesi DevExpress'in 30 günlük deneme sürümünü önerir. Ancak resmi [DevExpress WinForms EULA §1.4](https://www.devexpress.com/Support/EULAs/winforms-controls.xml), deneme lisansıyla uygulama veya proje oluşturulmasını yasaklar. Bu nedenle gerçek uygulama DevExpress bağımlılığı olmadan standart WinForms ile geliştirilmiştir. Bu yol üniversitenin **zorunlu DevExpress ölçütünü karşılamaz**; üniversitenin alternatif arayüzü kabul ettiği varsayılmamıştır. Güncel Release testleri 185/185 geçti, win-x64 yürütülebilir dosyası açılıp çıkış kodu 0 ile kapandı. Gerçek ekran görüntüleri ve bütün F01–F11 adımlarının manuel kabulü henüz tamamlanmadı.
+> **18 Aralık 2026 masaüstü durumu:** `ProjectBrain.Desktop` sunum katmanı **DevExpress WinForms 26.1.7** bileşenlerine (`XtraForm`, `XtraTabControl`, `GridControl`/`GridView`, `AccordionControl`, `BarManager`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `XtraMessageBox` ve DevExpress dosya/klasör diyalogları) geçirilmiştir. Tüm bileşenler genişletilebilir `IUiControlFactory` (`DevExpressUiControlFactory`) ve `UiTheme` (`WXI` vektör teması + koyu/açık mod) arkasına yerleştirilmiştir; Domain, Application ve Infrastructure katmanları arayüz bağımlılığı taşımaz. Güncel Release testleri **189/189** geçti (182 backend + 7 masaüstü DevExpress testi), `dotnet format` ve paket güvenlik taramaları sıfır uyarıyla tamamlandı ve `win-x64` publish çıktısı üretildi. Kapak bilgileri, nihai ekran görüntülerinin rapora eklenmesi ve temiz makine kurulumu teslim öncesi manuel adımlardır.
 
 **Kapak bilgileri:** Üniversite, bölüm, ders, danışman, öğrenci adı/numarası ve teslim tarihi öğrenci tarafından doldurulacaktır. Bu bilgiler depoda doğrulanamadığı için uydurulmamıştır.
 
@@ -20,7 +20,7 @@ Sekmeler: Dashboard; projeler ve geliştirme aşaması; kilometre taşları, gö
 - Bağımlılık döngülerini engellemek; `Completed` ile `Verified` durumlarını ayırmak; belirlenimci ilerleme ve sonraki adım önerileri üretmek.
 - SQLite üzerinde proje yalıtımı, sürüm kontrollü yazma, migration, yedekleme/geri yükleme ve yeniden başlatma sonrası kalıcılık sağlamak.
 - Yerel istem taslaklarını çevrim dışı üretmek; isteğe bağlı OpenAI iyileştirmesini açık onaya bağlamak.
-- C# / .NET SDK 10.0.402, standart Windows Forms, EF Core 10, SQLite, xUnit, Git/GitHub kullanmak. `ProjectBrain.Desktop` sunum projesi `net10.0-windows` hedefler. Akademik föydeki DevExpress şartı henüz karşılanmamıştır.
+- C# / .NET SDK 10, DevExpress WinForms 26.1.7 (`DevExpress.Win`, `DevExpress.Win.BonusSkins`, `DevExpress.Win.Dialogs`), EF Core 10, SQLite, xUnit, Git/GitHub kullanmak. `ProjectBrain.Desktop` sunum projesi `net10.0-windows` hedefler ve akademik föydeki DevExpress arayüz bileşenleri gereksinimini (`GridControl`, `XtraForm`, `XtraTabControl`, `AccordionControl`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `BarManager`) karşılar.
 
 ## Proje adı
 
@@ -108,11 +108,11 @@ Aşama sırası `Unknown → Requirements → Design → Implementation → Test
 
 ## Test ve performans
 
-2026-12-13 tarihinde `dotnet test ProjectBrainLite.slnx --configuration Release --no-restore --verbosity quiet` komutu ile **185/185 test** geçmiştir: 180 backend ve beş masaüstü testi. Masaüstü testleri ilk SQLite başlatması, yeniden açılma, iki proje arasında veri yalıtımı, bozuk veritabanının korunması, yeni kimlikli içe aktarma ve gerçek WinForms mesaj döngüsünde proje değiştirmeyi kapsar. Backend testleri domain kuralları, migration, concurrency, bağımlılık döngüleri, arşivleme, timeline, yedek/geri yükleme ve sahte HTTP ile OpenAI hata durumlarını kapsar. Önceki 150 görev/20 kilometre taşı ölçümünde sıcak dashboard backend çağrısı 11,01 ms bulunmuştur; bu çevrimde yeniden ölçülmemiştir.
+2026-12-18 tarihinde `dotnet test ProjectBrainLite.slnx --configuration Release --no-build` komutu ile **189/189 test** geçmiştir: 182 backend ve 7 masaüstü DevExpress testi. Masaüstü testleri ilk SQLite başlatması, yeniden açılma, iki proje arasında veri yalıtımı, bozuk veritabanının korunması, yeni kimlikli içe aktarma, klasörden Codex istemi akışı ve gerçek DevExpress WinForms mesaj döngüsünde dokuz ekranın tamamı ile koyu/açık tema geçişini kapsar. Backend testleri domain kuralları, migration, concurrency, bağımlılık döngüleri, arşivleme, timeline, yedek/geri yükleme ve sahte HTTP ile OpenAI hata durumlarını kapsar. Önceki 150 görev/20 kilometre taşı ölçümünde sıcak dashboard backend çağrısı 11,01 ms bulunmuştur; bu çevrimde yeniden ölçülmemiştir.
 
 ## Mevcut sınırlamalar ve gelecek çalışma
 
-Standart WinForms masaüstü uygulaması ve yerel publish çıktısı vardır; DevExpress arayüzü, gerçek ekran görüntüleri ve F01–F11 manuel kullanıcı kabul kayıtları yoktur. Klavye, yüksek DPI, ekran okuyucu, temiz makine ve gerçek Windows ACL/izin senaryoları ayrıca doğrulanmalıdır. DevExpress şartı için uygun lisans ve akademik karar gereklidir.
+DevExpress WinForms 26.1.7 masaüstü uygulaması ve yerel `win-x64` publish çıktısı çalışmaktadır; dokuz ekranın tamamı otomatik testlerde görsel olarak yakalanıp incelenmiştir. Klavye, yüksek DPI, ekran okuyucu, temiz makine kurulumu, nihai ekran görüntülerinin rapora gömülmesi ve F01–F11 canlı kullanıcı kabul adımları teslim öncesi manuel olarak doğrulanmalıdır.
 
 ## Kurulum ve çalıştırma durumu
 
