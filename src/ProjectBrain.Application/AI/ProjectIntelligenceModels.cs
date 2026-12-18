@@ -29,7 +29,8 @@ public sealed record ExtractedTaskItem(
     string Source,
     bool AlreadyTracked,
     bool SelectedByDefault,
-    string? MilestoneTitle = null);
+    string? MilestoneTitle = null,
+    string? ImplementationHint = null);
 
 public sealed record ExtractedDecisionItem(
     string Title,
@@ -38,6 +39,22 @@ public sealed record ExtractedDecisionItem(
     string Source,
     bool SelectedByDefault,
     bool AcceptOnSync = true);
+
+public sealed record ExtractedKnowledgeItem(
+    string Title,
+    string Content,
+    string Source,
+    bool SelectedByDefault);
+
+public sealed record TokenBudgetStats(
+    int EstimatedPromptTokens,
+    int MaxPromptTokens,
+    int TotalRepoFiles,
+    int SectionsIncluded)
+{
+    public string DisplaySummary =>
+        $"Compressed {TotalRepoFiles:N0} files → ~{EstimatedPromptTokens:N0} / {MaxPromptTokens:N0} tokens ({SectionsIncluded} signal tiers)";
+}
 
 public sealed record ProjectIntelligenceReport(
     string ProjectPurpose,
@@ -51,12 +68,17 @@ public sealed record ProjectIntelligenceReport(
     GitWorkspaceSnapshot Git,
     IReadOnlyList<ExtractedMilestoneItem> Milestones,
     IReadOnlyList<ExtractedTaskItem> Tasks,
-    IReadOnlyList<ExtractedDecisionItem> Decisions);
+    IReadOnlyList<ExtractedDecisionItem> Decisions)
+{
+    public IReadOnlyList<ExtractedKnowledgeItem> KnowledgeNotes { get; init; } = [];
+    public DocumentationHealthReport DocumentationHealth { get; init; } = DocumentationHealthReport.Empty;
+    public TokenBudgetStats? TokenBudget { get; init; }
+}
 
 /// <summary>
 /// Analyzes a scanned repository folder (combining Git history, code modules &amp; symbols,
-/// Markdown docs, and structured local LLM reasoning) to extract Purpose, Milestones,
-/// Done, Current, Blocked, Next tasks, recommended development phase, and technical decisions.
+/// data entities, API routes, documentation completeness audit, Markdown docs, and token-budgeted
+/// local LLM reasoning) to extract Purpose, Milestones, Tasks, Knowledge Notes, and Decisions.
 /// </summary>
 public interface IProjectIntelligenceAnalyzer
 {

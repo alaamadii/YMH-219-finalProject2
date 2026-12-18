@@ -82,6 +82,15 @@ public sealed partial class MainForm
         headerRow.Controls.Add(UiTheme.Badge(dashboard.Project.Lifecycle.ToString(),
             isArchived ? p.DangerSoft : p.SuccessSoft,
             isArchived ? p.Danger : p.Success, showDot: true));
+        if (scan is not null && Directory.Exists(scan.Root))
+        {
+            var dh = scan.DocumentationHealth;
+            var dhBg = dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.High ? p.SuccessSoft
+                : dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.Medium ? p.WarningSoft : p.DangerSoft;
+            var dhFg = dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.High ? p.Success
+                : dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.Medium ? p.Warning : p.Danger;
+            headerRow.Controls.Add(UiTheme.Badge($"Docs: {dh.Score}% ({dh.Confidence})", dhBg, dhFg, showDot: true));
+        }
         summaryBody.Controls.Add(headerRow);
 
         if (scan is not null)

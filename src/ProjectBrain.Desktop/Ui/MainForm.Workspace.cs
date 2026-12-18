@@ -140,6 +140,7 @@ public sealed partial class MainForm
             report.Milestones.Where(m => m.SelectedByDefault).ToArray(),
             report.Tasks.Where(t => t.SelectedByDefault).ToArray(),
             report.Decisions.Where(d => d.SelectedByDefault).ToArray(),
+            report.KnowledgeNotes.Where(k => k.SelectedByDefault).ToArray(),
             UpdateProjectPurpose: string.IsNullOrWhiteSpace(project.Description) && !string.IsNullOrWhiteSpace(report.ProjectPurpose),
             UpdateDevelopmentPhase: report.RecommendedPhase != ProjectBrain.Domain.Projects.ProjectDevelopmentPhase.Unknown && report.RecommendedPhase != currentPhase.Phase,
             SaveSummaryNote: true);
@@ -196,7 +197,16 @@ public sealed partial class MainForm
                 return await services.ProjectAnalyst.AnalyzeProjectAsync(project.Name, scan, freshTasks, freshMilestones, chosenModel, useAi);
             });
 
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        var dialogResult = dialog.ShowDialog(this);
+        if (dialogResult == DialogResult.Retry && dialog.RequestedCodePrompt is { } codeReq)
+        {
+            requestedPrompt = (id, codeReq.TaskTitle);
+            if (!string.IsNullOrWhiteSpace(codeReq.ImplementationHint))
+                promptAdditionalInstructions = codeReq.ImplementationHint;
+            tabs.SelectedTabPage = Page("Prompt generator");
+            return;
+        }
+        if (dialogResult != DialogResult.OK) return;
         if (!string.IsNullOrWhiteSpace(dialog.SelectedModel))
             SavePreferredOllamaModel(dialog.SelectedModel);
 
@@ -262,7 +272,10 @@ public sealed partial class MainForm
                 if (partial.Value != Guid.Empty) milestoneId = partial.Value;
             }
 
-            var description = $"{item.Description}\nSource: {item.Source}";
+            var hintSuffix = string.IsNullOrWhiteSpace(item.ImplementationHint)
+                ? string.Empty
+                : $"\nImplementation hint: {item.ImplementationHint}";
+            var description = $"{item.Description}{hintSuffix}\nSource: {item.Source}";
             var created = await services.Planning.CreateTaskAsync(projectId, item.Title, description, item.Priority, milestoneId: milestoneId);
 
             if (item.Category == ProjectBrain.Application.AI.IntelligenceTaskCategory.Current)
@@ -299,10 +312,13 @@ public sealed partial class MainForm
             }
         }
 
-        // 4. Create selected Technical Decisions (and mark adopted ones Accepted so Project Brief surfaces them)
+        // 4. Create selected Technical Decisions (deduplicated against existing project decisions)
+        var existingDecisions = await services.Knowledge.SearchDecisionsAsync(projectId, null, 100, 0);
         var createdDecisions = 0;
         foreach (var decision in selection.SelectedDecisions)
         {
+            if (existingDecisions.Any(d => string.Equals(d.Title, decision.Title, StringComparison.OrdinalIgnoreCase)))
+                continue;
             var createdDec = await services.Knowledge.CreateDecisionAsync(
                 projectId,
                 decision.Title,
@@ -315,7 +331,18 @@ public sealed partial class MainForm
             createdDecisions++;
         }
 
-        // 5. Save Executive Summary & Codebase Architecture Overview Note
+        // 5. Save selected Knowledge Notes (deduplicated by title)
+        var existingNotes = await services.Knowledge.SearchKnowledgeAsync(projectId, null, 100, 0);
+        var createdNotes = 0;
+        foreach (var note in selection.SelectedKnowledgeNotes)
+        {
+            if (existingNotes.Any(n => string.Equals(n.Title, note.Title, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            await services.Knowledge.CreateKnowledgeAsync(projectId, note.Title, $"{note.Content}\n\nSource: {note.Source}");
+            createdNotes++;
+        }
+
+        // 6. Save Executive Summary & Codebase Architecture Overview Note
         if (selection.SaveSummaryNote && !string.IsNullOrWhiteSpace(selection.Report.ExecutiveSummary))
         {
             var modulesSummary = scan.Modules.Count > 0
@@ -324,6 +351,7 @@ public sealed partial class MainForm
             var noteBody = $"{selection.Report.ExecutiveSummary}\n\n" +
                 $"Provider: {selection.Report.Provider} ({selection.Report.Model})\n" +
                 $"Recommended phase: {selection.Report.RecommendedPhase} — {selection.Report.PhaseReason}\n" +
+                $"Documentation health: {selection.Report.DocumentationHealth.Score}% ({selection.Report.DocumentationHealth.Confidence})\n" +
                 (selection.Report.TechStack.Count > 0 ? $"Tech stack: {string.Join(", ", selection.Report.TechStack)}" : string.Empty) +
                 modulesSummary;
             await services.Knowledge.CreateKnowledgeAsync(projectId, "Note / AI Project Intelligence", noteBody);
@@ -334,8 +362,9 @@ public sealed partial class MainForm
             $"• {createdMilestones} milestone(s) added\n" +
             $"• {createdTasks} task(s) added to your board\n" +
             $"• {createdDecisions} technical decision(s) recorded\n" +
+            $"• {createdNotes} architecture/setup knowledge note(s) saved\n" +
             $"• Development phase: {(phaseUpdated ? $"updated to {selection.Report.RecommendedPhase}" : "unchanged")}\n" +
-            $"• Architecture & summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
+            $"• Summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
     }
 
     private async Task CaptureMemoryAsync(Guid projectId, bool conversation)
@@ -378,10 +407,12 @@ public sealed partial class MainForm
         if (!IsCurrent(page, id)) return;
 
         var p = UiTheme.Current;
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, BackColor = p.Canvas, Margin = Padding.Empty };
+        var showDocWarn = scan is not null && Directory.Exists(scan.Root) && scan.DocumentationHealth.NeedsAttention;
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = showDocWarn ? 5 : 4, ColumnCount = 1, BackColor = p.Canvas, Margin = Padding.Empty };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        if (showDocWarn) root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
@@ -437,6 +468,15 @@ public sealed partial class MainForm
         };
         if (scan is not null)
         {
+            var dh = scan.DocumentationHealth;
+            if (Directory.Exists(scan.Root))
+            {
+                var dhBg = dh.Confidence == UnderstandingConfidence.High ? p.SuccessSoft
+                    : dh.Confidence == UnderstandingConfidence.Medium ? p.WarningSoft : p.DangerSoft;
+                var dhFg = dh.Confidence == UnderstandingConfidence.High ? p.Success
+                    : dh.Confidence == UnderstandingConfidence.Medium ? p.Warning : p.Danger;
+                repoBadges.Controls.Add(UiTheme.Badge($"Docs {dh.Score}%", dhBg, dhFg, showDot: true));
+            }
             if (scan.Git.IsGitRepository)
                 repoBadges.Controls.Add(UiTheme.Badge($"git: {scan.Git.Branch}", p.InfoSoft, p.Info, showDot: true));
             repoBadges.Controls.Add(UiTheme.Badge($"{scan.CompletedItems.Count} done", p.SuccessSoft, p.Success));
@@ -464,6 +504,63 @@ public sealed partial class MainForm
         actions.Controls.Add(Action("Add note", () => RunAsync(() => CaptureMemoryAsync(id, false)), ButtonVariant.Secondary, "Add"));
         actions.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(id, true)), ButtonVariant.Secondary, "Conversation"));
         root.Controls.Add(actions, 0, 1);
+
+        var nextRowIndex = 2;
+        if (showDocWarn && scan is not null)
+        {
+            var warnAccent = scan.DocumentationHealth.Confidence == UnderstandingConfidence.Low ? p.Danger : p.Warning;
+            var warnCard = UiTheme.Card(new Padding(14, 10, 14, 10), accentStripe: warnAccent, elevated: true);
+            warnCard.Dock = DockStyle.Fill;
+            warnCard.AutoSize = true;
+            warnCard.Margin = new Padding(0, 0, 0, 10);
+
+            var warnGrid = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = p.SurfaceElevated,
+                Margin = Padding.Empty
+            };
+            warnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            warnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            var warnMsg = new LabelControl
+            {
+                Text = scan.DocumentationHealth.SummaryWarning,
+                AutoSizeMode = LabelAutoSizeMode.Vertical,
+                Dock = DockStyle.Fill,
+                UseMnemonic = false,
+                Margin = new Padding(0, 2, 12, 2)
+            };
+            warnMsg.Appearance.Font = UiTheme.Body(8.8f, FontStyle.Bold);
+            warnMsg.Appearance.ForeColor = warnAccent;
+            warnMsg.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+            warnMsg.Appearance.TextOptions.WordWrap = WordWrap.Wrap;
+            warnMsg.Appearance.Options.UseFont = true;
+            warnMsg.Appearance.Options.UseForeColor = true;
+            warnMsg.Appearance.Options.UseTextOptions = true;
+            warnGrid.Controls.Add(warnMsg, 0, 0);
+
+            var copyDocBtn = UiTheme.Button("Copy doc-completion prompt", ButtonVariant.Secondary, "Copy", compact: true);
+            copyDocBtn.Anchor = AnchorStyles.Right;
+            copyDocBtn.Margin = Padding.Empty;
+            copyDocBtn.Click += (_, _) =>
+            {
+                Clipboard.SetText(scan.DocumentationHealth.DocCompletionPrompt);
+                statusItem.Caption = "Copied doc-completion prompt — paste it into Codex or Ollama to complete missing docs/ files.";
+                XtraMessageBox.Show(
+                    this,
+                    "A targeted documentation-completion prompt was copied to your clipboard.\n\nPaste it into Codex, Ollama, or ChatGPT to generate/complete the missing files in docs/ and README.md, then click Rescan.",
+                    "Documentation Completion Prompt Copied",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            };
+            warnGrid.Controls.Add(copyDocBtn, 1, 0);
+            warnCard.Controls.Add(warnGrid);
+            root.Controls.Add(warnCard, 0, nextRowIndex++);
+        }
 
         // 3. Next task spotlight card
         var focus = UiTheme.Card(new Padding(18, 14, 18, 14), accentStripe: p.Accent);
@@ -580,7 +677,7 @@ public sealed partial class MainForm
         }
 
         focus.Controls.Add(focusLayout);
-        root.Controls.Add(focus, 0, 2);
+        root.Controls.Add(focus, 0, nextRowIndex++);
 
         // 4. DevExpress XtraTabControl sub-tabs
         var details = UiTheme.SubTabs();
@@ -611,6 +708,22 @@ public sealed partial class MainForm
 
             AddDetails("Requirements", string.Join("\r\n\r\n", scan.Requirements.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("No explicit requirements found in scanned Markdown documents.")));
             AddDetails("Next steps", string.Join("\r\n\r\n", scan.NextSteps.Select(r => $"•  {r.Text}\r\n   {r.Source}").DefaultIfEmpty("Record a task in Tasks & milestones.")));
+            if (Directory.Exists(scan.Root))
+            {
+                var dh = scan.DocumentationHealth;
+                var gapLines = dh.Gaps.Count > 0
+                    ? string.Join("\r\n\r\n", dh.Gaps.Select(g => $"•  [{g.Severity}] {g.FilePath}\r\n   Issue: {g.Issue}\r\n   Action: {g.Recommendation}"))
+                    : "All core documentation pillars (README, Architecture, Tasks, Decisions) look complete!";
+                var archSignals = new List<string>();
+                if (scan.EntryPoints.Count > 0) archSignals.Add($"Entry points: {string.Join(", ", scan.EntryPoints.Take(6))}");
+                if (scan.DataEntities.Count > 0) archSignals.Add($"Data entities ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(16))}");
+                if (scan.ApiEndpoints.Count > 0) archSignals.Add($"API routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(12))}");
+                var archBlock = archSignals.Count > 0 ? "\r\n\r\nDETECTED CODE STRUCTURE\r\n" + string.Join("\r\n", archSignals) : string.Empty;
+                AddDetails($"Doc Health ({dh.Score}%)",
+                    $"Documentation Health Score: {dh.Score}% ({dh.Confidence} understanding)\r\n" +
+                    (string.IsNullOrWhiteSpace(dh.SummaryWarning) ? "Status: Ready for high-accuracy AI understanding." : $"Warning: {dh.SummaryWarning}") +
+                    $"\r\n\r\nDOCUMENTATION AUDIT\r\n{gapLines}{archBlock}");
+            }
 
             var filesRoot = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
             filesRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
@@ -644,7 +757,7 @@ public sealed partial class MainForm
             if (warnings.Length > 0) AddDetails("Scan notices", warnings);
         }
 
-        root.Controls.Add(details, 0, 3);
+        root.Controls.Add(details, 0, nextRowIndex);
         Render(page, root);
 
         void AddDetails(string name, string text)

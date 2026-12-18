@@ -34,6 +34,10 @@ public sealed record FolderAnalysis(string Root, string Phase, string[] Paths,
     public ProjectDevelopmentPhase InferredPhase { get; init; } = ProjectDevelopmentPhase.Unknown;
     public string InferredPhaseReason { get; init; } = string.Empty;
     public GitWorkspaceSnapshot Git { get; init; } = GitWorkspaceSnapshot.None;
+    public IReadOnlyList<string> DataEntities { get; init; } = [];
+    public IReadOnlyList<string> ApiEndpoints { get; init; } = [];
+    public IReadOnlyList<string> EntryPoints { get; init; } = [];
+    public DocumentationHealthReport DocumentationHealth { get; init; } = DocumentationHealthReport.Empty;
 }
 
 public static partial class ProjectFolderScanner
@@ -64,6 +68,18 @@ public static partial class ProjectFolderScanner
 
     [GeneratedRegex(@"\b(NotImplementedException|NotImplementedError|unimplemented!\(|todo!\(|throw\s+new\s+Error\([""']not\s+implemented)", RegexOptions.IgnoreCase)]
     private static partial Regex CodeStubRegex();
+
+    [GeneratedRegex(@"^\s*model\s+(?<name>[A-Z][A-Za-z0-9_]{1,48})\s*\{", RegexOptions.Multiline)]
+    private static partial Regex PrismaModelRegex();
+
+    [GeneratedRegex(@"\bDbSet<\s*(?<name>[A-Z][A-Za-z0-9_]{1,48})\s*>", RegexOptions.None)]
+    private static partial Regex EfDbSetRegex();
+
+    [GeneratedRegex(@"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`""\[]?(?<name>[A-Za-z_][A-Za-z0-9_]{1,48})[`""\]]?", RegexOptions.IgnoreCase)]
+    private static partial Regex SqlTableRegex();
+
+    [GeneratedRegex(@"(?:\[Http(?<verb>Get|Post|Put|Patch|Delete)\s*\(\s*""(?<route>[^""]*)""\s*\)\]|Map(?<mverb>Get|Post|Put|Patch|Delete)\s*\(\s*""(?<mroute>[^""]+)""|(?:router|app)\.(?<everb>get|post|put|patch|delete)\s*\(\s*['""](?<eroute>[^'""]+)['""])", RegexOptions.IgnoreCase)]
+    private static partial Regex ApiRouteRegex();
 
     public static FolderAnalysis Scan(string folder)
     {
@@ -100,6 +116,7 @@ public static partial class ProjectFolderScanner
             .OrderBy(p => Priority(Path.GetFileNameWithoutExtension(p))).ThenBy(p => p.Length).ToArray();
 
         var excerpts = new List<FolderInsight>();
+        var auditedDocs = new List<AuditedDocumentInfo>();
         var requirements = new List<FolderInsight>();
         var next = new List<FolderInsight>();
         var completed = new List<FolderInsight>();
@@ -117,6 +134,7 @@ public static partial class ProjectFolderScanner
             {
                 var (document, truncated) = ReadText(root, path);
                 if (truncated) warnings.Add($"Read only the first 32K characters of {path}.");
+                auditedDocs.Add(DocumentationHealthAuditor.InspectDocument(path, document));
                 if (document.Trim().Length > 0) excerpts.Add(new(document[..Math.Min(2000, document.Length)].Trim(), path));
 
                 if (readmePurpose is null && Path.GetFileNameWithoutExtension(path).Equals("README", StringComparison.OrdinalIgnoreCase))
@@ -311,16 +329,30 @@ public static partial class ProjectFolderScanner
         var git = GitWorkspaceInspector.Inspect(root);
         var (techStack, manifestPurpose, setupHint) = DetectTechStackAndManifests(root, paths);
         var modules = BuildCodeModules(paths, symbolsByPath);
+        var (dataEntities, apiEndpoints, entryPoints) = ExtractArchitecturalSignals(root, paths);
         var (inferredPhase, inferredPhaseReason) = InferDevelopmentPhase(phase, paths, docs, completed, current, next, git);
 
+        var repoName = new DirectoryInfo(root).Name;
         var detectedPurpose = !string.IsNullOrWhiteSpace(readmePurpose)
             ? readmePurpose
             : !string.IsNullOrWhiteSpace(manifestPurpose)
                 ? manifestPurpose
-                : BuildInferredPurpose(new DirectoryInfo(root).Name, techStack, modules, paths.Count);
+                : BuildInferredPurpose(repoName, techStack, modules, paths.Count);
+
+        var docHealth = DocumentationHealthAuditor.Audit(
+            repoName,
+            auditedDocs,
+            techStack,
+            modules,
+            dataEntities,
+            apiEndpoints,
+            entryPoints,
+            completed.Count + current.Count + next.Count + blocked.Count);
 
         if (docs.Length > 64) warnings.Add("Read the first 64 prioritized Markdown documents.");
         if (docs.Length == 0) warnings.Add("No Markdown documents found; analyzed source code structure instead.");
+        if (docHealth.NeedsAttention && !string.IsNullOrWhiteSpace(docHealth.SummaryWarning))
+            warnings.Add(docHealth.SummaryWarning);
         if (next.Count == 0 && docs.Length > 0)
             next.Add(new($"Review {docs[0]} and record the next implementation task.", docs[0]));
 
@@ -339,8 +371,121 @@ public static partial class ProjectFolderScanner
             SetupHint = setupHint,
             InferredPhase = inferredPhase,
             InferredPhaseReason = inferredPhaseReason,
-            Git = git
+            Git = git,
+            DataEntities = dataEntities,
+            ApiEndpoints = apiEndpoints,
+            EntryPoints = entryPoints,
+            DocumentationHealth = docHealth
         };
+    }
+
+    private static (string[] Entities, string[] Endpoints, string[] EntryPoints) ExtractArchitecturalSignals(string root, List<string> paths)
+    {
+        var entities = new List<string>();
+        var endpoints = new List<string>();
+        var entryPoints = new List<string>();
+
+        void AddUnique(List<string> target, string value, int cap)
+        {
+            var trimmed = value.Trim();
+            if (trimmed.Length < 2 || target.Count >= cap) return;
+            if (!target.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                target.Add(trimmed);
+        }
+
+        // 1. Entry points
+        foreach (var path in paths)
+        {
+            var file = Path.GetFileName(path);
+            if (file.Equals("Program.cs", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("MainForm.cs", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("App.tsx", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("main.ts", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("main.py", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("manage.py", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("Dockerfile", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("docker-compose.yml", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("app/layout.tsx", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith("app/page.tsx", StringComparison.OrdinalIgnoreCase))
+            {
+                AddUnique(entryPoints, path, 10);
+            }
+
+            // Next.js App Router API routes directly from path structure (zero file I/O)
+            var apiIdx = path.IndexOf("app/api/", StringComparison.OrdinalIgnoreCase);
+            if (apiIdx >= 0 && (file.Equals("route.ts", StringComparison.OrdinalIgnoreCase) || file.Equals("route.js", StringComparison.OrdinalIgnoreCase)))
+            {
+                var routePath = "/" + path[(apiIdx + 4)..].Replace("/route.ts", "", StringComparison.OrdinalIgnoreCase)
+                    .Replace("/route.js", "", StringComparison.OrdinalIgnoreCase);
+                AddUnique(endpoints, routePath, 20);
+            }
+        }
+
+        // 2. Prisma schemas, EF DbContext files, SQL migrations
+        var schemaFiles = paths.Where(p =>
+            p.EndsWith("schema.prisma", StringComparison.OrdinalIgnoreCase) ||
+            p.Contains("DbContext", StringComparison.OrdinalIgnoreCase) ||
+            p.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+            .Take(12)
+            .ToArray();
+
+        foreach (var sf in schemaFiles)
+        {
+            try
+            {
+                var (text, _) = ReadText(root, sf);
+                if (sf.EndsWith("schema.prisma", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (Match m in PrismaModelRegex().Matches(text))
+                        AddUnique(entities, m.Groups["name"].Value, 24);
+                }
+                else if (sf.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (Match m in EfDbSetRegex().Matches(text))
+                        AddUnique(entities, m.Groups["name"].Value, 24);
+                }
+                else if (sf.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (Match m in SqlTableRegex().Matches(text))
+                        AddUnique(entities, m.Groups["name"].Value, 24);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Ignore unreadable individual schema files.
+            }
+        }
+
+        // 3. ASP.NET / Express / FastAPI route files
+        var routeFiles = paths.Where(p =>
+            (p.Contains("Controller", StringComparison.OrdinalIgnoreCase) ||
+             p.Contains("Router", StringComparison.OrdinalIgnoreCase) ||
+             p.Contains("Routes", StringComparison.OrdinalIgnoreCase) ||
+             p.Contains("Endpoints", StringComparison.OrdinalIgnoreCase)) &&
+            SourceExtensions.Contains(Path.GetExtension(p)))
+            .Take(16)
+            .ToArray();
+
+        foreach (var rf in routeFiles)
+        {
+            try
+            {
+                var (text, _) = ReadText(root, rf);
+                foreach (Match m in ApiRouteRegex().Matches(text))
+                {
+                    var verb = (m.Groups["verb"].Value + m.Groups["mverb"].Value + m.Groups["everb"].Value).ToUpperInvariant();
+                    var route = m.Groups["route"].Value + m.Groups["mroute"].Value + m.Groups["eroute"].Value;
+                    if (!string.IsNullOrWhiteSpace(route))
+                        AddUnique(endpoints, $"{verb} {route}", 20);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Ignore unreadable route files.
+            }
+        }
+
+        return (entities.ToArray(), endpoints.ToArray(), entryPoints.ToArray());
     }
 
     private static List<CodeModuleSummary> BuildCodeModules(
