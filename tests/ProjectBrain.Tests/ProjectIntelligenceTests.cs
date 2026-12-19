@@ -317,7 +317,7 @@ public sealed class ProjectIntelligenceTests
             Assert.Contains("/api/invoices", scan.ApiEndpoints);
             Assert.Contains("Dockerfile", scan.EntryPoints);
             Assert.True(stats.EstimatedPromptTokens <= 1250, $"Expected compressed dossier within budget, got {stats.EstimatedPromptTokens} tokens.");
-            Assert.Contains("DATA ENTITIES", dossier, StringComparison.Ordinal);
+            Assert.Contains("DATABASE SCHEMA MODELS", dossier, StringComparison.Ordinal);
             Assert.Contains("/api/invoices", dossier, StringComparison.Ordinal);
             Assert.Contains(report.KnowledgeNotes, n => n.Title.Contains("Data Model & APIs", StringComparison.OrdinalIgnoreCase));
             Assert.NotNull(report.TokenBudget);
@@ -325,6 +325,75 @@ public sealed class ProjectIntelligenceTests
         finally
         {
             root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task LocalRepoSearchIndex_AndDeepExtractor_FindExactCodeChunksRealMilestonesAndCodeGaps()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-fts5-");
+        var indexDir = Directory.CreateTempSubdirectory("brain-intel-fts5-idx-");
+        try
+        {
+            var docsDir = root.CreateSubdirectory("docs");
+            var prismaDir = root.CreateSubdirectory("prisma");
+            var pageDir = root.CreateSubdirectory(Path.Combine("src", "app", "invoices"));
+            var apiDir = root.CreateSubdirectory(Path.Combine("src", "app", "api", "invoices"));
+
+            File.WriteAllText(Path.Combine(docsDir.FullName, "TASKS.md"),
+                "# Tasks\n## Phase 2: Billing & iyzico\n- [ ] Add iyzico subscription payment adapter\n- [x] Build invoice tax calculator\n");
+            File.WriteAllText(Path.Combine(prismaDir.FullName, "schema.prisma"),
+                "model Invoice {\n  id String @id\n  totalAmount Decimal\n  taxRate Float\n}\nmodel Subscription {\n  id String @id\n  planCode String\n}\n");
+            File.WriteAllText(Path.Combine(pageDir.FullName, "page.tsx"),
+                "export default function InvoicesPage() { return <div>Invoices</div>; }");
+            File.WriteAllText(Path.Combine(apiDir.FullName, "route.ts"),
+                "export async function POST() {\n  // calculateInvoiceTax helper\n  const secret = 'sk-proj-1234567890abcdef1234567890abcdef';\n  return new Response('ok');\n}");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var report = OllamaProjectAnalyst.BuildDeterministicReport("HesapDemo", scan, []);
+
+            // Real UI screens, Schema fields, Code Gaps, and real Markdown Milestones
+            Assert.Contains("/invoices", scan.UiScreens);
+            var invModel = Assert.Single(scan.SchemaModels, m => m.Name == "Invoice");
+            Assert.Contains(invModel.Fields, f => f.Contains("totalAmount", StringComparison.Ordinal));
+            Assert.Contains(scan.CodeGaps, g => g.Contains("Subscription", StringComparison.Ordinal));
+            Assert.Contains(report.Milestones, m => m.Title == "Phase 2: Billing & iyzico");
+            var billingTask = Assert.Single(report.Tasks, t => t.Title.Contains("iyzico", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("Phase 2: Billing & iyzico", billingTask.MilestoneTitle);
+
+            // SQLite FTS5 indexing & BM25 search + secret redaction + offline RAG assistant
+            var index = new ProjectBrain.Infrastructure.Search.LocalRepoSearchIndex(indexDir.FullName);
+            var stats1 = await index.EnsureIndexedAsync(scan);
+            Assert.True(stats1.IndexedFiles >= 4);
+            Assert.True(stats1.TotalChunks >= 4);
+
+            // Second run should be incremental (0 updated files)
+            var stats2 = await index.EnsureIndexedAsync(scan);
+            Assert.Equal(0, stats2.UpdatedFiles);
+
+            var hits = await index.SearchAsync(scan.Root, "calculateInvoiceTax invoice", topK: 4);
+            Assert.NotEmpty(hits);
+            Assert.Contains(hits, h => h.RelativePath.Contains("route.ts", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(hits, h => h.Snippet.Contains("sk-proj-1234567890abcdef", StringComparison.Ordinal));
+
+            // Surgical prompt includes real retrieved code chunks
+            var prompt = ProjectBrain.Application.Prompts.CodexTaskPrompt.Generate(
+                "HesapDemo", ProjectBrain.Application.Prompts.PromptType.Feature, "Update calculateInvoiceTax", "", scan, [], null, hits);
+            Assert.Contains("Retrieved relevant code & schema excerpts", prompt.Content, StringComparison.Ordinal);
+            Assert.Contains("calculateInvoiceTax", prompt.Content, StringComparison.Ordinal);
+
+            using var offlineClient = new HttpClient(new OfflineHandler());
+            var assistant = new OllamaRepoAssistant(offlineClient, index);
+            var answer = await assistant.AskAsync("HesapDemo", scan, "وين كود calculateInvoiceTax؟", useLocalAi: false);
+            Assert.Equal("Offline FTS5 Code Search", answer.Provider);
+            Assert.NotEmpty(answer.Citations);
+            Assert.Contains("route.ts", answer.Answer, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            root.Delete(true);
+            indexDir.Delete(true);
         }
     }
 

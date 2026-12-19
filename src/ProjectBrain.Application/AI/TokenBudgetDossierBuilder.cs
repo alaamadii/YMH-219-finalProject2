@@ -68,18 +68,29 @@ public static class TokenBudgetDossierBuilder
         }
         TryAppendSection(t1.ToString());
 
-        // TIER 2: Architectural map — Data Entities, API Endpoints, Code Modules & Symbols
-        if (scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0 || scan.Modules.Count > 0)
+        // TIER 2: Architectural map — UI Screens, Schema Models + Fields, API Endpoints, Code Modules, Code Gaps
+        if (scan.UiScreens.Count > 0 || scan.SchemaModels.Count > 0 || scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0 || scan.Modules.Count > 0)
         {
             var t2 = new StringBuilder();
-            if (scan.DataEntities.Count > 0)
+            if (scan.UiScreens.Count > 0)
+                t2.AppendLine(CultureInfo.InvariantCulture, $"UI SCREENS / PAGES ({scan.UiScreens.Count}): {string.Join(", ", scan.UiScreens.Take(16))}");
+            if (scan.SchemaModels.Count > 0)
+            {
+                var modelSummaries = scan.SchemaModels.Take(12).Select(m => m.Fields.Length > 0 ? $"{m.Name}({string.Join(", ", m.Fields.Take(5))})" : m.Name);
+                t2.AppendLine(CultureInfo.InvariantCulture, $"DATABASE SCHEMA MODELS: {string.Join("; ", modelSummaries)}");
+            }
+            else if (scan.DataEntities.Count > 0)
+            {
                 t2.AppendLine(CultureInfo.InvariantCulture, $"DATA ENTITIES / TABLES: {string.Join(", ", scan.DataEntities.Take(18))}");
+            }
             if (scan.ApiEndpoints.Count > 0)
-                t2.AppendLine(CultureInfo.InvariantCulture, $"API ENDPOINTS / ROUTES: {string.Join(", ", scan.ApiEndpoints.Take(14))}");
+                t2.AppendLine(CultureInfo.InvariantCulture, $"API ENDPOINTS / ROUTES ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(16))}");
+            if (scan.CodeGaps.Count > 0)
+                t2.AppendLine(CultureInfo.InvariantCulture, $"DETECTED CODE GAPS: {string.Join(" | ", scan.CodeGaps.Take(5))}");
             if (scan.Modules.Count > 0)
             {
                 t2.AppendLine("CODE MODULES & SYMBOLS:");
-                foreach (var mod in scan.Modules.Take(8))
+                foreach (var mod in scan.Modules.Take(6))
                 {
                     var syms = mod.KeySymbols.Length > 0 ? $" | {string.Join(", ", mod.KeySymbols.Take(6))}" : string.Empty;
                     t2.AppendLine(CultureInfo.InvariantCulture, $"- {mod.Name} ({mod.RootPath}, {mod.FileCount}f): {string.Join(", ", mod.SampleFiles.Take(3))}{syms}");
@@ -104,6 +115,11 @@ public static class TokenBudgetDossierBuilder
                 t3.AppendLine("RECENT COMMITS:");
                 foreach (var c in scan.Git.RecentCommits.Take(8))
                     t3.AppendLine(CultureInfo.InvariantCulture, $"- [{c.Hash}] {c.Subject}");
+            }
+            if (!string.IsNullOrWhiteSpace(scan.Git.DiffSummary))
+            {
+                t3.AppendLine("UNCOMMITTED GIT DIFF EXCERPT:");
+                t3.AppendLine(scan.Git.DiffSummary.Length <= 600 ? scan.Git.DiffSummary : scan.Git.DiffSummary[..600]);
             }
             TryAppendSection(t3.ToString());
         }

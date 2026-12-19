@@ -225,8 +225,15 @@ public sealed partial class MainForm
             var goal = taskSelector.SelectedIndex == 0 ? instructions.Text.Trim() : choice.Title;
             if (string.IsNullOrWhiteSpace(goal)) throw new InvalidOperationException("Choose a task or enter an objective first.");
             var memory = knowledge.OrderByDescending(k => k.UpdatedAtUtc).Select(k => new PromptContextItem("Memory", k.Title, k.Content));
+            IReadOnlyList<ProjectBrain.Application.Search.RepoSearchHit>? retrievedChunks = null;
+            if (folder is not null && Directory.Exists(folder.Root))
+            {
+                await services.RepoSearch.EnsureIndexedAsync(folder);
+                retrievedChunks = await services.RepoSearch.SearchAsync(folder.Root, $"{goal} {instructions.Text}", topK: 4);
+                if (!IsCurrent(page, projectId) || editor.IsDisposed) return;
+            }
             var draft = CodexTaskPrompt.Generate(project.Name, promptSelectedType, goal, taskSelector.SelectedIndex == 0 ? "" : instructions.Text,
-                folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
+                folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description, retrievedChunks);
             if (!IsCurrent(page, projectId)) return;
             editor.Text = draft.Content;
             editor.SelectionStart = 0;

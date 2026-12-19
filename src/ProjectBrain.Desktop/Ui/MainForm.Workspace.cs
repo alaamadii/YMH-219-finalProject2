@@ -717,20 +717,56 @@ public sealed partial class MainForm
                     resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"• {mod.Name} ({mod.RootPath}, {mod.FileCount} files){syms}");
                 }
             }
-            if (scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0)
+            if (scan.UiScreens.Count > 0)
             {
                 resumeBuilder.AppendLine();
-                resumeBuilder.AppendLine("DATA ENTITIES & API ENDPOINTS");
-                if (scan.DataEntities.Count > 0)
+                resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"UI SCREENS / PAGES ({scan.UiScreens.Count})");
+                resumeBuilder.AppendLine(string.Join("   ·   ", scan.UiScreens.Take(16)));
+            }
+            if (scan.SchemaModels.Count > 0 || scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0)
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("DATABASE SCHEMA & API ENDPOINTS");
+                if (scan.SchemaModels.Count > 0)
+                {
+                    foreach (var m in scan.SchemaModels.Take(12))
+                    {
+                        var fieldText = m.Fields.Length > 0 ? $"  ({string.Join(", ", m.Fields.Take(6))})" : string.Empty;
+                        resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"• {m.Name}{fieldText}  [{m.Source}]");
+                    }
+                }
+                else if (scan.DataEntities.Count > 0)
+                {
                     resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"Entities ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(18))}");
+                }
                 if (scan.ApiEndpoints.Count > 0)
                     resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"API Routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(14))}");
             }
-            if (!string.IsNullOrWhiteSpace(scan.SetupHint))
+            if (scan.CodeGaps.Count > 0)
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("DETECTED CODE & QUALITY GAPS");
+                foreach (var gap in scan.CodeGaps)
+                    resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"⚠ {gap}");
+            }
+            if (scan.RunScripts.Count > 0)
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("PROJECT SCRIPTS & COMMANDS");
+                foreach (var script in scan.RunScripts.Take(8))
+                    resumeBuilder.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"• {script}");
+            }
+            else if (!string.IsNullOrWhiteSpace(scan.SetupHint))
             {
                 resumeBuilder.AppendLine();
                 resumeBuilder.AppendLine("LOCAL SETUP COMMANDS");
                 resumeBuilder.AppendLine(scan.SetupHint);
+            }
+            if (!string.IsNullOrWhiteSpace(scan.Git.DiffSummary))
+            {
+                resumeBuilder.AppendLine();
+                resumeBuilder.AppendLine("ACTIVE UNCOMMITTED GIT DIFF (WHERE YOU STOPPED)");
+                resumeBuilder.AppendLine(scan.Git.DiffSummary);
             }
         }
         resumeBuilder.AppendLine();
@@ -743,6 +779,123 @@ public sealed partial class MainForm
 
         if (scan is not null)
         {
+            if (Directory.Exists(scan.Root))
+            {
+                var askRoot = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    ColumnCount = 1,
+                    RowCount = 3,
+                    BackColor = p.Surface,
+                    Margin = Padding.Empty
+                };
+                askRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                askRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+                askRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+                askRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+                var askBar = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    ColumnCount = 3,
+                    RowCount = 1,
+                    BackColor = p.Surface,
+                    Margin = new Padding(0, 0, 0, 4)
+                };
+                askBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                askBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                askBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+                var questionInput = UiTheme.TextInput(
+                    placeholder: "Ask about this codebase (Arabic / English / Turkish) — e.g. Where is billing logic? or What is left to build?",
+                    leadingIcon: "Search");
+                questionInput.Dock = DockStyle.Fill;
+                questionInput.Margin = new Padding(0, 2, 8, 2);
+                questionInput.AccessibleName = "Ask Project Brain question";
+                askBar.Controls.Add(questionInput, 0, 0);
+
+                var searchOnlyBtn = UiTheme.Button("Search code (FTS5)", ButtonVariant.Secondary, "Search", compact: true);
+                searchOnlyBtn.Margin = new Padding(0, 2, 8, 2);
+                askBar.Controls.Add(searchOnlyBtn, 1, 0);
+
+                var askAiBtn = UiTheme.Button("Ask Ollama (RAG)", ButtonVariant.Ai, "Ollama", compact: true);
+                askAiBtn.Margin = new Padding(0, 2, 0, 2);
+                askBar.Controls.Add(askAiBtn, 2, 0);
+                askRoot.Controls.Add(askBar, 0, 0);
+
+                var askMetaLabel = new LabelControl
+                {
+                    Text = "Uses incremental SQLite FTS5 code search — retrieves only the top 6 relevant code/doc chunks (~1,500 tokens) with exact file:line citations.",
+                    AutoSizeMode = LabelAutoSizeMode.None,
+                    Dock = DockStyle.Fill,
+                    UseMnemonic = false
+                };
+                askMetaLabel.Appearance.Font = UiTheme.Caption(8.3f);
+                askMetaLabel.Appearance.ForeColor = p.TextMuted;
+                askMetaLabel.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+                askMetaLabel.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+                askMetaLabel.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+                askMetaLabel.Appearance.Options.UseFont = true;
+                askMetaLabel.Appearance.Options.UseForeColor = true;
+                askMetaLabel.Appearance.Options.UseTextOptions = true;
+                askRoot.Controls.Add(askMetaLabel, 0, 1);
+
+                var askOutput = UiTheme.MemoInput(
+                    text: "Type a question above and click 'Search code (FTS5)' for instant exact code matches, or 'Ask Ollama (RAG)' for an AI answer grounded in your real files.\r\n\r\nExample questions:\r\n• Where are the database models and API routes defined?\r\n• What was I working on in my latest uncommitted changes?\r\n• وين كود الفواتير أو الدفع؟\r\n• What tasks or tests are missing before release?",
+                    readOnly: true,
+                    monospace: false);
+                askOutput.Dock = DockStyle.Fill;
+                askOutput.AccessibleName = "Ask Project Brain answer";
+                askRoot.Controls.Add(askOutput, 0, 2);
+
+                async Task RunAskAsync(bool useAi)
+                {
+                    var q = questionInput.Text.Trim();
+                    if (string.IsNullOrWhiteSpace(q))
+                        throw new InvalidOperationException("Enter a question or keyword to search the codebase.");
+                    searchOnlyBtn.Enabled = false;
+                    askAiBtn.Enabled = false;
+                    askMetaLabel.Text = useAi
+                        ? "Indexing changed files (SQLite FTS5), retrieving top 6 code chunks, and asking local Ollama..."
+                        : "Indexing changed files and running BM25 code search (SQLite FTS5)...";
+                    try
+                    {
+                        var preferred = ReadPreferredOllamaModel();
+                        var result = await services.RepoAssistant.AskAsync(dashboard.Project.Name, scan, q, preferred, useAi);
+                        if (!IsCurrent(page, id) || askOutput.IsDisposed) return;
+
+                        var citeSummary = result.Citations.Count > 0
+                            ? "\r\n\r\n── REFERENCED FILES (FTS5 CITATIONS) ──\r\n" +
+                              string.Join("\r\n", result.Citations.Select(c => $"• {c.Citation}  [{c.Kind} · {c.SymbolOrHeading}]"))
+                            : string.Empty;
+                        var noticePrefix = string.IsNullOrWhiteSpace(result.Notice) ? string.Empty : $"[Notice] {result.Notice}\r\n\r\n";
+                        askMetaLabel.Text = $"Source: {result.Provider} ({result.Model})   ·   {result.Citations.Count} cited chunks   ·   ~{result.EstimatedPromptTokens:N0} prompt tokens";
+                        askOutput.Text = noticePrefix + result.Answer + citeSummary;
+                        askOutput.SelectionStart = 0;
+                        askOutput.SelectionLength = 0;
+                    }
+                    finally
+                    {
+                        if (!askOutput.IsDisposed)
+                        {
+                            searchOnlyBtn.Enabled = true;
+                            askAiBtn.Enabled = true;
+                        }
+                    }
+                }
+
+                searchOnlyBtn.Click += async (_, _) => await RunAsync(() => RunAskAsync(useAi: false));
+                askAiBtn.Click += async (_, _) => await RunAsync(() => RunAskAsync(useAi: true));
+                questionInput.KeyDown += async (_, args) =>
+                {
+                    if (args.KeyCode != Keys.Enter) return;
+                    args.SuppressKeyPress = true;
+                    await RunAsync(() => RunAskAsync(useAi: false));
+                };
+
+                details.AddTab("Ask Project (FTS5 + AI)", askRoot, new Padding(12));
+            }
+
             var warnings = string.Join("\r\n", scan.Warnings);
             var activeLines = scan.CurrentItems.Select(r => $"•  [Active] {r.Text}\r\n   {r.Source}")
                 .Concat(scan.BlockedItems.Select(r => $"•  [Blocked/Risk] {r.Text}\r\n   {r.Source}"))
@@ -769,10 +922,11 @@ public sealed partial class MainForm
                 if (scan.DataEntities.Count > 0) archSignals.Add($"Data entities ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(16))}");
                 if (scan.ApiEndpoints.Count > 0) archSignals.Add($"API routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(12))}");
                 var archBlock = archSignals.Count > 0 ? "\r\n\r\nDETECTED CODE STRUCTURE\r\n" + string.Join("\r\n", archSignals) : string.Empty;
+                var noticesBlock = warnings.Length > 0 ? $"\r\n\r\nSCAN NOTICES\r\n{warnings}" : string.Empty;
                 AddDetails($"Doc Health ({dh.Score}%)",
                     $"Documentation Health Score: {dh.Score}% ({dh.Confidence} understanding)\r\n" +
                     (string.IsNullOrWhiteSpace(dh.SummaryWarning) ? "Status: Ready for high-accuracy AI understanding." : $"Warning: {dh.SummaryWarning}") +
-                    $"\r\n\r\nDOCUMENTATION AUDIT\r\n{gapLines}{archBlock}");
+                    $"\r\n\r\nDOCUMENTATION AUDIT\r\n{gapLines}{archBlock}{noticesBlock}");
             }
 
             var filesRoot = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
@@ -803,8 +957,6 @@ public sealed partial class MainForm
             filesRoot.Controls.Add(filePicker, 0, 0);
             filesRoot.Controls.Add(preview, 0, 1);
             details.AddTab($"Files ({scan.Paths.Length})", filesRoot, new Padding(14));
-
-            if (warnings.Length > 0) AddDetails("Scan notices", warnings);
         }
 
         root.Controls.Add(details, 0, nextRowIndex);

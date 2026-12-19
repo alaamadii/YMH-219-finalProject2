@@ -227,20 +227,58 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                 resolvedHint));
         }
 
-        // 0. Extract Milestones from real codebase modules
-        foreach (var module in scan.Modules.Take(6))
+        // 0. Extract REAL Milestones from Markdown section headings first (e.g. Phase 2: Billing, Core Auth),
+        // then fill remaining slots with meaningful codebase modules (never generic "app Module" noise when real doc sections exist)
+        var genericSectionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            var isTest = module.Name.Contains("test", StringComparison.OrdinalIgnoreCase);
-            var status = MilestoneStatus.InProgress;
-            var symbolText = module.KeySymbols.Length > 0
-                ? $" Key symbols: {string.Join(", ", module.KeySymbols.Take(5))}."
-                : string.Empty;
-            var title = isTest ? $"Quality & {module.Name}" : $"{module.Name} Module";
+            "next", "next steps", "todo", "to do", "tasks", "completed", "done", "active", "in progress",
+            "blocked", "blockers", "risks", "current", "backlog", "roadmap", "overview", "summary", "notes"
+        };
+
+        var docSectionGroups = scan.NextSteps
+            .Concat(scan.CurrentItems)
+            .Concat(scan.CompletedItems)
+            .Concat(scan.BlockedItems)
+            .Where(i => !string.IsNullOrWhiteSpace(i.Section) &&
+                        i.Section!.Length is >= 4 and <= 90 &&
+                        !genericSectionNames.Contains(i.Section.Trim()))
+            .GroupBy(i => i.Section!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Take(6);
+
+        foreach (var group in docSectionGroups)
+        {
+            var doneInGroup = scan.CompletedItems.Count(c => string.Equals(c.Section?.Trim(), group.Key, StringComparison.OrdinalIgnoreCase));
+            var openInGroup = scan.NextSteps.Count(n => string.Equals(n.Section?.Trim(), group.Key, StringComparison.OrdinalIgnoreCase)) +
+                              scan.CurrentItems.Count(c => string.Equals(c.Section?.Trim(), group.Key, StringComparison.OrdinalIgnoreCase));
+            var msStatus = openInGroup == 0 && doneInGroup > 0 ? MilestoneStatus.Completed
+                : doneInGroup > 0 ? MilestoneStatus.InProgress
+                : MilestoneStatus.Planned;
+            var firstSrc = group.First().Source.Split(':')[0];
             TryAddMilestone(
-                title,
-                $"{module.FileCount} source files under {module.RootPath}.{symbolText}",
-                status,
-                module.RootPath);
+                group.Key,
+                $"Documented section in {firstSrc} ({doneInGroup} completed, {openInGroup} open).",
+                msStatus,
+                firstSrc);
+        }
+
+        if (milestones.Count < 4)
+        {
+            foreach (var module in scan.Modules.Take(6))
+            {
+                if (milestones.Count >= 6) break;
+                var isTest = module.Name.Contains("test", StringComparison.OrdinalIgnoreCase);
+                var status = MilestoneStatus.InProgress;
+                var symbolText = module.KeySymbols.Length > 0
+                    ? $" Key symbols: {string.Join(", ", module.KeySymbols.Take(5))}."
+                    : string.Empty;
+                var title = isTest ? $"Quality & {module.Name}" : $"{module.Name} Module";
+                TryAddMilestone(
+                    title,
+                    $"{module.FileCount} source files under {module.RootPath}.{symbolText}",
+                    status,
+                    module.RootPath);
+            }
         }
 
         // Ensure a Verification & Release milestone if no test module exists
@@ -253,8 +291,13 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                 "codebase-analysis");
         }
 
-        string? MatchMilestone(string textOrSource)
+        string? MatchMilestone(string? section, string textOrSource)
         {
+            if (!string.IsNullOrWhiteSpace(section))
+            {
+                var exact = milestones.FirstOrDefault(m => m.Title.Equals(section.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (exact is not null) return exact.Title;
+            }
             foreach (var m in milestones)
             {
                 var rootToken = m.Source.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? m.Title;
@@ -266,7 +309,7 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
 
         // 1. Current / In-Progress items from Markdown + Git uncommitted files
         foreach (var item in scan.CurrentItems.Take(12))
-            TryAddTask(item.Text, $"Extracted active item from {item.Source}.", IntelligenceTaskCategory.Current, InferPriority(item.Text), item.Source, 4, MatchMilestone(item.Source));
+            TryAddTask(item.Text, $"Active item in {item.Source}" + (string.IsNullOrWhiteSpace(item.Section) ? "." : $" ({item.Section})."), IntelligenceTaskCategory.Current, InferPriority(item.Text), item.Source, 4, MatchMilestone(item.Section, item.Source));
 
         if (scan.Git.IsGitRepository && scan.Git.PendingChangeCount > 0)
         {
@@ -290,26 +333,39 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                     TaskPriority.High,
                     $"git:{scan.Git.Branch}",
                     4,
-                    MatchMilestone(group.Key));
+                    MatchMilestone(null, group.Key));
             }
         }
 
         // 2. Blocked / Risk items (Markdown blockers + FIXME/BUG + unimplemented code stubs)
         foreach (var item in scan.BlockedItems.Take(10))
-            TryAddTask(item.Text, $"Detected risk/blocker at {item.Source}.", IntelligenceTaskCategory.Blocked, TaskPriority.High, item.Source, 3, MatchMilestone(item.Source));
+            TryAddTask(item.Text, $"Blocker/risk in {item.Source}" + (string.IsNullOrWhiteSpace(item.Section) ? "." : $" ({item.Section})."), IntelligenceTaskCategory.Blocked, TaskPriority.High, item.Source, 3, MatchMilestone(item.Section, item.Source));
 
-        // 3. Next / Planned items from Markdown + Code TODOs + Code Stubs + Codebase Health gaps
+        // 3. Next / Planned items from Markdown + Code TODOs + Code Stubs + Code Gaps
         foreach (var item in scan.NextSteps.Take(15))
-            TryAddTask(item.Text, $"Suggested next step from {item.Source}.", IntelligenceTaskCategory.Next, InferPriority(item.Text), item.Source, 6, MatchMilestone(item.Source));
+            TryAddTask(item.Text, $"Planned task in {item.Source}" + (string.IsNullOrWhiteSpace(item.Section) ? "." : $" ({item.Section})."), IntelligenceTaskCategory.Next, InferPriority(item.Text), item.Source, 6, MatchMilestone(item.Section, item.Source));
 
         foreach (var stub in scan.CodeStubs.Take(6))
-            TryAddTask(stub.Text, $"Detected NotImplemented/stub code at {stub.Source}.", IntelligenceTaskCategory.Next, TaskPriority.High, stub.Source, 6, MatchMilestone(stub.Source));
+            TryAddTask(stub.Text, $"Detected NotImplemented/stub code at {stub.Source}.", IntelligenceTaskCategory.Next, TaskPriority.High, stub.Source, 6, MatchMilestone(null, stub.Source));
 
         foreach (var todo in scan.CodeTodos.Take(10))
         {
             if (todo.Text.StartsWith("FIXME:", StringComparison.OrdinalIgnoreCase) || todo.Text.StartsWith("BUG:", StringComparison.OrdinalIgnoreCase))
                 continue;
-            TryAddTask(todo.Text, $"Code comment discovered at {todo.Source}.", IntelligenceTaskCategory.Next, InferPriority(todo.Text), todo.Source, 6, MatchMilestone(todo.Source));
+            TryAddTask(todo.Text, $"Code comment discovered at {todo.Source}.", IntelligenceTaskCategory.Next, InferPriority(todo.Text), todo.Source, 6, MatchMilestone(null, todo.Source));
+        }
+
+        foreach (var gap in scan.CodeGaps.Take(3))
+        {
+            if (gap.Contains("unimplemented code stub", StringComparison.OrdinalIgnoreCase)) continue;
+            TryAddTask(
+                gap,
+                "Detected by cross-checking database models, API endpoints, screens, and test files.",
+                IntelligenceTaskCategory.Next,
+                TaskPriority.High,
+                "code-gap-audit",
+                6,
+                milestones.LastOrDefault()?.Title);
         }
 
         // Code-only project intelligence: if few Next steps exist, propose real grounded engineering tasks
@@ -346,13 +402,13 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                     TaskPriority.Medium,
                     mod.RootPath,
                     6,
-                    MatchMilestone(mod.RootPath));
+                    MatchMilestone(null, mod.RootPath));
             }
         }
 
         // 4. Completed / Done items from Markdown + recent Git commits + implemented code modules
         foreach (var item in scan.CompletedItems.Take(15))
-            TryAddTask(item.Text, $"Marked completed in {item.Source}.", IntelligenceTaskCategory.Completed, TaskPriority.Medium, item.Source, 5, MatchMilestone(item.Source));
+            TryAddTask(item.Text, $"Completed in {item.Source}" + (string.IsNullOrWhiteSpace(item.Section) ? "." : $" ({item.Section})."), IntelligenceTaskCategory.Completed, TaskPriority.Medium, item.Source, 5, MatchMilestone(item.Section, item.Source));
 
         if (scan.Git.IsGitRepository)
         {
@@ -366,7 +422,7 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                     TaskPriority.Medium,
                     $"git:{commit.Hash}",
                     5,
-                    MatchMilestone(commit.Subject));
+                    MatchMilestone(null, commit.Subject));
             }
         }
 
@@ -383,7 +439,7 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
                     TaskPriority.Medium,
                     mod.RootPath,
                     5,
-                    MatchMilestone(mod.RootPath));
+                    MatchMilestone(null, mod.RootPath));
             }
         }
 
@@ -792,19 +848,39 @@ public sealed class OllamaProjectAnalyst(HttpClient client) : IProjectIntelligen
         List<ExtractedMilestoneItem> milestones,
         List<ExtractedTaskItem> tasks)
     {
+        var sb = new StringBuilder();
+        var stack = scan.TechStack.Count > 0 ? string.Join(", ", scan.TechStack.Take(5)) : "software project";
+        sb.Append(CultureInfo.InvariantCulture, $"{projectName} ({stack}) — Phase: {scan.InferredPhase}. ");
+
+        var surfaceParts = new List<string>();
+        if (scan.UiScreens.Count > 0)
+            surfaceParts.Add($"{scan.UiScreens.Count} UI screen(s) ({string.Join(", ", scan.UiScreens.Take(5))})");
+        if (scan.SchemaModels.Count > 0)
+            surfaceParts.Add($"{scan.SchemaModels.Count} DB model(s) ({string.Join(", ", scan.SchemaModels.Take(5).Select(m => m.Name))})");
+        else if (scan.DataEntities.Count > 0)
+            surfaceParts.Add($"{scan.DataEntities.Count} data entities");
+        if (scan.ApiEndpoints.Count > 0)
+            surfaceParts.Add($"{scan.ApiEndpoints.Count} API endpoint(s)");
+        if (surfaceParts.Count > 0)
+            sb.Append(CultureInfo.InvariantCulture, $"Implemented surface: {string.Join("; ", surfaceParts)}. ");
+
+        if (scan.Git.IsGitRepository)
+        {
+            var latestCommit = scan.Git.RecentCommits.Count > 0 ? scan.Git.RecentCommits[0] : null;
+            var commitPart = latestCommit is not null ? $" Latest commit: '{latestCommit.Subject}' ({latestCommit.Hash})." : string.Empty;
+            var dirtyPart = scan.Git.PendingChangeCount > 0
+                ? $" Active uncommitted work in: {string.Join(", ", scan.Git.ModifiedFiles.Concat(scan.Git.UntrackedFiles).Take(4))} ({scan.Git.PendingChangeCount} total)."
+                : string.Empty;
+            sb.Append(CultureInfo.InvariantCulture, $"Git branch '{scan.Git.Branch}'.{dirtyPart}{commitPart} ");
+        }
+
+        if (scan.CodeGaps.Count > 0)
+            sb.Append(CultureInfo.InvariantCulture, $"Key gap: {scan.CodeGaps[0]} ");
+
         var nextCount = tasks.Count(t => t.Category == IntelligenceTaskCategory.Next);
-        var currentCount = tasks.Count(t => t.Category == IntelligenceTaskCategory.Current);
         var doneCount = tasks.Count(t => t.Category == IntelligenceTaskCategory.Completed);
-        var blockedCount = tasks.Count(t => t.Category == IntelligenceTaskCategory.Blocked);
-
-        var stack = scan.TechStack.Count > 0 ? string.Join(", ", scan.TechStack.Take(5)) : "general codebase";
-        var gitPart = scan.Git.IsGitRepository
-            ? $" Git branch '{scan.Git.Branch}' has {scan.Git.PendingChangeCount} uncommitted file(s) and {scan.Git.RecentCommits.Count} recent commit(s)."
-            : string.Empty;
-
-        return $"{projectName} ({stack}) spans {scan.Modules.Count} code module(s) and appears to be in the {scan.InferredPhase} phase. " +
-            $"Deep scan identified {milestones.Count} milestone(s), {doneCount} completed item(s), {currentCount} active item(s), {blockedCount} blocker(s), and {nextCount} next task(s)." +
-            gitPart;
+        sb.Append(CultureInfo.InvariantCulture, $"Tracked intelligence: {milestones.Count} milestone(s), {doneCount} completed, {nextCount} next task(s) (Doc Health: {scan.DocumentationHealth.Score}%).");
+        return sb.ToString().Trim();
     }
 
     private static string? ExtractJsonObject(string text)

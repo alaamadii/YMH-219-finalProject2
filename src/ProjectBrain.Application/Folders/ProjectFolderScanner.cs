@@ -4,7 +4,9 @@ using ProjectBrain.Domain.Projects;
 
 namespace ProjectBrain.Application.Folders;
 
-public sealed record FolderInsight(string Text, string Source);
+public sealed record FolderInsight(string Text, string Source, string? Section = null);
+
+public sealed record SchemaModelSummary(string Name, string Source, string[] Fields);
 
 public sealed record CodeModuleSummary(
     string Name,
@@ -35,8 +37,12 @@ public sealed record FolderAnalysis(string Root, string Phase, string[] Paths,
     public string InferredPhaseReason { get; init; } = string.Empty;
     public GitWorkspaceSnapshot Git { get; init; } = GitWorkspaceSnapshot.None;
     public IReadOnlyList<string> DataEntities { get; init; } = [];
+    public IReadOnlyList<SchemaModelSummary> SchemaModels { get; init; } = [];
     public IReadOnlyList<string> ApiEndpoints { get; init; } = [];
+    public IReadOnlyList<string> UiScreens { get; init; } = [];
     public IReadOnlyList<string> EntryPoints { get; init; } = [];
+    public IReadOnlyList<string> CodeGaps { get; init; } = [];
+    public IReadOnlyList<string> RunScripts { get; init; } = [];
     public DocumentationHealthReport DocumentationHealth { get; init; } = DocumentationHealthReport.Empty;
 }
 
@@ -168,7 +174,7 @@ public static partial class ProjectFolderScanner
 
                     if (line.StartsWith('|') && line.EndsWith('|') && !line.Contains("---", StringComparison.Ordinal))
                     {
-                        ParseMarkdownTableRow(line, source, completed, current, blocked, next);
+                        ParseMarkdownTableRow(line, source, heading, completed, current, blocked, next);
                         continue;
                     }
 
@@ -178,11 +184,11 @@ public static partial class ProjectFolderScanner
                         var mark = checkbox.Groups["mark"].Value;
                         var itemText = checkbox.Groups["text"].Value.Trim();
                         if (mark.Equals("x", StringComparison.OrdinalIgnoreCase))
-                            Add(completed, itemText, source);
+                            Add(completed, itemText, source, heading);
                         else if (mark is "~" or "/")
-                            Add(current, itemText, source);
+                            Add(current, itemText, source, heading);
                         else
-                            Add(next, itemText, source);
+                            Add(next, itemText, source, heading);
                         continue;
                     }
 
@@ -198,29 +204,29 @@ public static partial class ProjectFolderScanner
 
                     if (content.StartsWith("[x]", StringComparison.OrdinalIgnoreCase))
                     {
-                        Add(completed, content[3..].Trim(), source);
+                        Add(completed, content[3..].Trim(), source, heading);
                         continue;
                     }
                     if (content.StartsWith("[~]", StringComparison.Ordinal) || content.StartsWith("[/]", StringComparison.Ordinal))
                     {
-                        Add(current, content[3..].Trim(), source);
+                        Add(current, content[3..].Trim(), source, heading);
                         continue;
                     }
                     if (content.StartsWith("[ ]", StringComparison.Ordinal))
                     {
-                        Add(next, content[3..].Trim(), source);
+                        Add(next, content[3..].Trim(), source, heading);
                         continue;
                     }
 
                     if (isDecisionDoc && IsListOrNumberedItem(line))
                     {
-                        Add(decisions, StripNumberPrefix(content), source);
+                        Add(decisions, StripNumberPrefix(content), source, heading);
                         continue;
                     }
 
                     if (isRiskDoc && IsListOrNumberedItem(line))
                     {
-                        Add(blocked, StripNumberPrefix(content), source);
+                        Add(blocked, StripNumberPrefix(content), source, heading);
                         continue;
                     }
 
@@ -228,35 +234,35 @@ public static partial class ProjectFolderScanner
                         Starts(heading, "completed", "done", "finished", "implemented", "المكتمل", "tamamlanan"))
                     {
                         if (IsListOrNumberedItem(line) || Starts(content, "done:", "completed:", "finished:"))
-                            Add(completed, StripNumberPrefix(content), source);
+                            Add(completed, StripNumberPrefix(content), source, heading);
                     }
                     else if (Starts(content, "in progress:", "active:", "wip:", "current:", "قيد التنفيذ:") ||
                         Starts(heading, "active", "in progress", "current", "working on", "wip", "الحالي", "قيد التنفيذ", "aktif"))
                     {
                         if (IsListOrNumberedItem(line) || Starts(content, "in progress:", "active:", "wip:", "current:"))
-                            Add(current, StripNumberPrefix(content), source);
+                            Add(current, StripNumberPrefix(content), source, heading);
                     }
                     else if (Starts(content, "blocked:", "blocker:", "risk:", "عائق:", "engel:") ||
                         Starts(heading, "blocked", "blocker", "known risk", "risk", "limitation", "العوائق", "engeller"))
                     {
                         if (IsListOrNumberedItem(line) || Starts(content, "blocked:", "blocker:", "risk:"))
-                            Add(blocked, StripNumberPrefix(content), source);
+                            Add(blocked, StripNumberPrefix(content), source, heading);
                     }
                     else if (Starts(content, "decision:", "adr:") ||
                         Starts(heading, "decision", "architecture decision", "القرارات", "kararlar"))
                     {
                         if (IsListOrNumberedItem(line) || Starts(content, "decision:", "adr:"))
-                            Add(decisions, StripNumberPrefix(content), source);
+                            Add(decisions, StripNumberPrefix(content), source, heading);
                     }
                     else if (Starts(content, "next:", "todo:", "التالي:", "sonraki:") ||
                         Starts(heading, "next", "todo", "upcoming", "pending", "remaining", "backlog", "roadmap", "الخطو", "sonraki"))
                     {
-                        Add(next, StripNumberPrefix(content), source);
+                        Add(next, StripNumberPrefix(content), source, heading);
                     }
                     else if (Starts(heading, "requirement", "scope", "feature", "متطلبات", "المتطلبات", "gereksinim") ||
                         Starts(content, "requirement:", "must ", "يجب"))
                     {
-                        Add(requirements, StripNumberPrefix(content), source);
+                        Add(requirements, StripNumberPrefix(content), source, heading);
                     }
                 }
             }
@@ -329,7 +335,7 @@ public static partial class ProjectFolderScanner
         var git = GitWorkspaceInspector.Inspect(root);
         var (techStack, manifestPurpose, setupHint) = DetectTechStackAndManifests(root, paths);
         var modules = BuildCodeModules(paths, symbolsByPath);
-        var (dataEntities, apiEndpoints, entryPoints) = ExtractArchitecturalSignals(root, paths);
+        var (dataEntities, schemaModels, apiEndpoints, uiScreens, entryPoints, runScripts) = ExtractArchitecturalSignals(root, paths);
         var (inferredPhase, inferredPhaseReason) = InferDevelopmentPhase(phase, paths, docs, completed, current, next, git);
 
         var repoName = new DirectoryInfo(root).Name;
@@ -348,6 +354,8 @@ public static partial class ProjectFolderScanner
             apiEndpoints,
             entryPoints,
             completed.Count + current.Count + next.Count + blocked.Count);
+
+        var codeGaps = BuildCodeGaps(paths, schemaModels, apiEndpoints, uiScreens, codeStubs, git);
 
         if (docs.Length > 64) warnings.Add("Read the first 64 prioritized Markdown documents.");
         if (docs.Length == 0) warnings.Add("No Markdown documents found; analyzed source code structure instead.");
@@ -373,17 +381,25 @@ public static partial class ProjectFolderScanner
             InferredPhaseReason = inferredPhaseReason,
             Git = git,
             DataEntities = dataEntities,
+            SchemaModels = schemaModels,
             ApiEndpoints = apiEndpoints,
+            UiScreens = uiScreens,
             EntryPoints = entryPoints,
+            CodeGaps = codeGaps,
+            RunScripts = runScripts,
             DocumentationHealth = docHealth
         };
     }
 
-    private static (string[] Entities, string[] Endpoints, string[] EntryPoints) ExtractArchitecturalSignals(string root, List<string> paths)
+    private static (string[] Entities, SchemaModelSummary[] SchemaModels, string[] Endpoints, string[] UiScreens, string[] EntryPoints, string[] RunScripts)
+        ExtractArchitecturalSignals(string root, List<string> paths)
     {
         var entities = new List<string>();
+        var schemaModels = new List<SchemaModelSummary>();
         var endpoints = new List<string>();
+        var uiScreens = new List<string>();
         var entryPoints = new List<string>();
+        var runScripts = new List<string>();
 
         void AddUnique(List<string> target, string value, int cap)
         {
@@ -393,7 +409,7 @@ public static partial class ProjectFolderScanner
                 target.Add(trimmed);
         }
 
-        // 1. Entry points
+        // 1. Entry points, Next.js UI Screens, WinForms Forms, and Next.js App Router API routes
         foreach (var path in paths)
         {
             var file = Path.GetFileName(path);
@@ -411,17 +427,37 @@ public static partial class ProjectFolderScanner
                 AddUnique(entryPoints, path, 10);
             }
 
-            // Next.js App Router API routes directly from path structure (zero file I/O)
+            // Next.js App Router API routes
             var apiIdx = path.IndexOf("app/api/", StringComparison.OrdinalIgnoreCase);
             if (apiIdx >= 0 && (file.Equals("route.ts", StringComparison.OrdinalIgnoreCase) || file.Equals("route.js", StringComparison.OrdinalIgnoreCase)))
             {
                 var routePath = "/" + path[(apiIdx + 4)..].Replace("/route.ts", "", StringComparison.OrdinalIgnoreCase)
                     .Replace("/route.js", "", StringComparison.OrdinalIgnoreCase);
-                AddUnique(endpoints, routePath, 20);
+                AddUnique(endpoints, routePath, 24);
+            }
+
+            // Next.js App Router UI pages (app/**/page.tsx)
+            var appIdx = path.IndexOf("app/", StringComparison.OrdinalIgnoreCase);
+            if (appIdx >= 0 && (file.Equals("page.tsx", StringComparison.OrdinalIgnoreCase) || file.Equals("page.jsx", StringComparison.OrdinalIgnoreCase)))
+            {
+                var rel = path[(appIdx + 4)..];
+                var segments = rel.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                    .Where(s => !s.Equals("page.tsx", StringComparison.OrdinalIgnoreCase) &&
+                                !s.Equals("page.jsx", StringComparison.OrdinalIgnoreCase) &&
+                                !(s.StartsWith('(') && s.EndsWith(')')))
+                    .ToArray();
+                var screenRoute = "/" + string.Join('/', segments);
+                AddUnique(uiScreens, screenRoute, 24);
+            }
+            else if ((file.EndsWith("Form.cs", StringComparison.OrdinalIgnoreCase) ||
+                      file.EndsWith("Dialog.cs", StringComparison.OrdinalIgnoreCase)) &&
+                     !file.Contains(".Designer.", StringComparison.OrdinalIgnoreCase))
+            {
+                AddUnique(uiScreens, Path.GetFileNameWithoutExtension(file), 20);
             }
         }
 
-        // 2. Prisma schemas, EF DbContext files, SQL migrations
+        // 2. Prisma schemas (with fields!), EF DbContext files, SQL migrations
         var schemaFiles = paths.Where(p =>
             p.EndsWith("schema.prisma", StringComparison.OrdinalIgnoreCase) ||
             p.Contains("DbContext", StringComparison.OrdinalIgnoreCase) ||
@@ -437,17 +473,35 @@ public static partial class ProjectFolderScanner
                 if (sf.EndsWith("schema.prisma", StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (Match m in PrismaModelRegex().Matches(text))
-                        AddUnique(entities, m.Groups["name"].Value, 24);
+                    {
+                        var name = m.Groups["name"].Value;
+                        AddUnique(entities, name, 28);
+                        if (schemaModels.Count < 20 && !schemaModels.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var fields = ExtractBraceBlockFields(text, m.Index + m.Length, isSql: false);
+                            schemaModels.Add(new SchemaModelSummary(name, sf, fields));
+                        }
+                    }
                 }
                 else if (sf.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (Match m in EfDbSetRegex().Matches(text))
-                        AddUnique(entities, m.Groups["name"].Value, 24);
+                    {
+                        var name = m.Groups["name"].Value;
+                        AddUnique(entities, name, 28);
+                        if (schemaModels.Count < 20 && !schemaModels.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                            schemaModels.Add(new SchemaModelSummary(name, sf, []));
+                    }
                 }
                 else if (sf.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
                 {
                     foreach (Match m in SqlTableRegex().Matches(text))
-                        AddUnique(entities, m.Groups["name"].Value, 24);
+                    {
+                        var name = m.Groups["name"].Value;
+                        AddUnique(entities, name, 28);
+                        if (schemaModels.Count < 20 && !schemaModels.Any(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                            schemaModels.Add(new SchemaModelSummary(name, sf, []));
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -476,7 +530,7 @@ public static partial class ProjectFolderScanner
                     var verb = (m.Groups["verb"].Value + m.Groups["mverb"].Value + m.Groups["everb"].Value).ToUpperInvariant();
                     var route = m.Groups["route"].Value + m.Groups["mroute"].Value + m.Groups["eroute"].Value;
                     if (!string.IsNullOrWhiteSpace(route))
-                        AddUnique(endpoints, $"{verb} {route}", 20);
+                        AddUnique(endpoints, $"{verb} {route}", 24);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -485,7 +539,93 @@ public static partial class ProjectFolderScanner
             }
         }
 
-        return (entities.ToArray(), endpoints.ToArray(), entryPoints.ToArray());
+        // 4. Real runnable scripts from package.json
+        var pkgJson = paths.FirstOrDefault(p => p.Equals("package.json", StringComparison.OrdinalIgnoreCase));
+        if (pkgJson is not null)
+        {
+            try
+            {
+                var (pkgText, _) = ReadText(root, pkgJson);
+                using var doc = JsonDocument.Parse(pkgText);
+                if (doc.RootElement.TryGetProperty("scripts", out var scripts) && scripts.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in scripts.EnumerateObject().Take(10))
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.String)
+                            AddUnique(runScripts, $"npm run {prop.Name}  ({Shorten(prop.Value.GetString() ?? "")})", 10);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+            {
+                // Ignore malformed package.json
+            }
+        }
+
+        return (entities.ToArray(), schemaModels.ToArray(), endpoints.ToArray(), uiScreens.ToArray(), entryPoints.ToArray(), runScripts.ToArray());
+    }
+
+    private static string[] ExtractBraceBlockFields(string text, int startAfterOpenBrace, bool isSql)
+    {
+        var close = text.IndexOf(isSql ? ')' : '}', startAfterOpenBrace);
+        if (close <= startAfterOpenBrace) return [];
+        var body = text[startAfterOpenBrace..Math.Min(close, startAfterOpenBrace + 1800)];
+        var fields = new List<string>();
+        foreach (var raw in body.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("@@", StringComparison.Ordinal))
+                continue;
+            var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2 && char.IsLetter(parts[0][0]))
+            {
+                var fieldSpec = $"{parts[0]}: {parts[1].TrimEnd(',')}";
+                if (!fields.Contains(fieldSpec, StringComparer.OrdinalIgnoreCase))
+                    fields.Add(fieldSpec);
+                if (fields.Count >= 8) break;
+            }
+        }
+        return fields.ToArray();
+    }
+
+    private static string[] BuildCodeGaps(
+        List<string> paths,
+        SchemaModelSummary[] schemaModels,
+        string[] apiEndpoints,
+        string[] uiScreens,
+        List<FolderInsight> codeStubs,
+        GitWorkspaceSnapshot git)
+    {
+        var gaps = new List<string>();
+        var testFiles = paths.Where(p => p.Contains("test", StringComparison.OrdinalIgnoreCase) || p.Contains("spec", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        if (apiEndpoints.Length >= 3 && testFiles.Length == 0)
+            gaps.Add($"Found {apiEndpoints.Length} API endpoint(s) with 0 automated test files — add API integration tests.");
+        else if (uiScreens.Length >= 3 && testFiles.Length == 0)
+            gaps.Add($"Found {uiScreens.Length} UI screen(s) with 0 automated test files — add core workflow tests.");
+
+        if (schemaModels.Length > 0 && apiEndpoints.Length > 0)
+        {
+            var unexposed = new List<string>();
+            foreach (var model in schemaModels.Take(16))
+            {
+                var stem = model.Name.TrimEnd('s', 'S');
+                if (stem.Length < 3) continue;
+                var hasEndpointOrService = apiEndpoints.Any(e => e.Contains(stem, StringComparison.OrdinalIgnoreCase)) ||
+                    paths.Any(p => p.Contains(stem, StringComparison.OrdinalIgnoreCase) && !p.Contains("prisma", StringComparison.OrdinalIgnoreCase) && !p.Contains("migration", StringComparison.OrdinalIgnoreCase));
+                if (!hasEndpointOrService) unexposed.Add(model.Name);
+            }
+            if (unexposed.Count > 0)
+                gaps.Add($"Schema model(s) with no matching API route or service file yet: {string.Join(", ", unexposed.Take(6))}.");
+        }
+
+        if (codeStubs.Count > 0)
+            gaps.Add($"{codeStubs.Count} unimplemented code stub(s) detected (e.g. {codeStubs[0].Source}).");
+
+        if (git.IsGitRepository && git.PendingChangeCount >= 10)
+            gaps.Add($"{git.PendingChangeCount} uncommitted file(s) on branch '{git.Branch}' — consider committing or splitting work.");
+
+        return gaps.ToArray();
     }
 
     private static List<CodeModuleSummary> BuildCodeModules(
@@ -586,6 +726,7 @@ public static partial class ProjectFolderScanner
     private static void ParseMarkdownTableRow(
         string line,
         string source,
+        string heading,
         List<FolderInsight> completed,
         List<FolderInsight> current,
         List<FolderInsight> blocked,
@@ -604,13 +745,13 @@ public static partial class ProjectFolderScanner
         if (label.Length < 3) return;
 
         if (ContainsAny(statusCell, "complete", "done", "implemented", "passed", "verified", "shipped", "tamamland"))
-            Add(completed, label, source);
+            Add(completed, label, source, heading);
         else if (ContainsAny(statusCell, "in progress", "active", "wip", "working", "devam"))
-            Add(current, label, source);
+            Add(current, label, source, heading);
         else if (ContainsAny(statusCell, "blocked", "blocker", "failed", "engel"))
-            Add(blocked, label, source);
+            Add(blocked, label, source, heading);
         else if (ContainsAny(statusCell, "pending", "planned", "todo", "not started", "backlog", "bekliyor"))
-            Add(next, label, source);
+            Add(next, label, source, heading);
     }
 
     private static (List<string> Stack, string? ManifestPurpose, string? SetupHint) DetectTechStackAndManifests(string root, List<string> paths)
@@ -830,11 +971,12 @@ public static partial class ProjectFolderScanner
 
     private static string Shorten(string value) => value.Length <= 280 ? value : value[..277] + "...";
 
-    private static void Add(List<FolderInsight> items, string value, string source)
+    private static void Add(List<FolderInsight> items, string value, string source, string? section = null)
     {
         var cleaned = value.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
         var shortText = Shorten(cleaned);
+        var cleanSection = string.IsNullOrWhiteSpace(section) ? null : section.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
         if (items.Count < 40 && shortText.Length > 0 && !items.Any(i => i.Text.Equals(shortText, StringComparison.OrdinalIgnoreCase)))
-            items.Add(new(shortText, source));
+            items.Add(new(shortText, source, cleanSection));
     }
 }
