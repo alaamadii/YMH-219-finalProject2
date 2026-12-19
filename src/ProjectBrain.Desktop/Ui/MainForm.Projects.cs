@@ -896,9 +896,10 @@ public sealed partial class MainForm
         var head = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
         head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var headLbl = new LabelControl { Text = heading, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        var headLbl = new LabelControl { Text = heading, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, UseMnemonic = false };
         headLbl.Appearance.Font = UiTheme.Heading(12.5f);
         headLbl.Appearance.ForeColor = p.TextPrimary;
+        headLbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         headLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         headLbl.Appearance.Options.UseFont = true;
         headLbl.Appearance.Options.UseForeColor = true;

@@ -380,6 +380,15 @@ internal static class VectorIcons
                 g.DrawLines(pen, new[] { new PointF(9.5f, 6.5f), new PointF(15, 12), new PointF(9.5f, 17.5f) });
                 break;
 
+            case "chevronleft":
+                g.DrawLines(pen, new[] { new PointF(14.5f, 6.5f), new PointF(9, 12), new PointF(14.5f, 17.5f) });
+                break;
+
+            case "sidebar":
+                g.DrawRectangle(pen, 3.5f, 4.5f, 17, 15);
+                g.DrawLine(pen, 9.5f, 4.5f, 9.5f, 19.5f);
+                break;
+
             default:
                 g.DrawEllipse(pen, 5, 5, 14, 14);
                 break;

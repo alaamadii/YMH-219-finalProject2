@@ -283,7 +283,7 @@ public static partial class DocumentationHealthAuditor
         }
         else
         {
-            var filesList = string.Join(", ", criticalOrWarn.Take(4).Select(g => g.FilePath));
+            var filesList = string.Join(", ", criticalOrWarn.Select(g => g.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Take(4));
             summaryWarning = $"Documentation incomplete ({score}% · {confidence} understanding): Complete these files so Project Brain & AI can understand the project accurately: {filesList}.";
         }
 

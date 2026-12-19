@@ -354,6 +354,19 @@ public sealed class WinFormsSmokeTests
                             else if (step == pageNames.Length)
                             {
                                 CaptureFull(form, "page-10-dashboard-light");
+                                var sidebarToggle = Descendants<SimpleButton>(form).Single(b => b.AccessibleName == "Toggle project explorer sidebar");
+                                var topSidebarToggle = Descendants<SimpleButton>(form).Single(b => b.AccessibleName == "Show or hide projects sidebar");
+                                sidebarToggle.PerformClick();
+                                form.PerformLayout();
+                                Assert.True(sidebarToggle.Visible);
+                                Assert.Contains("Expand", sidebarToggle.ToolTip, StringComparison.OrdinalIgnoreCase);
+                                Assert.NotNull(sidebarToggle.ImageOptions.Image);
+                                Assert.True(sidebarToggle.Width >= 28 && sidebarToggle.Right <= sidebarToggle.Parent!.ClientSize.Width);
+                                Assert.True(topSidebarToggle.Visible);
+                                Assert.NotNull(topSidebarToggle.ImageOptions.Image);
+                                CaptureFull(form, "page-12-sidebar-collapsed");
+                                topSidebarToggle.PerformClick();
+                                Assert.Contains("Collapse", sidebarToggle.ToolTip, StringComparison.OrdinalIgnoreCase);
                                 var toggle = Descendants<SimpleButton>(form).Single(b => b.AccessibleName == "Toggle light and dark theme");
                                 toggle.PerformClick();
                                 step++;

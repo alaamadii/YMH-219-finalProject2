@@ -2,10 +2,10 @@
 # Register locally once with:
 #   ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile
 #
-# Uses qwen2.5-coder:1.5b as a lightweight, fast, 100%-offline local base model
+# Uses qwen2.5-coder:3b as a fast, high-accuracy 100%-offline local base model
 # tuned for low-temperature, token-efficient JSON extraction across large repositories.
 
-FROM qwen2.5-coder:1.5b
+FROM qwen2.5-coder:3b
 
 PARAMETER temperature 0.1
 PARAMETER top_p 0.85
