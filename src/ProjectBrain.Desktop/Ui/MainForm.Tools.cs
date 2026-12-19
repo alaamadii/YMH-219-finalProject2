@@ -225,8 +225,15 @@ public sealed partial class MainForm
             var goal = taskSelector.SelectedIndex == 0 ? instructions.Text.Trim() : choice.Title;
             if (string.IsNullOrWhiteSpace(goal)) throw new InvalidOperationException("Choose a task or enter an objective first.");
             var memory = knowledge.OrderByDescending(k => k.UpdatedAtUtc).Select(k => new PromptContextItem("Memory", k.Title, k.Content));
+            IReadOnlyList<ProjectBrain.Application.Search.RepoSearchHit>? retrievedChunks = null;
+            if (folder is not null && Directory.Exists(folder.Root))
+            {
+                await services.RepoSearch.EnsureIndexedAsync(folder);
+                retrievedChunks = await services.RepoSearch.SearchAsync(folder.Root, $"{goal} {instructions.Text}", topK: 4);
+                if (!IsCurrent(page, projectId) || editor.IsDisposed) return;
+            }
             var draft = CodexTaskPrompt.Generate(project.Name, promptSelectedType, goal, taskSelector.SelectedIndex == 0 ? "" : instructions.Text,
-                folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
+                folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description, retrievedChunks);
             if (!IsCurrent(page, projectId)) return;
             editor.Text = draft.Content;
             editor.SelectionStart = 0;
@@ -455,7 +462,7 @@ public sealed partial class MainForm
         };
         if (projectId.HasValue)
         {
-            briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
+            briefActions.Controls.Add(Action("Generate brief", () => RunAsync(() => BriefAsync()), ButtonVariant.Primary, "Prompt"));
             briefActions.Controls.Add(Action("Export PDF report", () => RunAsync(ExportPdfAsync), ButtonVariant.Primary, "Save"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
@@ -515,9 +522,10 @@ public sealed partial class MainForm
         importCard.Controls.Add(importStack);
         split.Panel2.Controls.Add(importCard);
         Render(page, split);
-        await Task.CompletedTask;
+        if (projectId.HasValue)
+            await BriefAsync(showSecretAlert: false);
 
-        async Task BriefAsync()
+        async Task BriefAsync(bool showSecretAlert = true)
         {
             var scan = await GetFolderAnalysisAsync(projectId!.Value);
             var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
@@ -527,39 +535,52 @@ public sealed partial class MainForm
             if (scan is not null && Directory.Exists(scan.Root))
             {
                 var trackedTasks = await services.Planning.ListTasksAsync(projectId.Value, 1, 0);
-                if (trackedTasks.Count == 0)
+                var live = new System.Text.StringBuilder();
+                live.AppendLine();
+                live.AppendLine();
+                live.AppendLine("## Repository Architecture & Live Intelligence");
+                if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
+                if (scan.TechStack.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
+                if (scan.EntryPoints.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Entry points: {string.Join(", ", scan.EntryPoints.Take(6))}");
+                live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
+                live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Documentation health: {scan.DocumentationHealth.Score}% ({scan.DocumentationHealth.Confidence} understanding)");
+                if (scan.DocumentationHealth.NeedsAttention && scan.DocumentationHealth.Gaps.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Incomplete/missing docs: {string.Join(", ", scan.DocumentationHealth.Gaps.Take(5).Select(g => g.FilePath))}");
+                if (scan.Git.IsGitRepository)
                 {
-                    var live = new System.Text.StringBuilder();
-                    live.AppendLine();
-                    live.AppendLine();
-                    live.AppendLine("## Live folder intelligence (click 'Quick Sync from Folder' to save to SQLite)");
-                    if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
-                    if (scan.TechStack.Count > 0)
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
-                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
-                    if (scan.Git.IsGitRepository)
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
-                    if (scan.Modules.Count > 0)
-                    {
-                        live.AppendLine("- Code modules:");
-                        foreach (var mod in scan.Modules.Take(6))
-                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files)");
-                    }
-                    if (scan.NextSteps.Length > 0)
-                    {
-                        live.AppendLine("- Detected next steps:");
-                        foreach (var step in scan.NextSteps.Take(6))
-                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
-                    }
-                    content += live.ToString().TrimEnd();
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+                    foreach (var commit in scan.Git.RecentCommits.Take(4))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - [{commit.Hash}] {commit.Subject}");
                 }
+                if (scan.Modules.Count > 0)
+                {
+                    live.AppendLine("- Code modules:");
+                    foreach (var mod in scan.Modules.Take(6))
+                    {
+                        var syms = mod.KeySymbols.Length > 0 ? $" — {string.Join(", ", mod.KeySymbols.Take(4))}" : string.Empty;
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files){syms}");
+                    }
+                }
+                if (scan.DataEntities.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Data entities / tables ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(16))}");
+                if (scan.ApiEndpoints.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- API endpoints / routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(12))}");
+                if (trackedTasks.Count == 0 && scan.NextSteps.Length > 0)
+                {
+                    live.AppendLine("- Detected next steps (click 'Quick Sync from Folder' to save to SQLite):");
+                    foreach (var step in scan.NextSteps.Take(6))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
+                }
+                content += live.ToString().TrimEnd();
             }
 
             preview.Text = content;
             preview.SelectionStart = 0;
             preview.SelectionLength = 0;
-            if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
+            if (showSecretAlert && brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
         }
         async Task SaveBriefAsync()
         {

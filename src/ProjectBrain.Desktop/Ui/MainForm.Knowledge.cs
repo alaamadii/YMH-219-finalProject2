@@ -31,6 +31,7 @@ public sealed partial class MainForm
         var decisions = tagSearch
             ? []
             : await ReadPagesAsync(offset => services.Knowledge.SearchDecisionsAsync(projectId, knowledgeQuery, 100, offset));
+        var scan = await GetFolderAnalysisAsync(projectId);
         if (!IsCurrent(page, projectId)) return;
 
         var p = UiTheme.Current;
@@ -125,6 +126,53 @@ public sealed partial class MainForm
         detailPanel.Controls.Add(detailHeader);
         container.Panel2.Controls.Add(detailPanel);
 
+        string BuildLiveFolderMemoryFallback(bool forDecisions)
+        {
+            if (scan is null || !Directory.Exists(scan.Root))
+                return forDecisions
+                    ? "Select a decision on the left to inspect its full rationale and trade-offs."
+                    : "Select a note or conversation on the left to inspect it.";
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("LIVE REPOSITORY INTELLIGENCE (click 'Quick Sync from Folder' to save to SQLite)");
+            sb.AppendLine();
+            if (forDecisions)
+            {
+                if (scan.Decisions.Count > 0)
+                {
+                    sb.AppendLine("DETECTED DECISIONS FROM DOCS:");
+                    foreach (var d in scan.Decisions.Take(10))
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"• {d.Text} ({d.Source})");
+                }
+                else if (scan.TechStack.Count > 0)
+                {
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"ADOPTED TECH STACK: {string.Join(", ", scan.TechStack)}");
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"PURPOSE: {scan.DetectedPurpose}\n");
+                if (scan.TechStack.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"TECH STACK: {string.Join(", ", scan.TechStack)}");
+                if (scan.Modules.Count > 0)
+                {
+                    sb.AppendLine("\nARCHITECTURE MODULES:");
+                    foreach (var m in scan.Modules.Take(8))
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"• {m.Name} ({m.RootPath}, {m.FileCount} files)");
+                }
+                if (scan.DataEntities.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nDATA ENTITIES ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(18))}");
+                if (scan.ApiEndpoints.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nAPI ENDPOINTS ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(14))}");
+                if (!string.IsNullOrWhiteSpace(scan.SetupHint))
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nSETUP COMMANDS:\n{scan.SetupHint}");
+                if (scan.DocumentationHealth.NeedsAttention)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nDOCUMENTATION WARNING ({scan.DocumentationHealth.Score}%):\n{scan.DocumentationHealth.SummaryWarning}");
+            }
+            return sb.ToString().TrimEnd();
+        }
+
         async Task UpdateDetailAsync()
         {
             if (!IsCurrent(page, projectId) || detail.IsDisposed) return;
@@ -132,14 +180,14 @@ public sealed partial class MainForm
             {
                 var selectedId = TrySelectedId(decisionGrid);
                 var selected = decisions.FirstOrDefault(item => item.Id == selectedId);
-                detail.Text = selected is null ? "Select a decision on the left to inspect its full rationale and trade-offs." :
+                detail.Text = selected is null ? BuildLiveFolderMemoryFallback(forDecisions: true) :
                     $"{selected.Title}\r\n\r\nStatus: {selected.Status}\r\n\r\nCONTEXT\r\n{selected.Context}\r\n\r\n" +
                     $"RATIONALE\r\n{selected.Rationale}\r\n\r\nALTERNATIVES\r\n{selected.Alternatives}\r\n\r\nCONSEQUENCES\r\n{selected.Consequences}";
                 return;
             }
             var entryId = TrySelectedId(ActiveEntryGrid());
             var entry = entries.FirstOrDefault(item => item.Id == entryId);
-            if (entry is null) { detail.Text = "Select a note or conversation on the left to inspect it."; return; }
+            if (entry is null) { detail.Text = BuildLiveFolderMemoryFallback(forDecisions: false); return; }
             var tags = await services.Knowledge.GetKnowledgeTagsAsync(projectId, entry.Id);
             if (!IsCurrent(page, projectId) || detail.IsDisposed || library.SelectedTabPage == decisionTab || TrySelectedId(ActiveEntryGrid()) != entry.Id) return;
             detail.Text = $"{entry.Title}\r\n\r\nTags: {(tags.Count == 0 ? "None" : string.Join(", ", tags.Select(t => t.Name)))}\r\n\r\n" + entry.Content;
@@ -172,6 +220,8 @@ public sealed partial class MainForm
         toolbar.Controls.Add(Action("Archive knowledge", () => RunAsync(ArchiveKnowledgeAsync), ButtonVariant.Secondary, "Archive"));
         toolbar.Controls.Add(Action("Archive decision", () => RunAsync(ArchiveDecisionAsync), ButtonVariant.Secondary, "Archive"));
         toolbar.Controls.Add(Action("Restore archived", () => RunAsync(RestoreKnowledgeAsync), ButtonVariant.Secondary, "Restore"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            toolbar.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(() => QuickSyncFromFolderAsync(projectId, scan, page)), ButtonVariant.Success, "Check"));
 
         void SetLibraryActions()
         {

@@ -7,9 +7,11 @@ using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Application.Operations;
 using ProjectBrain.Application.Planning;
 using ProjectBrain.Application.Projects;
+using ProjectBrain.Application.Search;
 using ProjectBrain.Infrastructure.AI;
 using ProjectBrain.Infrastructure.Onboarding;
 using ProjectBrain.Infrastructure.Persistence;
+using ProjectBrain.Infrastructure.Search;
 using ProjectBrain.Domain.Knowledge;
 using ProjectBrain.Domain.Planning;
 
@@ -49,6 +51,8 @@ public sealed class DesktopServices : IDisposable
         CredentialStore = new WindowsCredentialStore();
         LocalAi = new OllamaPromptEnhancer(localClient);
         ProjectAnalyst = new OllamaProjectAnalyst(localClient);
+        RepoSearch = new LocalRepoSearchIndex(Path.Combine(Path.GetDirectoryName(databasePath) ?? Path.GetTempPath(), "search-index"));
+        RepoAssistant = new OllamaRepoAssistant(localClient, RepoSearch);
         AiEnhancer = new OpenAiPromptEnhancer(httpClient, CredentialStore);
     }
 
@@ -66,6 +70,8 @@ public sealed class DesktopServices : IDisposable
     public IAiCredentialStore CredentialStore { get; }
     public OllamaPromptEnhancer LocalAi { get; }
     public IProjectIntelligenceAnalyzer ProjectAnalyst { get; }
+    public IRepoSearchIndex RepoSearch { get; }
+    public IRepoAssistant RepoAssistant { get; }
     public IAiPromptEnhancer AiEnhancer { get; }
     public IProjectAggregateStore ProjectAggregates { get; }
     public IProjectDevelopmentPhaseStore PhaseStore { get; }

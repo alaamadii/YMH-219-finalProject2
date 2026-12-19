@@ -47,12 +47,15 @@ public sealed partial class MainForm
                 return Task.CompletedTask;
             }, ButtonVariant.Secondary, "Open"));
         if (scan is not null && Directory.Exists(scan.Root))
+        {
             dashboardActions.Controls.Add(VisualProjectButton("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
+            dashboardActions.Controls.Add(VisualProjectButton("Quick Sync from Folder", () => RunAsync(() => QuickSyncFromFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Success, "Check"));
+        }
         dashboardActions.Controls.Add(VisualProjectButton("Add task", NavigateToPlanningAsync, ButtonVariant.Primary, "Add"));
         root.Controls.Add(dashboardActions);
 
         // Top 2-column hero
-        var top = VisualProjectColumns(232, 62, 38);
+        var top = VisualProjectColumns(268, 62, 38);
 
         var summary = UiTheme.Card(new Padding(20));
         summary.Dock = DockStyle.Fill;
@@ -82,11 +85,33 @@ public sealed partial class MainForm
         headerRow.Controls.Add(UiTheme.Badge(dashboard.Project.Lifecycle.ToString(),
             isArchived ? p.DangerSoft : p.SuccessSoft,
             isArchived ? p.Danger : p.Success, showDot: true));
+        if (scan is not null && Directory.Exists(scan.Root))
+        {
+            var dh = scan.DocumentationHealth;
+            var dhBg = dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.High ? p.SuccessSoft
+                : dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.Medium ? p.WarningSoft : p.DangerSoft;
+            var dhFg = dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.High ? p.Success
+                : dh.Confidence == ProjectBrain.Application.Folders.UnderstandingConfidence.Medium ? p.Warning : p.Danger;
+            headerRow.Controls.Add(UiTheme.Badge($"Docs: {dh.Score}% ({dh.Confidence})", dhBg, dhFg, showDot: true));
+        }
         summaryBody.Controls.Add(headerRow);
+
+        var overviewPurpose = !string.IsNullOrWhiteSpace(dashboard.Project.Description)
+            ? dashboard.Project.Description
+            : scan?.DetectedPurpose;
+        if (!string.IsNullOrWhiteSpace(overviewPurpose))
+            summaryBody.Controls.Add(VisualProjectLabel(overviewPurpose, 9.4f, false, p.TextPrimary));
 
         if (scan is not null)
         {
-            summaryBody.Controls.Add(VisualProjectLabel(scan.Summary, 9.5f, false, p.TextPrimary));
+            summaryBody.Controls.Add(VisualProjectLabel(scan.Summary, 8.8f, false, p.TextSecondary));
+            var archParts = new List<string>();
+            if (scan.TechStack.Count > 0) archParts.Add($"Stack: {string.Join(", ", scan.TechStack.Take(6))}");
+            if (scan.Modules.Count > 0) archParts.Add($"{scan.Modules.Count} modules");
+            if (scan.DataEntities.Count > 0) archParts.Add($"{scan.DataEntities.Count} entities");
+            if (scan.ApiEndpoints.Count > 0) archParts.Add($"{scan.ApiEndpoints.Count} API routes");
+            if (archParts.Count > 0)
+                summaryBody.Controls.Add(VisualProjectLabel(string.Join("  ·  ", archParts), 8.5f, false, p.Info));
             summaryBody.Controls.Add(VisualProjectLabel($"Documented phase  ·  {scan.Phase}", 8.5f, false, p.TextMuted));
             if (scan.Warnings.Length > 0)
                 summaryBody.Controls.Add(VisualProjectLabel(scan.Warnings[0], 8.5f, false, p.Warning));
@@ -202,30 +227,70 @@ public sealed partial class MainForm
         // 4 KPI Metric Tiles
         var metrics = VisualProjectColumns(104, 25, 25, 25, 25);
         metrics.Margin = new Padding(0, 12, 0, 12);
-        metrics.Controls.Add(VisualProjectMetric("Active tasks", dashboard.Progress?.Outstanding ?? 0, "Open work items", p.Accent, rightGap: true), 0, 0);
-        metrics.Controls.Add(VisualProjectMetric("Completed", dashboard.Progress?.Completed ?? 0, "Awaiting review", p.Info, rightGap: true), 1, 0);
+        var noTrackedTasks = (dashboard.Progress?.Total ?? 0) == 0 && scan is not null && Directory.Exists(scan.Root);
+        var activeSub = noTrackedTasks ? $"{scan!.NextSteps.Length + scan.CurrentItems.Count} found in folder (sync)" : "Open work items";
+        var doneSub = noTrackedTasks ? $"{scan!.CompletedItems.Count} done in folder" : "Awaiting review";
+        var blockSub = noTrackedTasks ? $"{scan!.BlockedItems.Count} blockers in folder" : "Need attention";
+        metrics.Controls.Add(VisualProjectMetric("Active tasks", dashboard.Progress?.Outstanding ?? 0, activeSub, p.Accent, rightGap: true), 0, 0);
+        metrics.Controls.Add(VisualProjectMetric("Completed", dashboard.Progress?.Completed ?? 0, doneSub, p.Info, rightGap: true), 1, 0);
         metrics.Controls.Add(VisualProjectMetric("Verified", dashboard.Progress?.Verified ?? 0, "Explicitly confirmed", p.Success, rightGap: true), 2, 0);
-        metrics.Controls.Add(VisualProjectMetric("Blockers", dashboard.Blockers.Count, "Need attention", p.Warning, rightGap: false), 3, 0);
+        metrics.Controls.Add(VisualProjectMetric("Blockers", dashboard.Blockers.Count, blockSub, p.Warning, rightGap: false), 3, 0);
         root.Controls.Add(metrics);
 
         // Lower 2-column detail cards
         var lower = VisualProjectColumns(310, 58, 42);
         var focusItems = dashboard.NextActions
             .Select(item => (Title: item.Title, Meta: $"{item.Priority} priority  ·  {item.Kind}", Color: p.Accent))
+            .Concat(scan?.CurrentItems.Select(item => (Title: item.Text, Meta: $"Active in repo  ·  {item.Source}", Color: p.Warning)) ?? [])
             .Concat(scan?.NextSteps.Select(step => (Title: step.Text, Meta: step.Source, Color: p.AiAccent)) ?? [])
-            .Take(5)
+            .Take(6)
             .ToArray();
 
         var activityItems = dashboard.RecentActivity
             .Take(6)
             .Select(item => (Title: item.Summary, Meta: $"{UiTheme.FormatTimestamp(item.OccurredAtUtc)}  ·  {item.EntityType}", Color: p.Success))
+            .Concat(dashboard.RecentActivity.Count <= 2 && scan?.Git.IsGitRepository == true
+                ? scan.Git.RecentCommits.Take(5).Select(c => (Title: c.Subject, Meta: $"git {c.Hash}  ·  {c.Date}", Color: p.Info))
+                : [])
+            .Take(6)
             .ToArray();
 
-        var focusCard = VisualProjectListCard("Today's focus", focusItems, "No actionable tasks yet. Add tasks in Planning to populate your focus queue.", "Open board →", NavigateToPlanningAsync, rightGap: true);
-        var activityCard = VisualProjectListCard("Recent activity", activityItems, "No activity recorded yet.", null, null, rightGap: false);
+        var focusCard = VisualProjectListCard("Today's focus", focusItems, "No actionable tasks yet. Add tasks in Planning or click Quick Sync from Folder.", "Open board →", NavigateToPlanningAsync, rightGap: true);
+        var activityCard = VisualProjectListCard("Recent activity & commits", activityItems, "No activity recorded yet.", null, null, rightGap: false);
         lower.Controls.Add(focusCard, 0, 0);
         lower.Controls.Add(activityCard, 1, 0);
         root.Controls.Add(lower);
+
+        // Repository Architecture & Intelligence Card (shown whenever folder is linked)
+        if (scan is not null && Directory.Exists(scan.Root) &&
+            (scan.Modules.Count > 0 || scan.DataEntities.Count > 0 || scan.ApiEndpoints.Count > 0 || !string.IsNullOrWhiteSpace(scan.SetupHint)))
+        {
+            var intelCard = UiTheme.Card(new Padding(18, 14, 18, 14), accentStripe: p.Info);
+            intelCard.Width = 960;
+            intelCard.AutoSize = true;
+            intelCard.Margin = new Padding(0, 12, 0, 0);
+
+            var intelStack = VisualProjectStack(p.Surface);
+            intelStack.Controls.Add(VisualProjectLabel("REPOSITORY ARCHITECTURE & SIGNALS", 8.2f, true, p.Info));
+            if (scan.Modules.Count > 0)
+            {
+                var modsText = string.Join("   ·   ", scan.Modules.Take(6).Select(m => $"{m.Name} ({m.FileCount} files)"));
+                intelStack.Controls.Add(VisualProjectLabel($"Modules: {modsText}", 9f, false, p.TextPrimary));
+            }
+            if (scan.DataEntities.Count > 0)
+                intelStack.Controls.Add(VisualProjectLabel($"Data entities ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(16))}", 8.8f, false, p.TextSecondary));
+            if (scan.ApiEndpoints.Count > 0)
+                intelStack.Controls.Add(VisualProjectLabel($"API endpoints ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(12))}", 8.8f, false, p.TextSecondary));
+            if (!string.IsNullOrWhiteSpace(scan.SetupHint))
+                intelStack.Controls.Add(VisualProjectLabel($"Setup: {scan.SetupHint.Replace("\r\n", "  |  ", StringComparison.Ordinal).Replace("\n", "  |  ", StringComparison.Ordinal)}", 8.6f, false, p.TextMuted));
+            intelStack.SizeChanged += (_, _) =>
+            {
+                var w = Math.Max(220, intelStack.ClientSize.Width - 16);
+                foreach (var lbl in intelStack.Controls.OfType<LabelControl>()) lbl.Width = w;
+            };
+            intelCard.Controls.Add(intelStack);
+            root.Controls.Add(intelCard);
+        }
 
         Render(page, root);
     }
@@ -831,9 +896,10 @@ public sealed partial class MainForm
         var head = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = p.Surface, Margin = Padding.Empty };
         head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var headLbl = new LabelControl { Text = heading, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        var headLbl = new LabelControl { Text = heading, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None, UseMnemonic = false };
         headLbl.Appearance.Font = UiTheme.Heading(12.5f);
         headLbl.Appearance.ForeColor = p.TextPrimary;
+        headLbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         headLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         headLbl.Appearance.Options.UseFont = true;
         headLbl.Appearance.Options.UseForeColor = true;
