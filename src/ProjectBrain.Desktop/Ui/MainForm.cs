@@ -39,6 +39,7 @@ public sealed partial class MainForm : XtraForm
     private readonly PanelControl navBarHost;
     private readonly PanelControl pageBanner;
     private readonly TableLayoutPanel explorerSidebar;
+    private readonly TableLayoutPanel explorerHeader;
     private readonly AccordionControl sidebarProjectsAccordion;
     private readonly LabelControl sidebarProjectsCount;
     private readonly LabelControl sidebarObserverStatus;
@@ -284,7 +285,7 @@ public sealed partial class MainForm : XtraForm
         explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
 
-        var explorerHeader = new TableLayoutPanel
+        explorerHeader = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 3,
@@ -295,11 +296,11 @@ public sealed partial class MainForm : XtraForm
         };
         explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
+        explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
         explorerHeader.Paint += (_, e) =>
         {
             using var pen = new Pen(UiTheme.Border, 1f);
-            e.Graphics.DrawLine(pen, 10, explorerHeader.Height - 1, explorerHeader.Width - 10, explorerHeader.Height - 1);
+            e.Graphics.DrawLine(pen, 8, explorerHeader.Height - 1, explorerHeader.Width - 8, explorerHeader.Height - 1);
         };
 
         sidebarExplorerTitle = new LabelControl
@@ -327,9 +328,11 @@ public sealed partial class MainForm : XtraForm
 
         sidebarToggleButton = UiTheme.Button("«", ButtonVariant.Ghost, compact: true);
         sidebarToggleButton.AutoSize = false;
-        sidebarToggleButton.MinimumSize = new Size(26, 26);
-        sidebarToggleButton.Size = new Size(26, 26);
-        sidebarToggleButton.Margin = new Padding(0, 2, 0, 0);
+        sidebarToggleButton.MinimumSize = new Size(32, 28);
+        sidebarToggleButton.Size = new Size(32, 28);
+        sidebarToggleButton.Anchor = AnchorStyles.None;
+        sidebarToggleButton.Margin = Padding.Empty;
+        sidebarToggleButton.ToolTip = "Collapse project explorer sidebar";
         sidebarToggleButton.AccessibleName = "Toggle project explorer sidebar";
         sidebarToggleButton.Click += (_, _) => ToggleExplorerSidebar();
 
@@ -592,12 +595,33 @@ public sealed partial class MainForm : XtraForm
     private void ToggleExplorerSidebar()
     {
         sidebarCollapsed = !sidebarCollapsed;
-        bodyGrid.ColumnStyles[0].Width = sidebarCollapsed ? 46 : 236;
-        sidebarExplorerTitle.Visible = !sidebarCollapsed;
-        sidebarProjectsCount.Visible = !sidebarCollapsed;
-        sidebarProjectsAccordion.Visible = !sidebarCollapsed;
-        observerCard.Visible = !sidebarCollapsed;
-        sidebarToggleButton.Text = sidebarCollapsed ? "»" : "«";
+        explorerHeader.SuspendLayout();
+        try
+        {
+            bodyGrid.ColumnStyles[0].Width = sidebarCollapsed ? 48 : 236;
+            explorerHeader.Padding = sidebarCollapsed ? new Padding(4, 6, 4, 6) : new Padding(12, 6, 6, 6);
+            sidebarExplorerTitle.Visible = !sidebarCollapsed;
+            sidebarProjectsCount.Visible = !sidebarCollapsed;
+            sidebarProjectsAccordion.Visible = !sidebarCollapsed;
+            observerCard.Visible = !sidebarCollapsed;
+            explorerHeader.ColumnStyles[0] = sidebarCollapsed
+                ? new ColumnStyle(SizeType.Absolute, 0)
+                : new ColumnStyle(SizeType.Percent, 100);
+            explorerHeader.ColumnStyles[1] = sidebarCollapsed
+                ? new ColumnStyle(SizeType.Absolute, 0)
+                : new ColumnStyle(SizeType.AutoSize);
+            explorerHeader.ColumnStyles[2] = sidebarCollapsed
+                ? new ColumnStyle(SizeType.Percent, 100)
+                : new ColumnStyle(SizeType.Absolute, 36);
+            sidebarToggleButton.Text = sidebarCollapsed ? "»" : "«";
+            sidebarToggleButton.Variant = sidebarCollapsed ? ButtonVariant.Secondary : ButtonVariant.Ghost;
+            sidebarToggleButton.ToolTip = sidebarCollapsed ? "Expand project explorer sidebar" : "Collapse project explorer sidebar";
+            sidebarToggleButton.RefreshTheme();
+        }
+        finally
+        {
+            explorerHeader.ResumeLayout(true);
+        }
     }
 
     private void RenderSidebarProjects()
