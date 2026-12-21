@@ -1,92 +1,103 @@
-# Project Brain Lite
+﻿# ProjectBrain Lite – Yapay Zekâ Destekli Proje, Görev ve Bilgi Yönetim Sistemi
 
-**Official Turkish title:** Yapay Zekâ Destekli Yazılım Projesi Bilgi ve Geliştirici Oryantasyon Sistemi
+ProjectBrain Lite, Windows üzerinde bir yazılım projesinin görevlerini, kararlarını ve açık sorunlarını aynı yerde izlemeyi sağlar. Bir sonraki çalışma oturumuna başlarken **Analyzer** ile engelleri inceleyebilir, **Memory Center** üzerinden karar gerekçesini okuyabilir ve **Prompt Generator** ile seçili göreve ait bir devir metni oluşturabilirsiniz.
 
-Project Brain Lite is a local-first Windows desktop product under active development for organizing software-project knowledge, progress, technical decisions, onboarding context, and optional user-controlled AI assistance.
+[Üniversite raporu (PDF)](docs/NTP-Rapor%20Dosyas%C4%B1.pdf) · [Word belgesi](docs/NTP-Rapor%20Dosyas%C4%B1.docx) · [Türkçe rapor ve görseller](docs/university-report-tr.md) · [Geliştirme ve doğrulama notları](PROJECT.md)
 
-## Use a project folder
+![Kampüs Kütüphanesi örneğinde genel görünüm](docs/report-assets/dashboard.png)
 
-1. Start the desktop app and choose **Open project folder**. For an existing manually created project, select it and choose **Link this project**.
-2. Open **Resume** to see the tracked phase, documented phase, recent notes and activity. **Requirements** and **Next steps** cite the source document and line. **Files** previews Markdown and common source files. Use **Rescan** after editing the repository.
-3. Select a recommended task and choose **Draft Codex prompt**. Use **Generate Codex draft** to regenerate after editing the goal or prompt type. The editable prompt uses short excerpts, matching paths and recent session notes. **Copy prompt** copies the reviewed text.
-4. Use **Add note** or **Save conversation** before switching projects. The app reopens the last project. The **Notes & conversations** library supports search, editing, and archiving.
-5. **Smart Project Analysis (Git + Code + Local Ollama)** walks through the linked repository—inspecting Git branch, recent commits, uncommitted working-tree changes, Markdown checkboxes/status tables/decisions, and source code `TODO`/`FIXME` comments—and combines them with structured JSON reasoning from your local Ollama model. Review the detected **Development Phase**, **Executive Summary**, and categorized **Next / Current / Done / Blocked / Decisions** tables in the DevExpress sync dialog, then apply selected items directly to your SQLite board in one click. Install Ollama, start it, and optionally create the dedicated local profile once:
-   ```powershell
-   ollama pull qwen2.5-coder:1.5b
-   ollama create project-brain-analyst -f docs/ollama/ProjectBrainAnalyst.Modelfile
-   ```
-   You can switch between any installed local Ollama model (including larger models like `qwen2.5-coder:3b` or `7b`) in **Backup & Settings** or inside the **Smart Project Intelligence** dialog. If Ollama is offline, the app falls back cleanly to **Offline Deep Scan** intelligence.
+## İlk proje
 
-Folder scanning lists up to 12,000 entries and reads up to 64 Markdown files, prioritizing handoffs, progress and task lists. The scanner reads up to 32K characters per document, skips hidden entries, linked children and common dependency/build directories, and shows partial-scan notices. Folder links and the startup project are local preferences beside the database. Notes, conversations, tasks and saved AI handoffs are in the SQLite backup. Reconnect the project folder after moving to another computer.
+1. **Projects** bölümünde **Create project** ile başlayın. Sihirbazda yalnızca proje adı zorunludur. Özet adımında bilgileri kontrol edip kaydedin.
+2. **Workspace → Project Details** altında kayıtları inceleyin. **Ctrl+L** ile etkin projeyi değiştirin. Klasör bağlantısı, tarama ve Git bilgisi isteğe bağlıdır.
+3. **Milestones** altında bir teslim hedefi, **Tasks** altında görevler oluşturun. Öncelik, tarih, tahmini süre, alt görev ve ön koşul ekleyin. **Kanban** kartlarını taşırken durum kuralları geçerlidir. Tamamlanma ve doğrulama ayrı adımlardır.
+4. **Memory Center** altında bir sorun kaydedin. Görevi, ilgili çözümü veya kararı ilişkilendirin. Önemli girdileri sabitleyin. **Timeline** üzerinden değişiklikleri izleyin.
+5. **Dashboard** ile ilerlemeyi ve yaklaşan tarihleri, **Analyzer** ile riskleri ve önerilerin gerekçelerini inceleyin. **F5** görünümü yeniler. **Ctrl+B** gezinme çubuğunu açıp kapatır.
+6. **Reports → Export PDF report** ile rapor alın. JSON ile proje aktarımı ve **Settings** içindeki SQLite yedeği farklı amaçlara hizmet eder.
 
-## Current implementation
+## Windows kurulumu
 
-The repository contains the backend foundation merged through PR #19, Phase 1 domain policy merged through PR #21, and restart-safe development-phase persistence merged through PR #22. This local feature branch integrates phase use cases and backend acceptance coverage:
+Hazır win-x64 çıktısı için .NET 10 **Windows Desktop Runtime** gerekir. Tüm `publish` klasörünü birlikte kopyalayın ve `ProjectBrain.Desktop.exe` dosyasını çalıştırın. Tek başına EXE yeterli değildir. Kaynak kodundan çalıştırmak için aşağıdaki bölümü kullanın.
 
-- Dependency-free domain models for projects, milestones, tasks, dependency graphs, knowledge, decisions, evidence references, and deterministic progress.
-- A project-owned development-phase model (`Unknown → Requirements → Design → Implementation → Testing`) with one-step rework transitions, kept distinct from project lifecycle.
-- An enforced task transition matrix that rejects unapproved status jumps without partial mutation.
-- Restart-safe development-phase persistence with its own optimistic revision, forward-only schema/backfill migrations, and transactional activity events.
-- Application-layer persistence contracts and immutable read models.
-- SQLite and EF Core 10 mappings, constraints, indexes, eight forward migrations, initialization, pre-migration backups, and WAL configuration.
-- Project, task, milestone, knowledge, decision, and evidence persistence with bounded no-tracking reads and validated rehydration.
-- Revision-based optimistic concurrency for mutable aggregates, archived-project write guards, evidence task ownership, and atomic cycle-safe dependency writes.
-- Recoverable child-record archival for milestones, tasks, knowledge, decisions, and evidence, with active-query filtering, relationship guards, preserved tags, and transactional timeline events.
-- A UI-independent project workspace service for create, read, bounded search, edit, lifecycle change, archive, restore, and explicit concurrency conflicts.
-- UI-independent planning and knowledge services for revision-safe milestone/task workflows, blocker resolution, reopening, normalized knowledge tags, decisions, evidence, and project-scoped search.
-- An offline project dashboard read model with truthful bounded states, progress, blockers, deterministic actions, recent activity, and a documented representative benchmark.
-- Deterministic, offline, explainable next-action ranking from typed task snapshots and persisted dependencies.
-- Immutable project-scoped activity events recorded transactionally with successful mutations and exposed through bounded timeline filters.
-- Offline feature/bug/refactor/test prompt templates with explicit context, source labels, bounded input, and conservative secret-risk redaction.
-- Optional OpenAI Responses API enhancement with explicit approval, safe typed failures, bounded retries, non-retained requests, and Windows Credential Manager key storage.
-- Validated online database backup and atomic restore operations with pre-restore safety backups and bounded automatic retention.
-- Recovery fault hardening with automatic post-replacement rollback, deterministic interruption/write-failure coverage, and temporary-artifact cleanup.
-- Deterministic project briefs and strict, sanitized, single-project onboarding JSON v3 with development phase and knowledge-tag transfer, transactional new-identity import, and safe v1/v2 import compatibility.
-- Maintained architecture/data-flow, migration, onboarding format, threat-model, troubleshooting, release-readiness, and Turkish report documentation.
-- Deep repository intelligence (`ProjectFolderScanner` + `GitWorkspaceInspector`) extracting Git branch/commits/uncommitted changes, completed/active/blocked/next items, Markdown status tables, source code `TODO`/`FIXME` annotations, tech stack, and inferred development phase.
-- Structured local Ollama project analyst (`OllamaProjectAnalyst`) with strict JSON synthesis, secret redaction, SQLite duplicate detection, custom `docs/ollama/ProjectBrainAnalyst.Modelfile` profile, local model selection, offline Deep Scan fallback, and DevExpress interactive Review & Sync dialog (`ProjectIntelligenceDialog`).
-- xUnit domain, project intelligence, and real-SQLite integration tests.
+### Kaynaktan çalıştırma
 
-The repository includes a DevExpress WinForms 26.1.7 desktop application in `src/ProjectBrain.Desktop`. Its nine screens use `XtraForm`, `XtraTabControl`, `AccordionControl`, `BarManager` status bar, `GridControl`/`GridView`, `SimpleButton`, `TextEdit`, `MemoEdit`, `ComboBoxEdit`, `ProgressBarControl`, `SplitContainerControl`, `PanelControl`, `LabelControl`, `XtraMessageBox`, and DevExpress file/folder dialogs behind the extensible `IUiControlFactory` and `UiTheme` design system (`WXI` vector skin with Dark/Light mode switching). The dashboard, project cards, task board, knowledge detail view, evidence timeline, prompt editor, onboarding, and backup/settings screens call the existing application services and SQLite stores. Project editing, lifecycle/phase, milestones, dependencies, archive/restore, and explicit task verification remain available. Release tests exercise DevExpress control rendering, project switching, all nine views, theme toggling, and the folder-to-Codex workflow through a real WinForms message loop.
+- Windows x64 ve .NET 10 hedefini destekleyen SDK.
+- Visual Studio 2026 ile çalışılacaksa **.NET desktop development** iş yükü.
+- DevExpress WinForms 26.1.7 paketlerine erişim veren yapılandırılmış bir NuGet kaynağı. Paketler `DevExpress.Win`, `DevExpress.Win.BonusSkins` ve `DevExpress.Win.Dialogs`. Lisans veya deneme süresini kontrol edin.
+- Git, depoyu klonlamak veya isteğe bağlı Git özellikleri için kullanılır. Elle proje yönetimi Git gerektirmez.
 
-## Desktop completion checkpoint
-
-`ProjectBrain.Desktop` references `DevExpress.Win`, `DevExpress.Win.BonusSkins`, and `DevExpress.Win.Dialogs` (`26.1.7`) from the configured local DevExpress NuGet feed while keeping `Domain`, `Application`, and `Infrastructure` completely free of UI dependencies. The `IUiControlFactory` boundary and centralized `UiTheme` / `ThemePalette` keep room to modify styling, skins, or controls without changing application services or workflows. Full keyboard/high-DPI checks and clean-machine installation remain manual delivery checks.
-
-## Requirements
-
-- .NET SDK 10
-- Git
-- Visual Studio 2026 recommended for WinForms development
-- DevExpress WinForms 26.1.7 packages available via the local DevExpress NuGet feed or configured DevExpress NuGet source
-
-## Build, test, and audit
+Çözümün kök dizininde PowerShell üzerinden çalıştırın.
 
 ```powershell
-dotnet tool restore
 dotnet restore ProjectBrainLite.slnx
-dotnet build ProjectBrainLite.slnx --configuration Release --no-restore
-dotnet test ProjectBrainLite.slnx --configuration Release --no-build
-dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
-dotnet ef migrations has-pending-model-changes --project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --startup-project src/ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj --context ProjectBrainDbContext --configuration Release --no-build
-dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
-dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64
-powershell -ExecutionPolicy Bypass -File installer/build-setup.ps1
+dotnet build ProjectBrainLite.slnx -c Release --no-restore
+dotnet run --project src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release --no-build
 ```
 
-Run `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/ProjectBrain.Desktop.exe` on Windows with the .NET 10 Windows Desktop Runtime installed. The application creates its SQLite database under `%LOCALAPPDATA%/ProjectBrainLite/projectbrain.db` on first launch. Keep the complete publish directory together. OpenAI enhancement is optional and needs a user-provided key stored in Windows Credential Manager; local prompts work offline. The published executable was opened and closed locally with exit code 0; a clean-machine installation has not been verified.
+Yerel Windows dağıtımı oluşturmak için aşağıdaki komutu çalıştırın.
 
-## Structure
+```powershell
+dotnet publish src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release -r win-x64 /p:PublishProfile=LocalWin64
+```
 
-- `src/ProjectBrain.Domain`: business models and invariants; no infrastructure dependencies.
-- `src/ProjectBrain.Application`: use-case-facing contracts and immutable application models.
-- `src/ProjectBrain.Infrastructure`: EF Core/SQLite persistence and local database initialization.
-- `src/ProjectBrain.Desktop`: DevExpress WinForms 26.1.7 presentation, `IUiControlFactory` / `UiTheme` design system, DevExpress XtraPrinting PDF report exporter (`Export PDF report`), and composition root.
-- `src/ProjectBrain.Setup` & `installer/build-setup.ps1`: single-file Windows Setup Wizard (`ProjectBrainLite-Setup.exe`) packaging the `win-x64` Release build with Desktop/Start Menu shortcuts and Uninstall registration.
-- `tests/ProjectBrain.Tests`: domain tests and isolated real-SQLite integration tests (187 tests).
-- `tests/ProjectBrain.Desktop.Tests`: isolated desktop composition, real DevExpress form smoke tests, and DevExpress PDF report tests (8 tests).
-- `docs`: product scope, architecture, security, Ollama Modelfile (`docs/ollama/ProjectBrainAnalyst.Modelfile`), and final university report (`docs/NTP-Rapor Dosyası.pdf` & `docs/NTP-Rapor Dosyası.docx`).
+Çıktı dizini `src/ProjectBrain.Desktop/bin/Release/net10.0-windows/win-x64/publish/`. Bu komut yerel dosyalar üretir. Ayrı kurulum sihirbazı kaynakları `src/ProjectBrain.Setup` ve `installer/build-setup.ps1` altında bulunur.
 
-## Development workflow
+## Veri, yedek ve gösterim profili
 
-Use a dedicated branch and draft pull request for each coherent change. Never push implementation directly to `main`, rewrite shared history, commit secrets/local databases, or claim verification without actual command and CI evidence.
+Veritabanı ilk açılışta `%LOCALAPPDATA%\ProjectBrainLite\projectbrain.db` konumunda oluşturulur. EF Core geçişleri otomatik uygulanır. Projeler aynı SQLite dosyasında proje kimliğiyle ayrılır. Tema ve son proje seçimi gibi tercihler veritabanının yanındaki `.workspace` dizininde tutulur.
+
+**Settings → Create backup** ile tüm veritabanını yedekleyin. Geri yükleme etkin veritabanını değiştirir. Önce diğer örnekleri kapatın, güvenilir bir `.bak` dosyası seçin ve onay ekranını inceleyin. Güncel veritabanının güvenlik kopyası alınır. Veritabanı yedeğine klasörler, kullanıcı tercihleri ve Windows kimlik bilgileri dahil değildir.
+
+Kişisel veritabanından ayrı bir gösterim açmak için `publish` dizininde aşağıdaki komutları kullanın. Aynı veriyi yeniden açmak için oluşturulan kimliği saklayın. Geçici dizin kalıcı yedek değildir.
+
+```powershell
+$id = [Guid]::NewGuid().ToString('N')
+.\ProjectBrain.Desktop.exe --qa-profile $id
+```
+
+## Yerel analiz, istem ve yapay zekâ
+
+**Analyzer** kayıtlı verilerden deterministik bir puan hesaplar. Gecikme, engel, açık sorun ve hareketsizlik kesintileri [puanlama kurallarında](PROJECT.md) açıklanmıştır. **Prompt Generator** seçilen bağlamdan Codex, ChatGPT veya oturum devri için düzenlenebilir metin üretir. Bu işlemler model, internet ve bağlı klasör olmadan çalışır.
+
+**AI Assistant** gerçek bir model kullanır. Proje özeti, sonraki adım, riskler, çözüm önerisi, geliştirme planı ve ilerleme açıklaması için kısayollar sunar.
+
+1. Yerel kullanım için Ollama’yı kurup çalıştırın. `ollama list` ile kurulu modelleri kontrol edin. Gösterimde kullanılan model eksikse ve indirmek istiyorsanız `ollama pull qwen2.5:1.5b` komutunu çalıştırın. İlk indirme ağ erişimi gerektirir.
+2. **AI Assistant → Test connection** ile yerel hizmeti sınayın. Listeden kurulu modeli seçin. **Settings** üzerinden varsayılan yerel modeli kaydedebilirsiniz.
+3. Örneğin bir göreve destek kodu ekleyip “Barkod testi için açılan destek kaydının kodu nedir?” diye sorun. **Ctrl+Enter** ile gönderin. Yanıtı kayıtlarla karşılaştırın. **Save as memory** ile yalnızca seçilen ve onaylanan yanıtı doğrulanmamış öneri olarak kaydedin.
+4. Bağlantı kurulamazsa Ollama hizmetini ve seçili modelin kurulu olduğunu kontrol edin. İsteği iptal edebilir veya yeniden deneyebilirsiniz. Model kapalıyken çevrimdışı işlevler kullanılabilir.
+
+İsteğe bağlı OpenAI erişimi için **Settings → Manage API key** kullanılır. Anahtar Windows Credential Manager içinde tutulur. Bulut isteğinden önce gönderilecek metni inceleyin. Parolaları, anahtarları ve kişisel verileri paylaşmayın. Otomatik maskeleme bütün hassas verileri tanımayabilir. Özel klasör analizi için [yerel model tanımı](docs/ollama/ProjectBrainAnalyst.Modelfile) mevcuttur.
+
+## Test ve doğrulama
+
+Release derlemesinden sonra çalıştırın.
+
+```powershell
+dotnet test ProjectBrainLite.slnx -c Release --no-build
+dotnet format ProjectBrainLite.slnx --verify-no-changes --no-restore
+dotnet list ProjectBrainLite.slnx package --vulnerable --include-transitive --no-restore
+```
+
+Canlı model denetimi için Ollama üzerinde `qwen2.5:1.5b` kurulu olmalıdır. Ayrı bir PowerShell oturumunda aşağıdaki komutları kullanın. Olağan test çalıştırması canlı modele ihtiyaç duymaz.
+
+```powershell
+$env:PROJECTBRAIN_LIVE_UI = '1'
+$env:PROJECTBRAIN_UI_CAPTURE = Join-Path $env:TEMP 'ProjectBrain-Captures'
+dotnet test tests/ProjectBrain.Desktop.Tests -c Release --no-build
+```
+
+Son doğrulanan Release çalıştırmasında **224 uygulama ve 10 masaüstü testi** geçti. Yerel model çağrısı ve PDF dışa aktarma doğrulandı. Test sonuçları bu çalışma kopyasına aittir. Fiziksel Kanban sürüklemesi, monitörler arası DPI geçişi, temiz makine kurulumu ve canlı bulut isteği ayrı doğrulama gerektirir.
+
+## Mimari
+
+| Proje | Sorumluluk |
+| --- | --- |
+| `ProjectBrain.Domain` | Proje, görev, karar ve durum kuralları |
+| `ProjectBrain.Application` | Kullanım senaryoları, depo arayüzleri, analiz, proje bağlamı ve istem hazırlama |
+| `ProjectBrain.Infrastructure` | EF Core, SQLite geçişleri, yedekleme, arama, Ollama ve OpenAI sağlayıcıları |
+| `ProjectBrain.Desktop` | DevExpress WinForms, hizmet bağlantıları, tema ve PDF dışa aktarma |
+| `ProjectBrain.Tests` ve `ProjectBrain.Desktop.Tests` | Alan, kalıcılık, bütünleşme, masaüstü ve gösterim testleri |
+
+## Geliştirme iş akışı
+
+Her tutarlı değişiklik için ayrı dal ve taslak çekme isteği kullanın. Doğrudan `main` dalına göndermeyin, paylaşılan geçmişi yeniden yazmayın. Gizli bilgileri, yerel veritabanlarını ve yedekleri depoya eklemeyin. Doğrulama ve CI sonuçlarını yalnızca ilgili çalıştırma kayıtlarına dayanarak bildirin.
