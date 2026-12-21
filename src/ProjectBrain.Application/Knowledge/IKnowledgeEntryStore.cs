@@ -6,6 +6,10 @@ namespace ProjectBrain.Application.Knowledge;
 /// <summary>Project-scoped persistence boundary for knowledge entries.</summary>
 public interface IKnowledgeEntryStore
 {
+    Task<IReadOnlyList<ProjectMemory>> ReadMemoriesAsync(Guid projectId, CancellationToken cancellationToken);
+    Task<Guid> WriteMemoryAsync(Guid projectId, MemoryDraft draft, ProjectMemory? original,
+        DateTimeOffset now, CancellationToken cancellationToken);
+
     Task AddAsync(KnowledgeEntry entry, CancellationToken cancellationToken = default);
 
     Task<VersionedAggregate<KnowledgeEntry>?> LoadAsync(

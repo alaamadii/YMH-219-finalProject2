@@ -12,7 +12,17 @@ public sealed record MilestoneRecord(
     DateTimeOffset? DueAtUtc,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    long Revision);
+    long Revision)
+{
+    public (int Done, int Total, int Percent, bool Overdue) Progress(IEnumerable<TaskSnapshot> tasks, DateOnly today)
+    {
+        var linked = tasks.Where(t => t.ProjectId == ProjectId && t.MilestoneId == Id).ToArray();
+        var done = linked.Count(t => t.Column == BoardColumn.Done);
+        var overdue = DueAtUtc.HasValue && DateOnly.FromDateTime(DueAtUtc.Value.LocalDateTime) < today &&
+            (linked.Length == 0 ? Status != MilestoneStatus.Completed : done < linked.Length);
+        return (done, linked.Length, linked.Length == 0 ? 0 : done * 100 / linked.Length, overdue);
+    }
+}
 
 public sealed class PlanningItemNotFoundException(string message) : InvalidOperationException(message);
 
@@ -101,11 +111,12 @@ public sealed class PlanningWorkspaceService
         TaskPriority priority = TaskPriority.Medium,
         DateTimeOffset? dueAtUtc = null,
         Guid? milestoneId = null,
+        TaskPlan? plan = null,
         CancellationToken cancellationToken = default)
     {
         var now = timeProvider.GetUtcNow();
         var task = ProjectTask.Create(projectId, title, description, priority, now);
-        task.UpdateDetails(title, description, priority, dueAtUtc, now);
+        task.UpdateDetails(title, description, priority, dueAtUtc, now, plan);
         if (milestoneId.HasValue)
         {
             var milestone = await milestoneStore.LoadAsync(projectId, milestoneId.Value, cancellationToken)
@@ -141,11 +152,12 @@ public sealed class PlanningWorkspaceService
         string? description,
         TaskPriority priority,
         DateTimeOffset? dueAtUtc,
+        TaskPlan? plan = null,
         CancellationToken cancellationToken = default) => MutateTaskAsync(
             projectId,
             taskId,
             expectedRevision,
-            item => item.UpdateDetails(title, description, priority, dueAtUtc, timeProvider.GetUtcNow()),
+            item => item.UpdateDetails(title, description, priority, dueAtUtc, timeProvider.GetUtcNow(), plan),
             cancellationToken);
 
     public async Task<TaskSnapshot> AssignMilestoneAsync(
@@ -166,6 +178,11 @@ public sealed class PlanningWorkspaceService
             item => item.AssignMilestone(milestone, timeProvider.GetUtcNow()),
             cancellationToken);
     }
+
+    public Task<TaskSnapshot> MoveTaskAsync(Guid projectId, Guid taskId, long expectedRevision,
+        BoardColumn target, string? reason = null, CancellationToken cancellationToken = default) =>
+        MutateTaskAsync(projectId, taskId, expectedRevision,
+            item => item.Move(target, reason, timeProvider.GetUtcNow()), cancellationToken);
 
     public Task<TaskSnapshot> ChangeTaskStatusAsync(
         Guid projectId,
@@ -274,11 +291,12 @@ public sealed class PlanningWorkspaceService
     private static PlanningItemNotFoundException Missing(string type, Guid id) =>
         new($"{type} '{id}' was not found in the selected project.");
 
-    private static MilestoneRecord ToRecord(Milestone item, long revision) => new(
+    internal static MilestoneRecord ToRecord(Milestone item, long revision) => new(
         item.Id, item.ProjectId, item.Title, item.Description, item.Status, item.DueAtUtc,
         item.CreatedAtUtc, item.UpdatedAtUtc, revision);
 
     private static TaskSnapshot ToSnapshot(ProjectTask item, long revision) => new(
         item.Id, item.ProjectId, item.MilestoneId, item.Title, item.Description, item.Status,
-        item.Priority, item.BlockReason, item.DueAtUtc, item.CreatedAtUtc, item.UpdatedAtUtc, revision);
+        item.Priority, item.BlockReason, item.DueAtUtc, item.CreatedAtUtc, item.UpdatedAtUtc, revision)
+    { Plan = item.Plan };
 }

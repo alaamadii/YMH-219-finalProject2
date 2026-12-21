@@ -10,6 +10,9 @@ namespace ProjectBrain.Infrastructure.Persistence;
 /// <summary>Project-scoped task inserts and atomic cycle-safe dependency writes.</summary>
 public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> factory) : ITaskStore
 {
+    internal static TaskPlan ReadPlan(string? json) => json == null ? new() :
+        System.Text.Json.JsonSerializer.Deserialize<TaskPlan>(json) ?? throw new InvalidDataException("Invalid task plan.");
+
     public async Task AddAsync(ProjectTask task, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -30,6 +33,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             Status = (int)task.Status,
             Priority = (int)task.Priority,
             BlockReason = task.BlockReason,
+            PlanJson = System.Text.Json.JsonSerializer.Serialize(task.Plan),
             DueAtUtc = task.DueAtUtc,
             CreatedAtUtc = task.CreatedAtUtc,
             UpdatedAtUtc = task.UpdatedAtUtc
@@ -40,7 +44,7 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             ActivityEntityType.Task,
             task.Id,
             ActivityOrigin.UserAction,
-            "Task created.",
+            $"Task created ({task.Priority}, {task.Plan.Column(task.Status)}).",
             task.CreatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -58,7 +62,8 @@ public sealed class SqliteTaskStore(IDbContextFactory<ProjectBrainDbContext> fac
             .Skip(offset).Take(limit)
             .Select(t => new TaskSnapshot(t.Id, t.ProjectId, t.MilestoneId, t.Title, t.Description,
                 (PlanningTaskStatus)t.Status, (TaskPriority)t.Priority, t.BlockReason, t.DueAtUtc,
-                t.CreatedAtUtc, t.UpdatedAtUtc, t.Revision))
+                t.CreatedAtUtc, t.UpdatedAtUtc, t.Revision)
+            { Plan = ReadPlan(t.PlanJson) })
             .ToListAsync(cancellationToken);
     }
 

@@ -10,11 +10,13 @@ using ProjectBrain.Application.Projects;
 using ProjectBrain.Desktop.Ui.Controls;
 using ProjectBrain.Desktop.Ui.Theming;
 using ProjectBrain.Domain.Projects;
+using ProjectBrain.Domain.Planning;
 
 namespace ProjectBrain.Desktop.Ui;
 
 public sealed partial class MainForm
 {
+    private static readonly string[] StatusLabels = ["Backlog", "To do", "In progress", "Blocked", "Done"];
     private string projectsQuery = string.Empty;
     private string projectsFilter = "All projects";
     private int projectsPage;
@@ -29,7 +31,8 @@ public sealed partial class MainForm
             return;
         }
 
-        var dashboard = await services.Dashboard.GetAsync(RequireProject());
+        var (analysis, memories, _, tasks) = await services.Analyzer.ReadContextAsync(RequireProject());
+        var dashboard = analysis.Dashboard;
         var scan = await GetFolderAnalysisAsync(dashboard.Project.Id);
         if (!IsCurrent(page, dashboard.Project.Id)) return;
 
@@ -51,7 +54,17 @@ public sealed partial class MainForm
             dashboardActions.Controls.Add(VisualProjectButton("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Ai, "Ollama"));
             dashboardActions.Controls.Add(VisualProjectButton("Quick Sync from Folder", () => RunAsync(() => QuickSyncFromFolderAsync(dashboard.Project.Id, scan, page)), ButtonVariant.Success, "Check"));
         }
-        dashboardActions.Controls.Add(VisualProjectButton("Add task", NavigateToPlanningAsync, ButtonVariant.Primary, "Add"));
+        dashboardActions.Controls.Add(VisualProjectButton("Add task", StartTaskAsync, ButtonVariant.Primary, "Add"));
+        dashboardActions.Controls.Add(VisualProjectButton("Add memory", () =>
+        {
+            newMemoryProject = dashboard.Project.Id;
+            return OpenMemory();
+        }, ButtonVariant.Secondary, "Knowledge"));
+        dashboardActions.Controls.Add(VisualProjectButton("Analyze project", () =>
+        {
+            SelectPage("Project Analyzer");
+            return Task.CompletedTask;
+        }, ButtonVariant.Secondary, "Overview"));
         root.Controls.Add(dashboardActions);
 
         // Top 2-column hero
@@ -224,18 +237,45 @@ public sealed partial class MainForm
         top.Controls.Add(recommendation, 1, 0);
         root.Controls.Add(top);
 
-        // 4 KPI Metric Tiles
-        var metrics = VisualProjectColumns(104, 25, 25, 25, 25);
-        metrics.Margin = new Padding(0, 12, 0, 12);
-        var noTrackedTasks = (dashboard.Progress?.Total ?? 0) == 0 && scan is not null && Directory.Exists(scan.Root);
-        var activeSub = noTrackedTasks ? $"{scan!.NextSteps.Length + scan.CurrentItems.Count} found in folder (sync)" : "Open work items";
-        var doneSub = noTrackedTasks ? $"{scan!.CompletedItems.Count} done in folder" : "Awaiting review";
-        var blockSub = noTrackedTasks ? $"{scan!.BlockedItems.Count} blockers in folder" : "Need attention";
-        metrics.Controls.Add(VisualProjectMetric("Active tasks", dashboard.Progress?.Outstanding ?? 0, activeSub, p.Accent, rightGap: true), 0, 0);
-        metrics.Controls.Add(VisualProjectMetric("Completed", dashboard.Progress?.Completed ?? 0, doneSub, p.Info, rightGap: true), 1, 0);
-        metrics.Controls.Add(VisualProjectMetric("Verified", dashboard.Progress?.Verified ?? 0, "Explicitly confirmed", p.Success, rightGap: true), 2, 0);
-        metrics.Controls.Add(VisualProjectMetric("Blockers", dashboard.Blockers.Count, blockSub, p.Warning, rightGap: false), 3, 0);
+        var metrics = VisualProjectColumns(112, 20, 20, 20, 20, 20);
+        metrics.Margin = new Padding(0, 4, 0, 12);
+        metrics.Controls.Add(VisualProjectMetric("Progress", completion.HasValue ? $"{percentValue}%" : "—",
+            $"{dashboard.Progress?.Finished ?? 0} finished", p.Accent, true), 0, 0);
+        metrics.Controls.Add(VisualProjectMetric("Health", analysis.Health?.ToString(CultureInfo.InvariantCulture) ?? "—",
+            analysis.Risk is null ? "Unrated" : $"{analysis.Risk} risk", analysis.Health < 60 ? p.Danger : p.Info, true), 1, 0);
+        metrics.Controls.Add(VisualProjectMetric("Tasks", tasks.Count.ToString(CultureInfo.InvariantCulture),
+            $"{dashboard.Progress?.Outstanding ?? 0} open", p.Accent, true), 2, 0);
+        metrics.Controls.Add(VisualProjectMetric("Overdue", analysis.OverdueTasks.ToString(CultureInfo.InvariantCulture),
+            "Open tasks", analysis.OverdueTasks > 0 ? p.Danger : p.Success, true), 3, 0);
+        metrics.Controls.Add(VisualProjectMetric("Problems", analysis.OpenProblems.ToString(CultureInfo.InvariantCulture),
+            $"{analysis.CriticalProblems} critical", analysis.OpenProblems > 0 ? p.Warning : p.Success, false), 4, 0);
         root.Controls.Add(metrics);
+        root.Controls.SetChildIndex(metrics, 1);
+
+        var schedule = VisualProjectColumns(232, 50, 50);
+        schedule.Margin = new Padding(0, 12, 0, 12);
+        var upcoming = tasks.Where(t => t.Column != BoardColumn.Done && t.DueAtUtc is { } due &&
+                DateOnly.FromDateTime(due.LocalDateTime) >= analysis.AsOf)
+            .OrderBy(t => t.DueAtUtc).Take(4)
+            .Select(t => (t.Title, UiTheme.FormatDate(t.DueAtUtc!.Value), p.Info)).ToArray();
+        schedule.Controls.Add(VisualProjectListCard("Upcoming task deadlines", upcoming,
+            "No upcoming dates. Set a deadline when editing a task.", null, null, true), 0, 0);
+        var breakdown = UiTheme.Card(new Padding(16));
+        breakdown.Dock = DockStyle.Fill;
+        var counts = Enum.GetValues<BoardColumn>().Select(column => tasks.Count(t => t.Column == column)).ToArray();
+        var legend = string.Join("   ·   ", StatusLabels
+            .Select((title, index) => $"{title} {counts[index]}"));
+        var chart = new SparklineEdit { Dock = DockStyle.Fill, EditValue = counts, AccessibleName = "Tasks by status", ToolTip = legend };
+        chart.Properties.View = new DevExpress.Sparkline.BarSparklineView();
+        chart.Properties.ReadOnly = true;
+        var key = VisualProjectLabel(tasks.Count == 0 ? "Add a task to see its status here." : legend, 9f, false, p.TextSecondary);
+        key.Dock = DockStyle.Bottom;
+        key.AutoSizeMode = LabelAutoSizeMode.Vertical;
+        var chartTitle = VisualProjectLabel("Tasks by status", 11f, true, p.TextPrimary);
+        chartTitle.Dock = DockStyle.Top;
+        breakdown.Controls.AddRange([chart, key, chartTitle]);
+        schedule.Controls.Add(breakdown, 1, 0);
+        root.Controls.Add(schedule);
 
         // Lower 2-column detail cards
         var lower = VisualProjectColumns(310, 58, 42);
@@ -255,11 +295,30 @@ public sealed partial class MainForm
             .Take(6)
             .ToArray();
 
-        var focusCard = VisualProjectListCard("Today's focus", focusItems, "No actionable tasks yet. Add tasks in Planning or click Quick Sync from Folder.", "Open board →", NavigateToPlanningAsync, rightGap: true);
+        var focusCard = VisualProjectListCard("Today's focus", focusItems, "Add a task in Tasks & milestones to start planning.", "Open board →", NavigateToPlanningAsync, rightGap: true);
         var activityCard = VisualProjectListCard("Recent activity & commits", activityItems, "No activity recorded yet.", null, null, rightGap: false);
         lower.Controls.Add(focusCard, 0, 0);
         lower.Controls.Add(activityCard, 1, 0);
         root.Controls.Add(lower);
+
+        Task OpenMemory()
+        {
+            librarySection = 0;
+            knowledgeQuery = "";
+            unresolvedOnly = false;
+            SelectPage("Knowledge & decisions");
+            return Task.CompletedTask;
+        }
+        var memoryCards = VisualProjectColumns(260, 50, 50);
+        var recent = memories.OrderByDescending(m => m.UpdatedAtUtc).Take(4)
+            .Select(m => (m.Value.Title, $"{m.Value.Metadata.Category} · {UiTheme.FormatTimestamp(m.UpdatedAtUtc)}", p.Info)).ToArray();
+        var problems = memories.Where(m => m.Unresolved).OrderByDescending(m => m.Value.Metadata.Importance).ToArray();
+        memoryCards.Controls.Add(VisualProjectListCard("Recent memories", recent, "No memories yet.",
+            "Memory Center →", OpenMemory, true), 0, 0);
+        memoryCards.Controls.Add(VisualProjectListCard($"Unresolved problems ({problems.Length})",
+            problems.Take(4).Select(m => (m.Value.Title, m.Value.Metadata.Importance.ToString(), p.Danger)).ToArray(),
+            "No open problems.", null, null, false), 1, 0);
+        root.Controls.Add(memoryCards);
 
         // Repository Architecture & Intelligence Card (shown whenever folder is linked)
         if (scan is not null && Directory.Exists(scan.Root) &&
@@ -464,29 +523,13 @@ public sealed partial class MainForm
         async Task<ProjectRecord> Current() => await services.Projects.GetAsync(RequireProject());
         async Task EditProjectAsync()
         {
-            var project = await Current();
-            var name = project.Name;
-            var description = project.Description;
-            while (true)
-            {
-                using var dialog = new EntryDialog("Edit project", ("Name", name, false), ("Description", description, true));
-                if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                name = dialog.Value("Name");
-                description = dialog.Value("Description");
-                try
-                {
-                    await services.Projects.UpdateDetailsAsync(project.Id, project.Revision, name, description);
-                    break;
-                }
-                catch (ProjectConcurrencyException)
-                {
-                    project = await Current();
-                    XtraMessageBox.Show(this, $"This project changed in another operation. Your edits are preserved in the dialog.\n\nCurrent name: {project.Name}\nCurrent description: {project.Description}\n\nReview the latest values before saving again.",
-                        "Review project changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-            }
+            var original = await services.Setup.LoadSetupAsync(RequireProject());
+            using var wizard = new ProjectSetupWizard(original);
+            if (wizard.ShowDialog(this) != DialogResult.OK) return;
+            await services.Setup.SaveSetupAsync(wizard.Value, original);
             await RefreshProjectsAsync();
         }
+
         async Task ChangeLifecycleAsync()
         {
             var project = await Current();
@@ -652,10 +695,9 @@ public sealed partial class MainForm
 
     private async Task CreateProjectAsync()
     {
-        using var dialog = new EntryDialog("New project", ("Name", "", false), ("Description", "", true));
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var project = await services.Projects.CreateAsync(dialog.Value("Name"), dialog.Value("Description"));
-        selectedProjectId = project.Id;
+        using var wizard = new ProjectSetupWizard();
+        if (wizard.ShowDialog(this) != DialogResult.OK) return;
+        selectedProjectId = await services.Setup.SaveSetupAsync(wizard.Value);
         projectsQuery = string.Empty;
         projectsFilter = "All projects";
         projectsPage = 0;
@@ -798,7 +840,7 @@ public sealed partial class MainForm
         return panel;
     }
 
-    private static PanelControl VisualProjectMetric(string label, int value, string subtitle, Color accent, bool rightGap)
+    private static PanelControl VisualProjectMetric(string label, string value, string subtitle, Color accent, bool rightGap)
     {
         var p = UiTheme.Current;
         var panel = UiTheme.Card(new Padding(16, 12, 16, 12));
@@ -814,7 +856,7 @@ public sealed partial class MainForm
             Margin = Padding.Empty
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 20));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -845,7 +887,7 @@ public sealed partial class MainForm
         };
         layout.Controls.Add(dotHost, 1, 0);
 
-        var valLbl = new LabelControl { Text = value.ToString(CultureInfo.InvariantCulture), Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
+        var valLbl = new LabelControl { Text = value, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
         valLbl.Appearance.Font = UiTheme.Heading(21f);
         valLbl.Appearance.ForeColor = p.TextPrimary;
         valLbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
@@ -853,6 +895,7 @@ public sealed partial class MainForm
         valLbl.Appearance.Options.UseForeColor = true;
         valLbl.Appearance.Options.UseTextOptions = true;
         layout.Controls.Add(valLbl, 0, 1);
+        layout.SetColumnSpan(valLbl, 2);
 
         var subLbl = new LabelControl { Text = subtitle, Dock = DockStyle.Fill, AutoSizeMode = LabelAutoSizeMode.None };
         subLbl.Appearance.Font = UiTheme.Caption(8f);

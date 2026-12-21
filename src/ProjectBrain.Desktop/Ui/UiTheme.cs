@@ -168,6 +168,18 @@ internal static class UiTheme
 
     public static DevExpressSubTabs SubTabs() => Controls.CreateSubTabs();
 
+    public static void FitWindow(Form form)
+    {
+        if (form.WindowState != FormWindowState.Normal) return;
+        var area = Screen.FromControl(form).WorkingArea;
+        if (area.Contains(form.Bounds)) return;
+        form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, area.Width), Math.Min(form.MinimumSize.Height, area.Height));
+        var width = Math.Min(form.Width, area.Width);
+        var height = Math.Min(form.Height, area.Height);
+        form.Bounds = new Rectangle(Math.Clamp(form.Left, area.Left, area.Right - width),
+            Math.Clamp(form.Top, area.Top, area.Bottom - height), width, height);
+    }
+
     public static void ApplyWindowChrome(Form form)
     {
         form.Icon = AppIcon();

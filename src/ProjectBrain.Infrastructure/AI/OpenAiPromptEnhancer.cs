@@ -105,7 +105,7 @@ public sealed class OpenAiPromptEnhancer : IAiPromptEnhancer
         message.Content = JsonContent.Create(new
         {
             model = request.Model.Trim(),
-            instructions = "Improve the supplied software-engineering prompt without inventing project facts. Preserve requirements, source labels, constraints, and the statement that this is an unexecuted draft. Return only the improved prompt.",
+            instructions = request.ProjectQuestion ? AiPromptEnhancementRequest.AssistantInstruction : "Improve the supplied software-engineering prompt without inventing project facts. Preserve requirements, source labels, constraints, and the statement that this is an unexecuted draft. Return only the improved prompt.",
             input = request.Draft.Content,
             max_output_tokens = request.MaxOutputTokens,
             store = false

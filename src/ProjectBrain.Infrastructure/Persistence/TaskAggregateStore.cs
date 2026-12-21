@@ -36,7 +36,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
                     row.BlockReason,
                     row.DueAtUtc,
                     row.CreatedAtUtc,
-                    row.UpdatedAtUtc),
+                    row.UpdatedAtUtc, SqliteTaskStore.ReadPlan(row.PlanJson)),
                 row.Revision);
     }
 
@@ -52,6 +52,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
 
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var plan = System.Text.Json.JsonSerializer.Serialize(task.Plan);
         var affected = await db.Tasks
             .Where(t => t.Id == task.Id && t.ProjectId == task.ProjectId &&
                 t.ArchivedAtUtcTicks == null &&
@@ -59,6 +60,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
                 db.Projects.Any(p => p.Id == task.ProjectId &&
                     p.Lifecycle != (int)ProjectLifecycle.Archived))
             .ExecuteUpdateAsync(setters => setters
+                .SetProperty(t => t.PlanJson, plan)
                 .SetProperty(t => t.Title, task.Title)
                 .SetProperty(t => t.Description, task.Description)
                 .SetProperty(t => t.Status, (int)task.Status)
@@ -84,7 +86,7 @@ public sealed class TaskAggregateStore(IDbContextFactory<ProjectBrainDbContext> 
             ActivityEntityType.Task,
             task.Id,
             ActivityOrigin.UserAction,
-            "Task updated.",
+            $"Task updated: {task.Plan.Column(task.Status)} ({task.Status}), {task.Priority}, {task.Plan.Subtasks().Count(s => s.Done)}/{task.Plan.Subtasks().Count()} subtasks done.",
             task.UpdatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

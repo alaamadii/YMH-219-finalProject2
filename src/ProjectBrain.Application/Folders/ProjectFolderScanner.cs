@@ -361,6 +361,27 @@ public static partial class ProjectFolderScanner
         if (docs.Length == 0) warnings.Add("No Markdown documents found; analyzed source code structure instead.");
         if (docHealth.NeedsAttention && !string.IsNullOrWhiteSpace(docHealth.SummaryWarning))
             warnings.Add(docHealth.SummaryWarning);
+        // Preserve the original titles so sync can deduplicate against CodeTodos and CodeStubs.
+        foreach (var item in codeStubs.Concat(codeTodos))
+        {
+            if (item.Text.StartsWith("FIXME:", StringComparison.Ordinal) ||
+                item.Text.StartsWith("BUG:", StringComparison.Ordinal)) continue;
+            Add(next, item.Text, item.Source);
+        }
+
+        // A symbol is evidence of code to inspect, not proof of implementation or missing functionality.
+        if (next.Count == 0 && current.Count == 0 && blocked.Count == 0 && sourceFiles.Length > 0)
+        {
+            var candidate = sourceFiles
+                .OrderByDescending(path => git.ModifiedFiles.Contains(path, StringComparer.OrdinalIgnoreCase))
+                .ThenByDescending(path => entryPoints.Contains(path, StringComparer.OrdinalIgnoreCase))
+                .ThenByDescending(symbolsByPath.ContainsKey)
+                .ThenBy(path => path, StringComparer.Ordinal)
+                .First();
+            var target = symbolsByPath.TryGetValue(candidate, out var symbols)
+                ? $"{symbols[0]} in {candidate}" : candidate;
+            Add(next, $"Verify the behavior of {target} against existing tests and record any uncovered cases.", candidate);
+        }
         if (next.Count == 0 && docs.Length > 0)
             next.Add(new($"Review {docs[0]} and record the next implementation task.", docs[0]));
 

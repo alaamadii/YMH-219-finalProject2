@@ -92,7 +92,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         var header = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 104,
+            Height = 94,
             BorderStyle = BorderStyles.NoBorder,
             Padding = new Padding(22, 12, 22, 10)
         };
@@ -151,6 +151,8 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
 
         modelSelector = UiTheme.ComboBox("Local Ollama model", dropDownWidth: 280);
         modelSelector.Width = 240;
+        modelSelector.Properties.AutoHeight = false;
+        modelSelector.Height = 36;
         modelSelector.Anchor = AnchorStyles.Left;
         modelSelector.Margin = new Padding(0, 0, 8, 0);
         foreach (var m in installedModels)
@@ -200,34 +202,21 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         header.Controls.Add(headerGrid);
 
         // 2. Main content layout
+        // Keep the review grid usable on short screens while the actions stay pinned.
+        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = p.Canvas };
         var body = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
             ColumnCount = 1,
-            RowCount = 3,
-            Padding = new Padding(22, 10, 22, 10),
+            RowCount = 6,
+            Padding = new Padding(18, 8, 18, 8),
             BackColor = p.Canvas
         };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 232));
+        for (var row = 0; row < 4; row++)
+            body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        body.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        // 2a. Tech stack + Git + Token Budget + Doc Health Warning + AI progress strip
-        var metaStack = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            ColumnCount = 1,
-            RowCount = 4,
-            BackColor = p.Canvas,
-            Margin = new Padding(0, 0, 0, 8)
-        };
-        metaStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        metaStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         badgesFlow = new FlowLayoutPanel
         {
@@ -290,7 +279,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         noticeLabel.Appearance.Options.UseForeColor = true;
         noticeLabel.Appearance.Options.UseTextOptions = true;
 
-        copyDocPromptButton = UiTheme.Button("Copy doc-completion prompt", ButtonVariant.Secondary, "Copy", compact: true);
+        copyDocPromptButton = UiTheme.Button("Copy docs prompt", ButtonVariant.Secondary, "Copy", compact: true);
         copyDocPromptButton.Anchor = AnchorStyles.Right;
         copyDocPromptButton.Margin = Padding.Empty;
         copyDocPromptButton.Click += (_, _) =>
@@ -309,16 +298,16 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         aiProgressBar.Margin = new Padding(0, 6, 0, 2);
         aiProgressBar.Visible = false;
 
-        metaStack.Controls.Add(badgesFlow, 0, 0);
-        metaStack.Controls.Add(docWarningCard, 0, 1);
-        metaStack.Controls.Add(aiProgressBar, 0, 2);
-        metaStack.Controls.Add(noticeLabel, 0, 3);
-        body.Controls.Add(metaStack, 0, 0);
+        body.Controls.Add(badgesFlow, 0, 0);
+        body.Controls.Add(docWarningCard, 0, 1);
+        body.Controls.Add(aiProgressBar, 0, 2);
+        body.Controls.Add(noticeLabel, 0, 3);
+
 
         // 2b. Purpose, Executive Summary & Recommended Phase card
         var summaryCard = UiTheme.Card(new Padding(16, 10, 16, 10), accentStripe: p.AiAccent);
         summaryCard.Dock = DockStyle.Fill;
-        summaryCard.Margin = new Padding(0, 0, 0, 10);
+        summaryCard.Margin = new Padding(0, 6, 0, 8);
 
         var summaryGrid = new TableLayoutPanel
         {
@@ -330,13 +319,13 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         };
         summaryGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         summaryGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
 
         updatePurposeCheck = CreateCleanCheckEdit(
-            "Update project purpose / description (populates Overview & Project Brief)",
+            "Update project purpose",
             UiTheme.Body(9f, FontStyle.Bold),
             p.TextPrimary,
             "Update project purpose");
@@ -346,19 +335,20 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
 
         purposeEditor = UiTheme.TextInput(placeholder: "Concise project purpose...");
         purposeEditor.Dock = DockStyle.Fill;
+        purposeEditor.Properties.AutoHeight = false;
         purposeEditor.Margin = new Padding(0, 2, 0, 4);
         purposeEditor.AccessibleName = "Project purpose";
         summaryGrid.Controls.Add(purposeEditor, 0, 1);
 
         var sumTitle = new LabelControl
         {
-            Text = "EXECUTIVE PROJECT STATUS (EDITABLE)",
+            Text = "Project status",
             AutoSizeMode = LabelAutoSizeMode.None,
             Dock = DockStyle.Fill,
             UseMnemonic = false
         };
-        sumTitle.Appearance.Font = UiTheme.Mono(8f, FontStyle.Bold);
-        sumTitle.Appearance.ForeColor = p.AiAccent;
+        sumTitle.Appearance.Font = UiTheme.Body(9f, FontStyle.Bold);
+        sumTitle.Appearance.ForeColor = p.TextSecondary;
         sumTitle.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         sumTitle.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         sumTitle.Appearance.Options.UseFont = true;
@@ -381,7 +371,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         summaryGrid.Controls.Add(updatePhaseCheck, 0, 4);
 
         summaryCard.Controls.Add(summaryGrid);
-        body.Controls.Add(summaryCard, 0, 1);
+        body.Controls.Add(summaryCard, 0, 4);
 
         // 2c. Categorized DevExpress XtraTabControl + Checkable GridControls + Selected item preview strip
         var tabsContainer = new TableLayoutPanel
@@ -394,7 +384,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         };
         tabsContainer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         tabsContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        tabsContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        tabsContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
 
         tabsHost = new PanelControl { Dock = DockStyle.Fill, BorderStyle = BorderStyles.NoBorder };
         tabsHost.Appearance.BackColor = p.Canvas;
@@ -416,6 +406,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         };
         detailOuter.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         detailOuter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        detailOuter.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var detailGrid = new TableLayoutPanel
         {
@@ -481,15 +472,15 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         detailCard.Controls.Add(detailOuter);
         tabsContainer.Controls.Add(detailCard, 0, 1);
 
-        body.Controls.Add(tabsContainer, 0, 2);
+        body.Controls.Add(tabsContainer, 0, 5);
 
         // 3. Footer bar
         var footer = new PanelControl
         {
             Dock = DockStyle.Bottom,
-            Height = 68,
+            Height = 60,
             BorderStyle = BorderStyles.NoBorder,
-            Padding = new Padding(22, 12, 22, 12)
+            Padding = new Padding(18, 9, 18, 9)
         };
         footer.Appearance.BackColor = p.Header;
         footer.Appearance.Options.UseBackColor = true;
@@ -516,7 +507,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         footerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         saveSummaryCheck = CreateCleanCheckEdit(
-            "Save architecture & status summary note",
+            "Save summary note",
             UiTheme.Body(9f),
             p.TextSecondary,
             "Save architecture and status summary note");
@@ -544,7 +535,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         cancel.Margin = new Padding(0, 0, 8, 0);
         footerGrid.Controls.Add(cancel, 4, 0);
 
-        applyButton = UiTheme.Button("Apply selected to project", ButtonVariant.Primary, "Check");
+        applyButton = UiTheme.Button("Apply selected", ButtonVariant.Primary, "Check");
         applyButton.DialogResult = DialogResult.OK;
         applyButton.Anchor = AnchorStyles.Right;
         applyButton.Margin = Padding.Empty;
@@ -554,7 +545,19 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
 
         AcceptButton = applyButton;
         CancelButton = cancel;
-        Controls.Add(body);
+        viewport.Controls.Add(body);
+        Controls.Add(viewport);
+        void FitBody()
+        {
+            // Reserve room for the tabs, grid and selected-row preview.
+            var rows = body.GetRowHeights();
+            if (rows.Length != 6) return;
+            var minimum = body.Padding.Vertical + rows.Take(5).Sum() + LogicalToDeviceUnits(244);
+            body.Height = Math.Max(viewport.ClientSize.Height, minimum);
+        }
+        viewport.Resize += (_, _) => FitBody();
+        body.Layout += (_, _) => FitBody();
+        Shown += (_, _) => FitBody();
         Controls.Add(footer);
         Controls.Add(header);
 
@@ -710,6 +713,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         if (docHealth.NeedsAttention && !string.IsNullOrWhiteSpace(docHealth.SummaryWarning))
         {
             docWarningText.Text = docHealth.SummaryWarning;
+            docWarningText.ToolTip = docHealth.SummaryWarning;
             docWarningCard.Visible = true;
         }
         else
@@ -732,6 +736,7 @@ internal sealed class ProjectIntelligenceDialog : XtraForm
         updatePhaseCheck.Text = phaseDiffers
             ? $"Update development phase: {currentProjectPhase} → {report.RecommendedPhase}  ({report.PhaseReason})"
             : $"Detected development phase: {report.RecommendedPhase}  ({report.PhaseReason})";
+        updatePhaseCheck.ToolTip = report.PhaseReason;
         updatePhaseCheck.Checked = phaseDiffers;
         updatePhaseCheck.Enabled = phaseDiffers;
 

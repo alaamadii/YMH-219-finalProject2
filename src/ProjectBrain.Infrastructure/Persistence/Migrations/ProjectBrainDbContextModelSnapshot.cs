@@ -91,6 +91,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("MemoryJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("TEXT");
 
@@ -206,6 +209,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MemoryJson")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("ProjectId")
@@ -380,6 +386,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(1L);
 
+                    b.Property<string>("SetupJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -445,6 +454,9 @@ namespace ProjectBrain.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("MilestoneId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlanJson")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Priority")

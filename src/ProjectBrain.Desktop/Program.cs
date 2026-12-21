@@ -5,14 +5,22 @@ namespace ProjectBrain.Desktop;
 
 internal static class Program
 {
+    internal static string? ProfilePath(string[] args)
+    {
+        if (args.Length == 0 || args[0] != "--qa-profile") return null;
+        if (args.Length != 2 || !Guid.TryParseExact(args[1], "N", out var id))
+            throw new ArgumentException("A temporary QA profile requires a unique identifier.", nameof(args));
+        return Path.Combine(Path.GetTempPath(), $"projectbrain-qa-{id:N}", "workspace.db");
+    }
+
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
         UiTheme.InitializeDevExpress();
         try
         {
-            using var services = DesktopServices.CreateAsync().GetAwaiter().GetResult();
+            using var services = DesktopServices.CreateAsync(ProfilePath(args)).GetAwaiter().GetResult();
             System.Windows.Forms.Application.Run(new MainForm(services));
         }
         catch (Exception)

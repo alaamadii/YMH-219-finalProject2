@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -190,6 +190,8 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
         cmd.Parameters.AddWithValue("$q", ftsQuery);
         cmd.Parameters.AddWithValue("$limit", Math.Clamp(topK * 2, 4, 24));
 
+        var keywords = ftsQuery.Split(" OR ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(token => token.Trim('"', '*')).ToArray();
         var perFileCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -207,7 +209,15 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
             var score = -reader.GetDouble(6); // bm25 returns negative scores; negate so higher = better
 
             var redacted = SecretRiskRedactor.Redact(rawContent, path).Value;
-            var snippet = redacted.Length <= 900 ? redacted : redacted[..900] + "\n...";
+            var snippet = redacted;
+            if (redacted.Length > 900)
+            {
+                var best = redacted.Split('\n').MaxBy(line =>
+                    keywords.Count(term => line.Contains(term, StringComparison.OrdinalIgnoreCase)))!;
+                var offset = redacted.IndexOf(best, StringComparison.Ordinal);
+                var start = Math.Clamp(offset - 250, 0, redacted.Length - 900);
+                snippet = redacted.Substring(start, 900);
+            }
             hits.Add(new RepoSearchHit(path, startLine, endLine, kind, symbol, snippet, Math.Round(score, 2)));
             if (hits.Count >= topK) break;
         }
@@ -217,17 +227,66 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
 
     internal static string BuildFtsMatchQuery(string rawQuery)
     {
-        var tokens = Regex.Matches(rawQuery, @"[\p{L}\p{N}_]{2,36}")
+        var words = Regex.Matches(rawQuery, @"[\p{L}\p{N}_]{2,36}")
             .Select(m => m.Value.ToLowerInvariant())
             .Where(t => !StopWords.Contains(t))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(10)
+            .Take(40)
+            .ToArray();
+        var tokens = words.SelectMany(ExpandArabic).Take(10).Concat(words)
+            .Distinct(StringComparer.Ordinal).Take(20)
             .ToArray();
 
         if (tokens.Length == 0) return string.Empty;
         // Use OR between prefix-matched terms so multilingual & multi-term queries still retrieve best BM25 matches
         return string.Join(" OR ", tokens.Select(t => $"\"{t.Replace("\"", "", StringComparison.Ordinal)}\"*"));
     }
+
+    private static string[] ExpandArabic(string word)
+    {
+        foreach (var prefix in ArabicPrefixes)
+            if (word.StartsWith(prefix, StringComparison.Ordinal) &&
+                ArabicTerms.TryGetValue(word[prefix.Length..], out var terms))
+                return terms;
+        return [];
+    }
+
+    private static readonly string[] ArabicPrefixes = ["", "ال", "بال", "وال", "لل"];
+    private static readonly Dictionary<string, string[]> ArabicTerms = new(StringComparer.Ordinal)
+    {
+        ["إشعارات"] = ["notification", "notify"],
+        ["اشعارات"] = ["notification", "notify"],
+        ["إشعار"] = ["notification", "notify"],
+        ["بريد"] = ["email", "mail", "smtp"],
+        ["دخول"] = ["login", "auth", "signin"],
+        ["جلسة"] = ["session", "token"],
+        ["حسابه"] = ["account", "session", "token"],
+        ["حساب"] = ["account"],
+        ["توكن"] = ["token"],
+        ["تجديد"] = ["refresh"],
+        ["صلاحيات"] = ["permission", "role"],
+        ["مرور"] = ["password"],
+        ["مستخدم"] = ["user"],
+        ["مستخدمين"] = ["user"],
+        ["خصم"] = ["discount"],
+        ["فاتورة"] = ["invoice"],
+        ["فواتير"] = ["invoice"],
+        ["ضريبة"] = ["tax"],
+        ["دفع"] = ["payment", "checkout"],
+        ["طلب"] = ["order"],
+        ["سلة"] = ["cart"],
+        ["مخزون"] = ["inventory", "stock"],
+        ["منتج"] = ["product"],
+        ["بحث"] = ["search"],
+        ["مشروع"] = ["project"],
+        ["مهام"] = ["task"],
+        ["مهمة"] = ["task"],
+        ["محادثة"] = ["conversation", "chat"],
+        ["قرارات"] = ["decision"],
+        ["برومبت"] = ["prompt"],
+        ["ذاكرة"] = ["memory"],
+        ["تقارير"] = ["report"]
+    };
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -336,6 +395,19 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
     private static async Task EnsureSchemaAsync(SqliteConnection conn, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        if (Convert.ToInt32(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) == 0)
+        {
+            // Only the disposable per-folder search cache needs rebuilding.
+            cmd.CommandText = """
+                BEGIN IMMEDIATE;
+                DROP TABLE IF EXISTS repo_chunks;
+                DROP TABLE IF EXISTS indexed_files;
+                PRAGMA user_version = 1;
+                COMMIT;
+                """;
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
         cmd.CommandText = """
             PRAGMA journal_mode = WAL;
             CREATE TABLE IF NOT EXISTS indexed_files (
@@ -349,6 +421,7 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
                 start_line UNINDEXED,
                 end_line UNINDEXED,
                 kind UNINDEXED,
+                identifier_words,
                 tokenize='porter unicode61'
             );
             """;
@@ -364,13 +437,16 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    [GeneratedRegex(@"(?<=[a-z0-9])(?=[A-Z])|_")]
+    private static partial Regex IdentifierBoundary();
+
     private static async Task InsertChunkAsync(SqliteConnection conn, SqliteTransaction tx, IndexChunk chunk, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO repo_chunks (path, symbol, content, start_line, end_line, kind)
-            VALUES ($path, $symbol, $content, $start, $end, $kind);
+            INSERT INTO repo_chunks (path, symbol, content, start_line, end_line, kind, identifier_words)
+            VALUES ($path, $symbol, $content, $start, $end, $kind, $words);
             """;
         cmd.Parameters.AddWithValue("$path", chunk.Path);
         cmd.Parameters.AddWithValue("$symbol", chunk.Symbol);
@@ -378,6 +454,11 @@ public sealed partial class LocalRepoSearchIndex : IRepoSearchIndex
         cmd.Parameters.AddWithValue("$start", chunk.StartLine);
         cmd.Parameters.AddWithValue("$end", chunk.EndLine);
         cmd.Parameters.AddWithValue("$kind", chunk.Kind);
+        var words = Regex.Matches(chunk.Content, @"[A-Za-z][A-Za-z0-9_]{3,80}")
+            .Select(m => m.Value).Where(name => IdentifierBoundary().IsMatch(name))
+            .Distinct(StringComparer.Ordinal).Take(128)
+            .Select(name => IdentifierBoundary().Replace(name, " "));
+        cmd.Parameters.AddWithValue("$words", string.Join(' ', words));
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

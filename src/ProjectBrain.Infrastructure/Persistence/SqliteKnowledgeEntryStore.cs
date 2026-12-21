@@ -8,7 +8,7 @@ using ProjectBrain.Domain.Projects;
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Validated, project-scoped knowledge persistence.</summary>
-public sealed class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbContext> factory) : IKnowledgeEntryStore
+public sealed partial class SqliteKnowledgeEntryStore(IDbContextFactory<ProjectBrainDbContext> factory) : IKnowledgeEntryStore
 {
     public async Task AddAsync(KnowledgeEntry entry, CancellationToken cancellationToken = default)
     {

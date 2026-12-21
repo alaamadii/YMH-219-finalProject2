@@ -50,7 +50,12 @@ public sealed class ProjectDashboardService
         Guid projectId,
         int recentActivityLimit = 20,
         int nextActionLimit = 5,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        (await ReadAsync(projectId, recentActivityLimit, nextActionLimit, false, cancellationToken)).Dashboard;
+
+    internal async Task<(ProjectDashboard Dashboard, IReadOnlyList<TaskSnapshot> Tasks,
+        IReadOnlyList<MilestoneRecord> Milestones, IReadOnlyList<TaskDependency> Dependencies, IReadOnlyList<NextAction> Eligible)> ReadAsync(
+        Guid projectId, int recentActivityLimit, int nextActionLimit, bool allRows, CancellationToken cancellationToken)
     {
         if (projectId == Guid.Empty) throw new ArgumentException("Project ID is required.", nameof(projectId));
         if (recentActivityLimit is < 1 or > 100)
@@ -72,11 +77,18 @@ public sealed class ProjectDashboardService
         var project = await projectTask ?? throw new ProjectNotFoundException(projectId);
         var milestones = await milestonesTask;
         var tasks = await tasksTask;
+        if (allRows)
+        {
+            tasks = await ReadRemainingAsync(tasks, offset =>
+                taskStore.ListAsync(projectId, MaximumPlanningRows, offset, cancellationToken));
+            milestones = await ReadRemainingAsync(milestones, offset =>
+                milestoneStore.ListAsync(projectId, MaximumPlanningRows, offset, cancellationToken));
+        }
         var dependencies = await dependenciesTask;
         var activity = await activityTask;
         var phase = await phaseTask ?? throw new InvalidDataException(
             "Project development phase is missing from persisted project state.");
-        var complete = tasks.Count < MaximumPlanningRows && milestones.Count < MaximumPlanningRows;
+        var complete = allRows || tasks.Count < MaximumPlanningRows && milestones.Count < MaximumPlanningRows;
 
         var progress = complete ? CalculateProgress(tasks) : null;
         var blockers = tasks
@@ -87,9 +99,8 @@ public sealed class ProjectDashboardService
             .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
             .Take(20)
             .ToArray();
-        var nextActions = complete
-            ? NextActionPlanner.Plan(projectId, tasks, dependencies, nextActionLimit)
-            : [];
+        var eligible = complete ? NextActionPlanner.Eligible(projectId, tasks, dependencies).ToArray() : [];
+        var nextActions = eligible.Take(nextActionLimit).ToArray();
         var milestoneSummary = new MilestoneStatusSummary(
             milestones.Count,
             milestones.Count(item => item.Aggregate.Status == MilestoneStatus.Planned),
@@ -104,7 +115,7 @@ public sealed class ProjectDashboardService
             phase.Aggregate.UpdatedAtUtc
         }.Max();
 
-        return new ProjectDashboard(
+        var dashboard = new ProjectDashboard(
             project,
             progress,
             milestoneSummary,
@@ -115,6 +126,21 @@ public sealed class ProjectDashboardService
             complete,
             complete ? null : "Planning data exceeds the 200-row dashboard safety bound; open the detailed views for complete results.",
             phase.Aggregate.Phase);
+        return (dashboard, tasks, allRows ? milestones.Select(m =>
+            PlanningWorkspaceService.ToRecord(m.Aggregate, m.Revision)).ToArray() : [], dependencies, eligible);
+    }
+
+    private static async Task<IReadOnlyList<T>> ReadRemainingAsync<T>(IReadOnlyList<T> first,
+        Func<int, Task<IReadOnlyList<T>>> read)
+    {
+        if (first.Count < MaximumPlanningRows) return first;
+        var rows = first.ToList();
+        while (true)
+        {
+            var page = await read(rows.Count);
+            rows.AddRange(page);
+            if (page.Count < MaximumPlanningRows) return rows;
+        }
     }
 
     private static ProjectProgress CalculateProgress(IReadOnlyList<TaskSnapshot> tasks) => new(

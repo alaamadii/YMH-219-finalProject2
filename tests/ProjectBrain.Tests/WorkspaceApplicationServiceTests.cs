@@ -156,7 +156,7 @@ public sealed class WorkspaceApplicationServiceTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private sealed class TestDatabase : IDisposable
+    internal sealed class TestDatabase : IDisposable
     {
         private TestDatabase(string root, string path)
         {

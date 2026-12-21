@@ -1,10 +1,11 @@
-using System.Drawing;
+﻿using System.Drawing;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraTab;
 using ProjectBrain.Application.Folders;
 using ProjectBrain.Application.Projects;
+using ProjectBrain.Application.Prompts;
 using ProjectBrain.Desktop.Ui.Controls;
 using ProjectBrain.Desktop.Ui.Theming;
 
@@ -67,32 +68,49 @@ public sealed partial class MainForm
                 if (name.Length == 0) name = "Workspace";
                 return (await services.Projects.CreateAsync(name[..Math.Min(name.Length, 120)])).Id;
             });
+            if (File.Exists(PauseFile(selectedProjectId.Value))) File.Delete(PauseFile(selectedProjectId.Value));
             await RefreshProjectsAsync();
             tabs.SelectedTabPage = Page("Workspace");
-
-            // If this project has no tasks or milestones recorded yet, automatically run Smart Project Analysis
-            if (selectedProjectId is Guid linkedId)
-            {
-                var existingTasks = await services.Planning.ListTasksAsync(linkedId, 5, 0);
-                var existingMilestones = await services.Planning.ListMilestonesAsync(linkedId, 5, 0);
-                if (existingTasks.Count == 0 && existingMilestones.Count == 0)
-                {
-                    var initialScan = await GetFolderAnalysisAsync(linkedId);
-                    if (initialScan is not null && Directory.Exists(initialScan.Root))
-                        await AnalyzeFolderAsync(linkedId, initialScan, Page("Workspace"));
-                }
-            }
         }
         finally { openingFolder = false; }
     }
 
+    private string PauseFile(Guid projectId) => Path.Combine(PreferencesDirectory, $"pause-scan-{projectId:N}");
+
+    private async Task SetScanningAsync(Guid projectId, bool enabled)
+    {
+        var path = PauseFile(projectId);
+        if (enabled) File.Delete(path);
+        else
+        {
+            Directory.CreateDirectory(PreferencesDirectory);
+            await File.WriteAllTextAsync(path, "paused");
+        }
+        if (selectedProjectId == projectId) await RefreshCurrentPageAsync();
+    }
+
+    private string? LinkedFolder(Guid projectId)
+    {
+        if (File.Exists(PauseFile(projectId))) return null;
+        try { return Bindings.GetFolder(projectId); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            // Optional folder metadata must never prevent opening the SQLite project.
+            return null;
+        }
+    }
+
     private async Task<FolderAnalysis?> GetFolderAnalysisAsync(Guid projectId)
     {
-        var folder = Bindings.GetFolder(projectId);
+        var folder = LinkedFolder(projectId);
         if (folder is null) return null;
         if (!Directory.Exists(folder))
             return new(folder, "Unavailable", [], [], [], ["Folder unavailable. Reconnect its new location to resume scanning."]);
-        return await Task.Run(() => ProjectFolderScanner.Scan(folder));
+        try { return await Task.Run(() => ProjectFolderScanner.Scan(folder)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return new(folder, "Unavailable", [], [], [], ["Folder scan unavailable. Your saved project is still accessible."]);
+        }
     }
 
     private string? ReadPreferredOllamaModel()
@@ -367,11 +385,34 @@ public sealed partial class MainForm
             $"• Summary note: {(selection.SaveSummaryNote ? "saved" : "skipped")}";
     }
 
-    private async Task CaptureMemoryAsync(Guid projectId, bool conversation)
+    private async Task ImportConversationAsync(Guid projectId)
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = "Import one conversation",
+            Filter = "Conversation (*.txt;*.md;*.json)|*.txt;*.md;*.json"
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        var file = new FileInfo(picker.FileName);
+        if (file.Length > 4 * 1024 * 1024) throw new InvalidDataException("Choose one conversation under 4 MB.");
+        var text = await File.ReadAllTextAsync(file.FullName);
+        if (file.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+            text = await Task.Run(() => ConversationMemory.Import(text));
+        if (selectedProjectId != projectId) return;
+        text = SecretRiskRedactor.Redact(text, "Imported conversation").Value;
+        if (text.Length > 12000)
+        {
+            var summary = ConversationMemory.Summarize(text);
+            text = $"[Long transcript: extracted notes and last 9000 characters only]\r\n{summary[..Math.Min(summary.Length, 2800)]}\r\n…{text[^9000..]}";
+        }
+        await CaptureMemoryAsync(projectId, true, Path.GetFileNameWithoutExtension(file.Name), text);
+    }
+
+    private async Task CaptureMemoryAsync(Guid projectId, bool conversation, string initialTitle = "", string initialBody = "")
     {
         var field = conversation ? "Conversation transcript (up to 12,000 characters)" : "Where you stopped and what comes next";
         using var dialog = new EntryDialog(conversation ? "Save conversation" : "Add session note",
-            ("Title", "", false), (field, "", true));
+            ("Title", initialTitle, false), (field, initialBody, true));
         var prefix = conversation ? "Conversation / " : "Note / ";
         while (dialog.ShowDialog(this) == DialogResult.OK)
         {
@@ -400,10 +441,16 @@ public sealed partial class MainForm
     private async Task ShowWorkspaceAsync()
     {
         var page = Page("Workspace");
-        if (selectedProjectId is not Guid id) { Render(page, Empty("Open a project folder.")); return; }
+        if (selectedProjectId is not Guid id) { Render(page, Empty("Create or select a project.")); return; }
+        var setup = await services.Setup.LoadSetupAsync(id);
+        var paused = File.Exists(PauseFile(id));
         var scan = await GetFolderAnalysisAsync(id);
         var dashboard = await services.Dashboard.GetAsync(id);
         var notes = await services.Knowledge.RecentAsync(id, 4);
+        var changes = scan != null && Directory.Exists(scan.Root)
+            ? await Task.Run(() => WorkspaceChanges.CompareAndSave(scan, PreferencesDirectory, id)) : "";
+        var board = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(id, 100, offset));
+        var decisions = await ReadPagesAsync(offset => services.Knowledge.SearchDecisionsAsync(id, null, 100, offset));
         if (!IsCurrent(page, id)) return;
 
         var p = UiTheme.Current;
@@ -444,7 +491,7 @@ public sealed partial class MainForm
 
         var repoPathLabel = new LabelControl
         {
-            Text = scan is null ? "No repository folder linked yet — link a folder to scan docs and tasks." : scan.Root,
+            Text = scan is null ? $"{dashboard.Project.Name} · Local project" : scan.Root,
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
             Margin = new Padding(6, 0, 8, 0)
@@ -486,7 +533,7 @@ public sealed partial class MainForm
         }
         else
         {
-            repoBadges.Controls.Add(UiTheme.Badge("Unlinked", p.WarningSoft, p.Warning, showDot: true));
+            repoBadges.Controls.Add(UiTheme.Badge(paused ? "Scanning paused" : "Manual", p.AccentSoft, p.Accent, showDot: true));
         }
         repoLayout.Controls.Add(repoBadges, 2, 0);
         repoBar.Controls.Add(repoLayout);
@@ -494,18 +541,23 @@ public sealed partial class MainForm
 
         // 2. Action toolbar
         var actions = Toolbar();
+        actions.Controls.Add(Action("Manage tasks", () => { SelectPage("Tasks & milestones"); return Task.CompletedTask; }, ButtonVariant.Primary, "Tasks"));
         actions.Controls.Add(Action("Open folder", () => RunAsync(OpenWorkspaceFolderAsync), ButtonVariant.Secondary, "Open"));
-        if (scan is null || !Directory.Exists(scan.Root))
-            actions.Controls.Add(Action("Link this project", () => RunAsync(() => ChooseWorkspaceFolderAsync(id)), ButtonVariant.Primary, "Link"));
+        if (paused)
+            actions.Controls.Add(Action("Resume scanning", () => RunAsync(() => SetScanningAsync(id, true)), ButtonVariant.Secondary, "Refresh"));
+        else if (scan is null || !Directory.Exists(scan.Root))
+            actions.Controls.Add(Action("Link this project", () => RunAsync(() => ChooseWorkspaceFolderAsync(id)), ButtonVariant.Secondary, "Link"));
         else
             actions.Controls.Add(Action("Rescan", () => RunAsync(ShowWorkspaceAsync), ButtonVariant.Secondary, "Refresh"));
         if (scan is not null && Directory.Exists(scan.Root))
         {
+            actions.Controls.Add(Action("Pause scanning", () => RunAsync(() => SetScanningAsync(id, false)), ButtonVariant.Secondary, "Folder"));
             actions.Controls.Add(Action("Smart Project Analysis", () => RunAsync(() => AnalyzeFolderAsync(id, scan, page)), ButtonVariant.Ai, "Ollama"));
             actions.Controls.Add(Action("Quick Sync", () => RunAsync(() => QuickSyncFromFolderAsync(id, scan, page)), ButtonVariant.Success, "Check"));
         }
         actions.Controls.Add(Action("Add note", () => RunAsync(() => CaptureMemoryAsync(id, false)), ButtonVariant.Secondary, "Add"));
         actions.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(id, true)), ButtonVariant.Secondary, "Conversation"));
+        actions.Controls.Add(Action("Import chat", () => RunAsync(() => ImportConversationAsync(id)), ButtonVariant.Secondary, "Open"));
         root.Controls.Add(actions, 0, 1);
 
         var nextRowIndex = 2;
@@ -621,31 +673,37 @@ public sealed partial class MainForm
         var choices = UiTheme.ComboBox("Recommended task", dropDownWidth: 520);
         choices.Dock = DockStyle.Fill;
         choices.Margin = new Padding(0, 2, 10, 2);
+        var suggestions = (scan?.CurrentItems ?? [])
+            .Concat(notes.OrderByDescending(n => n.UpdatedAtUtc)
+                .SelectMany(n => ConversationMemory.NextActions(n.Content).Select(text => new FolderInsight(text, n.Title))))
+            .Concat(scan?.NextSteps ?? []).DistinctBy(i => i.Text, StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (var title in dashboard.NextActions.Select(action => action.Title)
-            .Concat(scan?.NextSteps.Select(step => step.Text) ?? []).Distinct(StringComparer.OrdinalIgnoreCase))
+            .Concat(suggestions.Select(step => step.Text)).Distinct(StringComparer.OrdinalIgnoreCase))
             choices.Properties.Items.Add(title);
-        if (choices.Properties.Items.Count > 0) choices.SelectedIndex = 0;
+        var hasTask = choices.Properties.Items.Count > 0;
+        if (hasTask) choices.SelectedIndex = 0;
         else choices.Properties.Items.Add("Choose a task or enter an objective in Codex prompts.");
         if (choices.SelectedIndex < 0) choices.SelectedIndex = 0;
         actionRow.Controls.Add(choices, 0, 0);
 
         var draft = UiTheme.Button("Draft Codex prompt", ButtonVariant.Primary, "Prompt");
+        if (!hasTask) draft.Text = "Open prompts";
         draft.Margin = new Padding(0, 2, 8, 2);
         draft.Click += (_, _) =>
         {
-            requestedPrompt = (id, choices.SelectedItem?.ToString() ?? "");
+            if (hasTask) requestedPrompt = (id, choices.SelectedItem?.ToString() ?? "");
             tabs.SelectedTabPage = Page("Prompt generator");
         };
         actionRow.Controls.Add(draft, 1, 0);
 
-        if (scan is not null)
+        if (suggestions.Length > 0)
         {
             var addTask = UiTheme.Button("Add to tasks", ButtonVariant.Secondary, "Add");
             addTask.Margin = new Padding(0, 2, 0, 2);
             addTask.Click += async (_, _) => await RunAsync(async () =>
             {
-                var suggestion = scan.NextSteps.FirstOrDefault(step => step.Text == choices.SelectedItem?.ToString());
-                if (suggestion is null) throw new InvalidOperationException("Select a suggestion from the project documents first.");
+                var suggestion = suggestions.FirstOrDefault(step => step.Text == choices.SelectedItem?.ToString());
+                if (suggestion is null) throw new InvalidOperationException("Select a new suggestion from the project or session notes.");
                 await AddSuggestedTaskAsync(id, suggestion);
             });
             actionRow.Controls.Add(addTask, 2, 0);
@@ -669,7 +727,7 @@ public sealed partial class MainForm
             void UpdateHints()
             {
                 var task = choices.SelectedItem?.ToString() ?? "";
-                var source = scan.NextSteps.FirstOrDefault(s => s.Text == task)?.Source;
+                var source = suggestions.FirstOrDefault(s => s.Text == task)?.Source;
                 var paths = ProjectFolderScanner.SuggestedPaths(scan, task);
                 var items = paths.Prepend(source).Where(path => !string.IsNullOrEmpty(path)).ToArray();
                 hints.Text = items.Length == 0 ? "No matching source files suggested for this item." : "Source  ·  " + string.Join("   ·   ", items);
@@ -687,12 +745,17 @@ public sealed partial class MainForm
         details.Dock = DockStyle.Fill;
         details.AccessibleName = "Workspace details";
 
+        var handoff = SessionHandoff.Build(dashboard.Project.Name, dashboard.DevelopmentPhase.ToString(), scan, board,
+            notes.OrderByDescending(n => n.UpdatedAtUtc).Select(n => new PromptContextItem("Session", n.Title, n.Content))
+                .Concat(SessionHandoff.Decisions(decisions)));
+        if (changes.Length > 0) handoff += Environment.NewLine + SecretRiskRedactor.Redact(changes, "Changes").Value;
         var lastNotes = notes.OrderByDescending(n => n.UpdatedAtUtc).Take(4)
-            .Select(n => $"{n.Title}\r\n{n.Content[..Math.Min(n.Content.Length, 500)]}");
+            .Select(n => $"{n.Title}\r\n{ConversationMemory.Summarize(n.Content)}\r\n{n.Content[Math.Max(0, n.Content.Length - 500)..]}");
         var resumeBuilder = new System.Text.StringBuilder();
         var effectivePurpose = !string.IsNullOrWhiteSpace(dashboard.Project.Description)
             ? dashboard.Project.Description
             : scan?.DetectedPurpose ?? "No project purpose recorded yet.";
+        if (changes.Length > 0) resumeBuilder.AppendLine(changes).AppendLine();
         resumeBuilder.AppendLine("PROJECT PURPOSE & OVERVIEW");
         resumeBuilder.AppendLine(effectivePurpose);
         resumeBuilder.AppendLine();
@@ -771,11 +834,36 @@ public sealed partial class MainForm
         }
         resumeBuilder.AppendLine();
         resumeBuilder.AppendLine("RECENT NOTES AND CONVERSATIONS");
-        resumeBuilder.AppendLine(string.Join("\r\n\r\n", lastNotes.DefaultIfEmpty("Add a session note or click Quick Sync / Smart Project Analysis to populate architecture notes.")));
+        resumeBuilder.AppendLine(string.Join("\r\n\r\n", lastNotes.DefaultIfEmpty("Add a note or save a conversation to record your progress.")));
         resumeBuilder.AppendLine();
         resumeBuilder.AppendLine("RECENT ACTIVITY");
         resumeBuilder.AppendLine(string.Join("\r\n", dashboard.RecentActivity.Take(6).Select(a => $"{UiTheme.FormatTimestamp(a.OccurredAtUtc)}   ·   {a.Summary}")));
         AddDetails("Resume", resumeBuilder.ToString().TrimEnd());
+        AddDetails("Project Details", ProjectSetupWizard.Describe(setup.Value));
+        var handoffPanel = new Panel { Dock = DockStyle.Fill };
+        var handoffText = UiTheme.MemoInput(text: handoff, readOnly: false, monospace: false);
+        handoffText.Dock = DockStyle.Fill;
+        handoffText.AccessibleName = "Review session handoff";
+        var copy = UiTheme.Button("Copy handoff", ButtonVariant.Primary, "Copy");
+        copy.Dock = DockStyle.Bottom;
+        copy.Click += async (_, _) => await RunAsync(() =>
+        {
+            if (!string.IsNullOrWhiteSpace(handoffText.Text))
+                Clipboard.SetText(SecretRiskRedactor.Redact(handoffText.Text, "Handoff").Value);
+            return Task.CompletedTask;
+        });
+        var export = UiTheme.Button("Save handoff as Markdown", ButtonVariant.Secondary, "Save");
+        export.Dock = DockStyle.Bottom;
+        export.Click += async (_, _) => await RunAsync(async () =>
+        {
+            using var picker = new SaveFileDialog { FileName = "HANDOFF.md", Filter = "Markdown (*.md)|*.md" };
+            if (picker.ShowDialog(this) == DialogResult.OK)
+                await File.WriteAllTextAsync(picker.FileName, SecretRiskRedactor.Redact(handoffText.Text, "Handoff").Value);
+        });
+        handoffPanel.Controls.Add(handoffText);
+        handoffPanel.Controls.Add(export);
+        handoffPanel.Controls.Add(copy);
+        details.AddTab("Handoff", handoffPanel, new Padding(16));
 
         if (scan is not null)
         {

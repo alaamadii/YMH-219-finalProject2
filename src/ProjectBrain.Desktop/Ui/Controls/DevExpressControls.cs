@@ -320,7 +320,7 @@ internal sealed class DevExpressNavButton : SimpleButton
         AllowFocus = true;
         Cursor = Cursors.Hand;
         Height = 36;
-        Margin = new Padding(0, 4, 4, 0);
+        Margin = Padding.Empty;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         SyncState();
         UpdateWidth();
@@ -345,7 +345,7 @@ internal sealed class DevExpressNavButton : SimpleButton
         var p = UiTheme.Current;
         ForeColor = active ? p.NavTextActive : p.NavText;
         BackColor = active ? p.NavActiveBack : p.Header;
-        Font = UiTheme.Mono(8.2f, active ? FontStyle.Bold : FontStyle.Regular);
+        Font = UiTheme.Body(9.25f, active ? FontStyle.Bold : FontStyle.Regular);
         ImageOptions.Image = VectorIcons.Render(IconName, active ? p.Accent : p.NavText, 14);
     }
 
@@ -388,7 +388,7 @@ internal sealed class DevExpressNavButton : SimpleButton
         if (active)
         {
             using var accentBrush = new SolidBrush(p.Accent);
-            using var barPath = VectorIcons.RoundedRect(new RectangleF(10f, Height - 3f, Width - 20f, 2.5f), 1.5f);
+            using var barPath = VectorIcons.RoundedRect(new RectangleF(1f, 6f, 3f, Height - 14f), 1.5f);
             g.FillPath(accentBrush, barPath);
         }
 
@@ -398,8 +398,9 @@ internal sealed class DevExpressNavButton : SimpleButton
         var centerY = (int)((pillRect.Top + pillRect.Bottom) / 2f);
         g.DrawImage(iconImg, 10, centerY - 7, 14, 14);
 
-        var textRect = new Rectangle(29, (int)pillRect.Top, Width - 35, (int)pillRect.Height);
-        TextRenderer.DrawText(g, Text.ToUpperInvariant(), Font, textRect, textColor,
+        if (Width < LogicalToDeviceUnits(70)) return;
+        var textRect = new Rectangle(34, (int)pillRect.Top, Width - 35, (int)pillRect.Height);
+        TextRenderer.DrawText(g, Text, Font, textRect, textColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 }
@@ -530,7 +531,7 @@ internal sealed class DevExpressKanbanCard : SimpleButton
         AllowFocus = true;
         Cursor = Cursors.Hand;
         Width = 208;
-        Height = 96;
+        Height = 116;
         Margin = new Padding(0, 0, 0, 8);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
@@ -580,6 +581,9 @@ internal sealed class DevExpressKanbanCard : SimpleButton
             TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
         using var pillFont = UiTheme.Body(8f, FontStyle.Bold);
+        using var statusFont = UiTheme.Body(8f);
+        TextRenderer.DrawText(g, StatusText, statusFont, new Rectangle(12, Height - 53, Width - 24, 18), AccentColor,
+            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         var pillText = PriorityText.ToUpperInvariant();
         var pillMeasure = TextRenderer.MeasureText(g, pillText, pillFont, new Size(120, 20), TextFormatFlags.SingleLine);
         var pillRect = new RectangleF(12, Height - 31, pillMeasure.Width + 12, 20);
@@ -595,8 +599,11 @@ internal sealed class DevExpressKanbanCard : SimpleButton
         {
             using var metaFont = UiTheme.Body(8f);
             var dueX = (int)pillRect.Right + 8;
+            var date = Width - dueX < 106 && DateTime.TryParseExact(DueText, "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var deadline)
+                ? deadline.ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture) : DueText;
             var dueRect = new Rectangle(dueX, Height - 31, Math.Max(10, Width - dueX - 24), 20);
-            TextRenderer.DrawText(g, DueText, metaFont, dueRect, p.TextMuted,
+            TextRenderer.DrawText(g, date, metaFont, dueRect, p.TextMuted,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
@@ -886,8 +893,8 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
         {
             BorderStyle = BorderStyles.NoBorder,
             FocusRectStyle = DrawFocusRectStyle.RowFullFocus,
-            RowHeight = 40,
-            ColumnPanelRowHeight = 38
+            RowHeight = 36,
+            ColumnPanelRowHeight = 34
         };
 
         view.OptionsBehavior.Editable = false;
@@ -896,6 +903,8 @@ internal sealed class DevExpressUiControlFactory : IUiControlFactory
         view.OptionsSelection.MultiSelect = false;
         view.OptionsView.ShowGroupPanel = false;
         view.OptionsView.ShowIndicator = false;
+        view.OptionsHint.ShowCellHints = true;
+        view.OptionsHint.ShowColumnHeaderHints = true;
         view.OptionsView.EnableAppearanceEvenRow = true;
         view.OptionsView.ShowVerticalLines = DefaultBoolean.False;
         view.OptionsView.ShowHorizontalLines = DefaultBoolean.True;

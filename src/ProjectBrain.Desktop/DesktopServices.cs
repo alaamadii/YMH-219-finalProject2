@@ -39,11 +39,14 @@ public sealed class DesktopServices : IDisposable
         TagStore = new SqliteKnowledgeTagStore(factory);
         Activity = new SqliteActivityEventStore(factory);
 
+        Setup = projectRepository;
         Projects = new ProjectWorkspaceService(projectRepository, ProjectAggregates);
         Phases = new ProjectDevelopmentPhaseService(PhaseStore);
         Planning = new PlanningWorkspaceService(MilestoneStore, TaskStore, TaskAggregates);
         Knowledge = new KnowledgeWorkspaceService(KnowledgeStore, DecisionStore, EvidenceStore, TagStore);
         Dashboard = new ProjectDashboardService(projectRepository, MilestoneStore, TaskStore, Activity, PhaseStore);
+        Analyzer = new ProjectAnalyzer(Dashboard, Setup, Knowledge);
+        Assistant = new ProjectAssistant(Analyzer, Knowledge);
         Archive = new ProjectContentArchiveService(new SqliteProjectContentArchiveStore(factory));
         OnboardingCodec = new JsonOnboardingPackageCodec();
         OnboardingImport = new SqliteOnboardingImportService(factory);
@@ -57,10 +60,13 @@ public sealed class DesktopServices : IDisposable
     }
 
     public string DatabasePath { get; }
+    public IProjectSetupStore Setup { get; }
     public ProjectWorkspaceService Projects { get; }
     public ProjectDevelopmentPhaseService Phases { get; }
     public PlanningWorkspaceService Planning { get; }
     public KnowledgeWorkspaceService Knowledge { get; }
+    public ProjectAssistant Assistant { get; }
+    public ProjectAnalyzer Analyzer { get; }
     public ProjectDashboardService Dashboard { get; }
     public ProjectContentArchiveService Archive { get; }
     public IActivityEventStore Activity { get; }
