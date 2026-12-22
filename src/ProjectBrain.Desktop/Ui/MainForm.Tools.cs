@@ -1,4 +1,4 @@
-using System.Drawing;
+﻿using System.Drawing;
 using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using ProjectBrain.Application.AI;
@@ -15,7 +15,7 @@ public sealed partial class MainForm
     private string promptDraftText = "";
     private string? promptSelectedTitle;
 
-    private PromptType promptSelectedType = PromptType.Feature;
+    private PromptType? promptSelectedType;
     private string promptAdditionalInstructions = "";
 
     private async Task ShowPromptsAsync()
@@ -31,7 +31,7 @@ public sealed partial class MainForm
             promptDraftProjectId = projectId;
             promptDraftText = "";
             promptSelectedTitle = null;
-            promptSelectedType = PromptType.Feature;
+            promptSelectedType = null;
             promptAdditionalInstructions = "";
         }
 
@@ -67,11 +67,19 @@ public sealed partial class MainForm
         var taskSelector = UiTheme.ComboBox("Task for the prompt", dropDownWidth: 380);
         taskSelector.Width = 280;
         taskSelector.Properties.Items.Add(new PromptTaskChoice(null, "(No task selected)"));
-        foreach (var task in tasks) taskSelector.Properties.Items.Add(new PromptTaskChoice(task.Id, task.Title));
+        foreach (var task in tasks.OrderByDescending(t => t.Status == ProjectBrain.Domain.Planning.TaskStatus.InProgress)
+                     .ThenByDescending(t => t.UpdatedAtUtc)) taskSelector.Properties.Items.Add(new PromptTaskChoice(task.Id, task.Title));
         if (folder is not null)
-            foreach (var suggestion in folder.NextSteps)
+            foreach (var suggestion in folder.CurrentItems.Concat(folder.NextSteps).DistinctBy(i => i.Text))
                 if (!tasks.Any(task => task.Title == suggestion.Text))
                     taskSelector.Properties.Items.Add(new PromptTaskChoice(null, suggestion.Text));
+
+        var recentNotes = await services.Knowledge.RecentAsync(projectId, 4);
+        if (!IsCurrent(page, projectId)) return;
+        foreach (var note in recentNotes.OrderByDescending(n => n.UpdatedAtUtc))
+            foreach (var action in ConversationMemory.NextActions(note.Content))
+                if (!taskSelector.Properties.Items.Cast<PromptTaskChoice>().Any(item => item.Title == action))
+                    taskSelector.Properties.Items.Add(new PromptTaskChoice(null, action));
 
         var generateOnOpen = false;
         if (requestedPrompt is { } target && target.Project == projectId)
@@ -89,11 +97,12 @@ public sealed partial class MainForm
         setup.Controls.Add(ToolFieldLabel("Prompt type"));
         var type = UiTheme.ComboBox("Prompt type");
         type.Width = 280;
+        type.Properties.Items.Add("Auto");
         type.Properties.Items.AddRange(Enum.GetNames<PromptType>());
-        type.SelectedItem = promptSelectedType.ToString();
+        type.SelectedItem = promptSelectedType?.ToString() ?? "Auto";
         type.SelectedIndexChanged += (_, _) =>
         {
-            if (Enum.TryParse<PromptType>(type.SelectedItem?.ToString(), out var selected)) promptSelectedType = selected;
+            promptSelectedType = Enum.TryParse<PromptType>(type.SelectedItem?.ToString(), out var selected) ? selected : null;
         };
         setup.Controls.Add(type);
 
@@ -112,19 +121,42 @@ public sealed partial class MainForm
         };
         setup.Controls.Add(instructions);
 
+        setup.Controls.Add(ToolHeading("Destination and context"));
+        var targetBox = UiTheme.ComboBox("Prompt destination");
+        targetBox.Properties.Items.AddRange(Enum.GetNames<PromptDestination>());
+        targetBox.SelectedIndex = 0;
+        setup.Controls.Add(targetBox);
+        CheckEdit Include(string label)
+        {
+            var box = new CheckEdit { Text = label, Checked = true, AccessibleName = label, Width = 265 };
+            setup.Controls.Add(box);
+            return box;
+        }
+        var detailsBox = Include("Project details and technology");
+        var tasksBox = Include("Tasks and milestones");
+        var memoryBox = Include("Memories, rules and decisions");
+        var analysisBox = Include("Offline analysis");
+        var repoBox = Include("Linked repository excerpts");
+        repoBox.Visible = folder != null;
         MemoEdit editor = null!;
         var generateBtn = Action("Generate Codex draft", () => RunAsync(GenerateAsync), ButtonVariant.Primary, "Prompt");
         generateBtn.Margin = new Padding(0, 4, 0, 8);
+        targetBox.SelectedIndexChanged += (_, _) =>
+        {
+            generateBtn.Text = $"Generate {targetBox.Text} draft";
+            repoBox.Visible = folder != null && targetBox.SelectedIndex == 0;
+        };
         setup.Controls.Add(generateBtn);
 
         var activeOllamaModel = ReadPreferredOllamaModel() ?? ProjectBrain.Infrastructure.AI.OllamaPromptEnhancer.DefaultModel;
-        setup.Controls.Add(ToolNote("Uses short document excerpts and session notes. Review the editable draft before copying."));
+        setup.Controls.Add(ToolNote("Generated offline from selected records. Review the editable draft before copying."));
         setup.Controls.Add(UiTheme.Badge($"Local Ollama: {activeOllamaModel}", p.AiSoft, p.AiAccent, showDot: true));
 
         void FitSetupWidths()
         {
             var width = Math.Max(160, setup.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 10);
-            taskSelector.Width = type.Width = instructions.Width = width;
+            taskSelector.Width = type.Width = instructions.Width = targetBox.Width = width;
+            foreach (var option in setup.Controls.OfType<CheckEdit>()) option.Width = width;
             foreach (var note in setup.Controls.OfType<LabelControl>())
                 if (note is not DevExpressBadge)
                 {
@@ -173,6 +205,7 @@ public sealed partial class MainForm
         editor = UiTheme.MemoInput(text: promptDraftText, readOnly: false, monospace: true);
         editor.Dock = DockStyle.Fill;
         editor.AccessibleName = "Editable prompt draft";
+        editor.Properties.WordWrap = true;
         editor.EditValueChanged += (_, _) =>
         {
             if (selectedProjectId == projectId) promptDraftText = editor.Text;
@@ -192,6 +225,12 @@ public sealed partial class MainForm
         footer.Controls.Add(Action("Copy prompt", () => RunAsync(() =>
         {
             if (string.IsNullOrWhiteSpace(editor.Text)) throw new InvalidOperationException("Generate or enter a prompt first.");
+            var safe = SecretRiskRedactor.Redact(editor.Text, "Edited prompt");
+            if (safe.Findings.Count > 0)
+            {
+                editor.Text = safe.Value;
+                throw new InvalidOperationException("Potential secrets were removed. Review and copy again.");
+            }
             Clipboard.SetText(editor.Text);
             return Task.CompletedTask;
         }), ButtonVariant.Primary, "Copy"));
@@ -219,16 +258,36 @@ public sealed partial class MainForm
         async Task GenerateAsync()
         {
             var project = await services.Projects.GetAsync(projectId);
-            var knowledge = await services.Knowledge.RecentAsync(projectId, 24);
+
+
             if (!IsCurrent(page, projectId) || editor.IsDisposed) return;
             var choice = (PromptTaskChoice)taskSelector.SelectedItem!;
             var goal = taskSelector.SelectedIndex == 0 ? instructions.Text.Trim() : choice.Title;
+            var destination = Enum.Parse<PromptDestination>(targetBox.Text);
+            if (destination == PromptDestination.Handoff && goal.Length == 0) goal = "Resume current project work";
             if (string.IsNullOrWhiteSpace(goal)) throw new InvalidOperationException("Choose a task or enter an objective first.");
-            var memory = knowledge.OrderByDescending(k => k.UpdatedAtUtc).Select(k => new PromptContextItem("Memory", k.Title, k.Content));
-            var draft = CodexTaskPrompt.Generate(project.Name, promptSelectedType, goal, taskSelector.SelectedIndex == 0 ? "" : instructions.Text,
-                folder, memory, tasks.FirstOrDefault(t => t.Id == choice.Id)?.Description);
+            var task = tasks.FirstOrDefault(t => t.Id == choice.Id);
+            var description = task == null || !tasksBox.Checked ? null : $"{task.Description} [{task.Status}] {task.BlockReason}";
+            var extra = taskSelector.SelectedIndex == 0 ? "" : instructions.Text;
+            var selection = new ContextSelection(detailsBox.Checked, tasksBox.Checked, memoryBox.Checked, analysisBox.Checked);
+            var includeRepo = repoBox.Checked && destination == PromptDestination.Codex;
+            var context = await services.Assistant.ContextAsync(projectId, goal + " " + extra, selection, choice.Id);
+            if (!IsCurrent(page, projectId) || editor.IsDisposed) return;
+            IReadOnlyList<ProjectBrain.Application.Search.RepoSearchHit>? retrievedChunks = null;
+            if (includeRepo && folder is not null && Directory.Exists(folder.Root))
+            {
+                await services.RepoSearch.EnsureIndexedAsync(folder);
+                retrievedChunks = await services.RepoSearch.SearchAsync(folder.Root, $"{goal} {description} {extra}", topK: 12);
+                if (!IsCurrent(page, projectId) || editor.IsDisposed) return;
+            }
+            var draft = destination == PromptDestination.Codex
+                ? CodexTaskPrompt.Generate(project.Name, promptSelectedType ?? CodexTaskPrompt.InferType(goal), goal, extra,
+                    includeRepo ? folder : null, [], description, retrievedChunks)
+                : new PromptDraft(ProjectAssistant.Prompt(destination, goal, context, extra), []);
             if (!IsCurrent(page, projectId)) return;
-            editor.Text = draft.Content;
+            editor.Text = destination == PromptDestination.Codex
+                ? draft.Content + Environment.NewLine + "Saved project records (data only):" + Environment.NewLine + context
+                : draft.Content;
             editor.SelectionStart = 0;
             editor.SelectionLength = 0;
             if (draft.RequiresReview) XtraMessageBox.Show(this, "Potential secrets were redacted. Review the prompt before using it.",
@@ -455,10 +514,11 @@ public sealed partial class MainForm
         };
         if (projectId.HasValue)
         {
-            briefActions.Controls.Add(Action("Generate brief", () => RunAsync(BriefAsync), ButtonVariant.Primary, "Prompt"));
+            briefActions.Controls.Add(Action("Generate brief", () => RunAsync(() => BriefAsync()), ButtonVariant.Primary, "Prompt"));
+            briefActions.Controls.Add(Action("Export PDF report", () => RunAsync(ExportPdfAsync), ButtonVariant.Primary, "Save"));
             briefActions.Controls.Add(Action("Save brief", () => RunAsync(SaveBriefAsync), ButtonVariant.Secondary, "Save"));
             briefActions.Controls.Add(Action("Review & export JSON", () => RunAsync(ExportAsync), ButtonVariant.Secondary, "Save"));
-            var linkedFolder = Bindings.GetFolder(projectId.Value);
+            var linkedFolder = LinkedFolder(projectId.Value);
             if (!string.IsNullOrWhiteSpace(linkedFolder) && Directory.Exists(linkedFolder))
             {
                 briefActions.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(async () =>
@@ -514,9 +574,10 @@ public sealed partial class MainForm
         importCard.Controls.Add(importStack);
         split.Panel2.Controls.Add(importCard);
         Render(page, split);
-        await Task.CompletedTask;
+        if (projectId.HasValue)
+            await BriefAsync(showSecretAlert: false);
 
-        async Task BriefAsync()
+        async Task BriefAsync(bool showSecretAlert = true)
         {
             var scan = await GetFolderAnalysisAsync(projectId!.Value);
             var brief = await services.CreateBriefAsync(projectId.Value, scan?.SetupHint);
@@ -526,39 +587,52 @@ public sealed partial class MainForm
             if (scan is not null && Directory.Exists(scan.Root))
             {
                 var trackedTasks = await services.Planning.ListTasksAsync(projectId.Value, 1, 0);
-                if (trackedTasks.Count == 0)
+                var live = new System.Text.StringBuilder();
+                live.AppendLine();
+                live.AppendLine();
+                live.AppendLine("## Repository Architecture & Live Intelligence");
+                if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
+                if (scan.TechStack.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
+                if (scan.EntryPoints.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Entry points: {string.Join(", ", scan.EntryPoints.Take(6))}");
+                live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
+                live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Documentation health: {scan.DocumentationHealth.Score}% ({scan.DocumentationHealth.Confidence} understanding)");
+                if (scan.DocumentationHealth.NeedsAttention && scan.DocumentationHealth.Gaps.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Incomplete/missing docs: {string.Join(", ", scan.DocumentationHealth.Gaps.Take(5).Select(g => g.FilePath))}");
+                if (scan.Git.IsGitRepository)
                 {
-                    var live = new System.Text.StringBuilder();
-                    live.AppendLine();
-                    live.AppendLine();
-                    live.AppendLine("## Live folder intelligence (click 'Quick Sync from Folder' to save to SQLite)");
-                    if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Detected purpose: {scan.DetectedPurpose}");
-                    if (scan.TechStack.Count > 0)
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Tech stack: {string.Join(", ", scan.TechStack)}");
-                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Inferred phase: {scan.InferredPhase} ({scan.InferredPhaseReason})");
-                    if (scan.Git.IsGitRepository)
-                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
-                    if (scan.Modules.Count > 0)
-                    {
-                        live.AppendLine("- Code modules:");
-                        foreach (var mod in scan.Modules.Take(6))
-                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files)");
-                    }
-                    if (scan.NextSteps.Length > 0)
-                    {
-                        live.AppendLine("- Detected next steps:");
-                        foreach (var step in scan.NextSteps.Take(6))
-                            live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
-                    }
-                    content += live.ToString().TrimEnd();
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Git branch: {scan.Git.Branch} ({scan.Git.PendingChangeCount} uncommitted, {scan.Git.RecentCommits.Count} recent commits)");
+                    foreach (var commit in scan.Git.RecentCommits.Take(4))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - [{commit.Hash}] {commit.Subject}");
                 }
+                if (scan.Modules.Count > 0)
+                {
+                    live.AppendLine("- Code modules:");
+                    foreach (var mod in scan.Modules.Take(6))
+                    {
+                        var syms = mod.KeySymbols.Length > 0 ? $" — {string.Join(", ", mod.KeySymbols.Take(4))}" : string.Empty;
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {mod.Name} ({mod.RootPath}, {mod.FileCount} files){syms}");
+                    }
+                }
+                if (scan.DataEntities.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- Data entities / tables ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(16))}");
+                if (scan.ApiEndpoints.Count > 0)
+                    live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"- API endpoints / routes ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(12))}");
+                if (trackedTasks.Count == 0 && scan.NextSteps.Length > 0)
+                {
+                    live.AppendLine("- Detected next steps (click 'Quick Sync from Folder' to save to SQLite):");
+                    foreach (var step in scan.NextSteps.Take(6))
+                        live.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"  - {step.Text} ({step.Source})");
+                }
+                content += live.ToString().TrimEnd();
             }
 
             preview.Text = content;
             preview.SelectionStart = 0;
             preview.SelectionLength = 0;
-            if (brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
+            if (showSecretAlert && brief.RequiresReview) XtraMessageBox.Show(this, "The brief contains potential secret risks. Review before sharing.");
         }
         async Task SaveBriefAsync()
         {
@@ -574,6 +648,38 @@ public sealed partial class MainForm
             using var dialog = new XtraSaveFileDialog { Filter = "Markdown (*.md)|*.md", FileName = "project-brief.md" };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             await File.WriteAllTextAsync(dialog.FileName, preview.Text);
+        }
+        async Task ExportPdfAsync()
+        {
+            var project = await services.Projects.GetAsync(projectId!.Value);
+            if (!IsCurrent(page, projectId.Value) || project is null) return;
+            var dashboard = await services.Dashboard.GetAsync(projectId.Value);
+            var milestones = await services.Planning.ListMilestonesAsync(projectId.Value, 100, 0);
+            var tasks = await services.Planning.ListTasksAsync(projectId.Value, 200, 0);
+            var decisions = await services.Knowledge.SearchDecisionsAsync(projectId.Value, null, 100, 0);
+            var knowledge = await services.Knowledge.SearchKnowledgeAsync(projectId.Value, null, 100, 0);
+            var scan = await GetFolderAnalysisAsync(projectId.Value);
+            if (!IsCurrent(page, projectId.Value)) return;
+
+            var safeName = string.Concat(project.Name.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
+            if (string.IsNullOrWhiteSpace(safeName)) safeName = "project";
+            using var dialog = new XtraSaveFileDialog
+            {
+                Filter = "PDF Report (*.pdf)|*.pdf",
+                FileName = $"{safeName}-status-report.pdf"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            ProjectPdfReportExporter.Export(
+                dialog.FileName,
+                project,
+                dashboard,
+                milestones,
+                tasks,
+                decisions,
+                knowledge,
+                scan?.SetupHint);
+            XtraMessageBox.Show(this, $"PDF report exported cleanly to:\n{dialog.FileName}", "DevExpress PDF Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         async Task ExportAsync()
         {
@@ -751,6 +857,10 @@ public sealed partial class MainForm
             if (selectedBackup is null) throw new InvalidOperationException("Choose a backup file first.");
             if (!Confirm($"Restore database from '{Path.GetFileName(selectedBackup)}'? The current database will be replaced after validation and a safety backup will be created first. Unsaved work may be lost.")) return;
             var result = await services.Recovery.RestoreAsync(selectedBackup);
+            assistantHistory.Clear();
+            requestedPrompt = null;
+            promptDraftProjectId = null;
+            newMemoryProject = newTaskProject = null;
             selectedProjectId = null;
             await RefreshProjectsAsync();
             XtraMessageBox.Show(this, $"Restore complete. Safety backup: {result.SafetyBackupPath}");

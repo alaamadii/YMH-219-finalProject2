@@ -7,9 +7,11 @@ using ProjectBrain.Application.Onboarding;
 using ProjectBrain.Application.Operations;
 using ProjectBrain.Application.Planning;
 using ProjectBrain.Application.Projects;
+using ProjectBrain.Application.Search;
 using ProjectBrain.Infrastructure.AI;
 using ProjectBrain.Infrastructure.Onboarding;
 using ProjectBrain.Infrastructure.Persistence;
+using ProjectBrain.Infrastructure.Search;
 using ProjectBrain.Domain.Knowledge;
 using ProjectBrain.Domain.Planning;
 
@@ -37,11 +39,14 @@ public sealed class DesktopServices : IDisposable
         TagStore = new SqliteKnowledgeTagStore(factory);
         Activity = new SqliteActivityEventStore(factory);
 
+        Setup = projectRepository;
         Projects = new ProjectWorkspaceService(projectRepository, ProjectAggregates);
         Phases = new ProjectDevelopmentPhaseService(PhaseStore);
         Planning = new PlanningWorkspaceService(MilestoneStore, TaskStore, TaskAggregates);
         Knowledge = new KnowledgeWorkspaceService(KnowledgeStore, DecisionStore, EvidenceStore, TagStore);
         Dashboard = new ProjectDashboardService(projectRepository, MilestoneStore, TaskStore, Activity, PhaseStore);
+        Analyzer = new ProjectAnalyzer(Dashboard, Setup, Knowledge);
+        Assistant = new ProjectAssistant(Analyzer, Knowledge);
         Archive = new ProjectContentArchiveService(new SqliteProjectContentArchiveStore(factory));
         OnboardingCodec = new JsonOnboardingPackageCodec();
         OnboardingImport = new SqliteOnboardingImportService(factory);
@@ -49,14 +54,19 @@ public sealed class DesktopServices : IDisposable
         CredentialStore = new WindowsCredentialStore();
         LocalAi = new OllamaPromptEnhancer(localClient);
         ProjectAnalyst = new OllamaProjectAnalyst(localClient);
+        RepoSearch = new LocalRepoSearchIndex(Path.Combine(Path.GetDirectoryName(databasePath) ?? Path.GetTempPath(), "search-index"));
+        RepoAssistant = new OllamaRepoAssistant(localClient, RepoSearch);
         AiEnhancer = new OpenAiPromptEnhancer(httpClient, CredentialStore);
     }
 
     public string DatabasePath { get; }
+    public IProjectSetupStore Setup { get; }
     public ProjectWorkspaceService Projects { get; }
     public ProjectDevelopmentPhaseService Phases { get; }
     public PlanningWorkspaceService Planning { get; }
     public KnowledgeWorkspaceService Knowledge { get; }
+    public ProjectAssistant Assistant { get; }
+    public ProjectAnalyzer Analyzer { get; }
     public ProjectDashboardService Dashboard { get; }
     public ProjectContentArchiveService Archive { get; }
     public IActivityEventStore Activity { get; }
@@ -66,6 +76,8 @@ public sealed class DesktopServices : IDisposable
     public IAiCredentialStore CredentialStore { get; }
     public OllamaPromptEnhancer LocalAi { get; }
     public IProjectIntelligenceAnalyzer ProjectAnalyst { get; }
+    public IRepoSearchIndex RepoSearch { get; }
+    public IRepoAssistant RepoAssistant { get; }
     public IAiPromptEnhancer AiEnhancer { get; }
     public IProjectAggregateStore ProjectAggregates { get; }
     public IProjectDevelopmentPhaseStore PhaseStore { get; }

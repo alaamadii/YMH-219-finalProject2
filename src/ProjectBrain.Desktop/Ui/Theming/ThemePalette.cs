@@ -71,7 +71,7 @@ public sealed record ThemePalette(
         BorderStrong: Color.FromArgb(0x3A, 0x3B, 0x37),
         TextPrimary: Color.FromArgb(0xF0, 0xED, 0xE4),      // --pb-text-strong
         TextSecondary: Color.FromArgb(0xAA, 0xA7, 0x9E),    // --pb-text-secondary
-        TextMuted: Color.FromArgb(0x6F, 0x70, 0x6A),        // --pb-text-muted
+        TextMuted: Color.FromArgb(0xA2, 0xA5, 0xA0),        // --pb-text-muted
         Accent: Color.FromArgb(0xEF, 0x49, 0x3F),           // --pb-accent (#ef493f)
         AccentHover: Color.FromArgb(0xDC, 0x3B, 0x32),
         AccentSoft: Color.FromArgb(0x26, 0x14, 0x12),       // rgba(239,73,63,0.11) on dark
@@ -92,7 +92,7 @@ public sealed record ThemePalette(
         DangerSoft: Color.FromArgb(0x2A, 0x14, 0x13),
         Info: Color.FromArgb(0x38, 0xBD, 0xF8),             // --pb-info
         InfoSoft: Color.FromArgb(0x10, 0x23, 0x2D),
-        NavText: Color.FromArgb(0x6F, 0x70, 0x6A),
+        NavText: Color.FromArgb(0xA2, 0xA5, 0xA0),
         NavTextActive: Color.FromArgb(0xF0, 0xED, 0xE4),
         NavHover: Color.FromArgb(0x15, 0x16, 0x14),
         NavActiveBack: Color.FromArgb(0x15, 0x16, 0x14),
@@ -116,7 +116,7 @@ public sealed record ThemePalette(
         BorderStrong: Color.FromArgb(0xB8, 0xC6, 0xD8),
         TextPrimary: Color.FromArgb(0x0F, 0x17, 0x2A),      // --pb-text-strong
         TextSecondary: Color.FromArgb(0x47, 0x55, 0x69),    // --pb-text-secondary
-        TextMuted: Color.FromArgb(0x64, 0x74, 0x8B),        // --pb-text-muted
+        TextMuted: Color.FromArgb(0x50, 0x60, 0x74),        // --pb-text-muted
         Accent: Color.FromArgb(0xEF, 0x49, 0x3F),           // --pb-accent
         AccentHover: Color.FromArgb(0xD6, 0x39, 0x30),
         AccentSoft: Color.FromArgb(0xFD, 0xEC, 0xEB),
@@ -137,7 +137,7 @@ public sealed record ThemePalette(
         DangerSoft: Color.FromArgb(0xFE, 0xF2, 0xF2),
         Info: Color.FromArgb(0x03, 0x69, 0xA1),
         InfoSoft: Color.FromArgb(0xF0, 0xF9, 0xFF),
-        NavText: Color.FromArgb(0x64, 0x74, 0x8B),
+        NavText: Color.FromArgb(0x50, 0x60, 0x74),
         NavTextActive: Color.FromArgb(0x0F, 0x17, 0x2A),
         NavHover: Color.FromArgb(0xEE, 0xF3, 0xF9),
         NavActiveBack: Color.FromArgb(0xFF, 0xFF, 0xFF),

@@ -6,17 +6,23 @@ using ProjectBrain.Domain.Projects;
 namespace ProjectBrain.Infrastructure.Persistence;
 
 /// <summary>Short-lived context per operation. No tracking escapes Infrastructure.</summary>
-public sealed class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbContext> factory) : IProjectRepository
+public sealed partial class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbContext> factory) : IProjectRepository, IProjectSetupStore
 {
     public async Task AddAsync(SoftwareProject project, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(project);
+        await InsertAsync(project, ProjectDevelopmentPhase.Unknown, null, cancellationToken);
+    }
+
+    private async Task InsertAsync(SoftwareProject project, ProjectDevelopmentPhase phase, string? json, CancellationToken cancellationToken)
+    {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         db.Projects.Add(new ProjectRow
         {
             Id = project.Id,
             Name = project.Name,
             Description = project.Description,
+            SetupJson = json,
             Lifecycle = (int)project.Lifecycle,
             CreatedAtUtc = project.CreatedAtUtc,
             UpdatedAtUtc = project.UpdatedAtUtc
@@ -24,7 +30,7 @@ public sealed class SqliteProjectRepository(IDbContextFactory<ProjectBrainDbCont
         db.ProjectDevelopmentPhases.Add(new ProjectDevelopmentPhaseRow
         {
             ProjectId = project.Id,
-            Phase = (int)ProjectDevelopmentPhase.Unknown,
+            Phase = (int)phase,
             UpdatedAtUtc = project.UpdatedAtUtc
         });
         db.ActivityEvents.Add(SqliteActivityEventStore.Row(

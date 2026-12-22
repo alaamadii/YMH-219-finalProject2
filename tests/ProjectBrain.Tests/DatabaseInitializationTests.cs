@@ -22,13 +22,13 @@ public sealed class DatabaseInitializationTests
             await using (var db = new ProjectBrainDbContext(LocalDatabase.Options(path)))
             {
                 Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-                Assert.Equal(8, (await db.Database.GetAppliedMigrationsAsync()).Count());
+                Assert.Equal(11, (await db.Database.GetAppliedMigrationsAsync()).Count());
                 Assert.False(db.Database.HasPendingModelChanges());
                 Assert.True(await db.Database.CanConnectAsync());
             }
             await LocalDatabase.InitializeAsync(path);
             await using var reopened = new ProjectBrainDbContext(LocalDatabase.Options(path));
-            Assert.Equal(8, (await reopened.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(11, (await reopened.Database.GetAppliedMigrationsAsync()).Count());
             await reopened.Database.OpenConnectionAsync();
             await using var journal = reopened.Database.GetDbConnection().CreateCommand();
             journal.CommandText = "PRAGMA journal_mode";
@@ -58,7 +58,7 @@ public sealed class DatabaseInitializationTests
         {
             await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => LocalDatabase.InitializeAsync(path)));
             await using var db = new ProjectBrainDbContext(LocalDatabase.Options(path));
-            Assert.Equal(8, (await db.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(11, (await db.Database.GetAppliedMigrationsAsync()).Count());
             Assert.True(await db.Database.CanConnectAsync());
         }
         finally
@@ -182,7 +182,7 @@ public sealed class DatabaseInitializationTests
             Assert.Equal("Rationale", decision.Rationale);
             Assert.Equal(1, decision.Revision);
             Assert.Null(decision.ArchivedAtUtcTicks);
-            Assert.Equal(8, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(11, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
             var phase = await upgraded.ProjectDevelopmentPhases.AsNoTracking()
                 .SingleAsync(item => item.ProjectId == projectId);
             Assert.Equal(0, phase.Phase);
@@ -229,9 +229,13 @@ public sealed class DatabaseInitializationTests
             await LocalDatabase.InitializeAsync(path);
 
             await using var upgraded = new ProjectBrainDbContext(LocalDatabase.Options(path));
-            Assert.Equal(8, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
+            Assert.Equal(11, (await upgraded.Database.GetAppliedMigrationsAsync()).Count());
             var project = await upgraded.Projects.AsNoTracking().SingleAsync(item => item.Id == projectId);
             Assert.Equal("Existing six-migration project", project.Name);
+            Assert.Null(project.SetupJson);
+            var setup = await new SqliteProjectRepository(new ProjectBrainContextFactory(path)).LoadSetupAsync(projectId);
+            Assert.Equal("Preserve", setup.Value.Description);
+            Assert.Equal(new ProjectBrain.Application.Projects.ProjectDetails(), setup.Value.Details);
             var phase = await upgraded.ProjectDevelopmentPhases.AsNoTracking()
                 .SingleAsync(item => item.ProjectId == projectId);
             Assert.Equal(0, phase.Phase);

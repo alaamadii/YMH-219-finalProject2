@@ -9,7 +9,9 @@ public sealed record GitWorkspaceSnapshot(
     string? Branch,
     IReadOnlyList<GitCommitInfo> RecentCommits,
     IReadOnlyList<string> ModifiedFiles,
-    IReadOnlyList<string> UntrackedFiles)
+    IReadOnlyList<string> UntrackedFiles,
+    string DiffSummary = "",
+    string LastCommitSummary = "")
 {
     public static GitWorkspaceSnapshot None { get; } = new(false, null, [], [], []);
     public int PendingChangeCount => ModifiedFiles.Count + UntrackedFiles.Count;
@@ -70,7 +72,31 @@ public static class GitWorkspaceInspector
             }
         }
 
-        return new GitWorkspaceSnapshot(true, branch, commits, modified, untracked);
+        var diffSummary = string.Empty;
+        if (modified.Count > 0)
+        {
+            var stat = RunGit(rootPath, "diff", "--stat", "--no-color") ?? string.Empty;
+            var hunks = RunGit(rootPath, "diff", "--unified=0", "--no-color") ?? string.Empty;
+            var compactLines = hunks.Split('\n')
+                .Select(l => l.TrimEnd('\r'))
+                .Where(l => l.StartsWith("diff --git ", StringComparison.Ordinal) ||
+                            l.StartsWith("@@ ", StringComparison.Ordinal) ||
+                            (l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal)) ||
+                            (l.StartsWith('-') && !l.StartsWith("---", StringComparison.Ordinal)))
+                .Take(32);
+            var combined = $"{stat.Trim()}\n{string.Join('\n', compactLines)}".Trim();
+            diffSummary = combined.Length <= 1800 ? combined : combined[..1800];
+        }
+
+        var lastCommitSummary = string.Empty;
+        if (commits.Count > 0)
+        {
+            var showStat = RunGit(rootPath, "show", "--stat", "--oneline", "--no-color", "-n", "1") ?? string.Empty;
+            var lines = showStat.Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(8);
+            lastCommitSummary = string.Join('\n', lines).Trim();
+        }
+
+        return new GitWorkspaceSnapshot(true, branch, commits, modified, untracked, diffSummary, lastCommitSummary);
     }
 
     private static bool HasGitMetadataInHierarchy(string rootPath)

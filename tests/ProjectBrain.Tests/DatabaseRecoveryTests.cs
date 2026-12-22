@@ -158,7 +158,7 @@ public sealed class DatabaseRecoveryTests
             {
                 await using var db = new ProjectBrainDbContext(LocalDatabase.Options(path));
                 Assert.True(await db.Database.CanConnectAsync());
-                Assert.Equal(8, (await db.Database.GetAppliedMigrationsAsync()).Count());
+                Assert.Equal(11, (await db.Database.GetAppliedMigrationsAsync()).Count());
             }
         }
         finally
@@ -382,6 +382,33 @@ public sealed class DatabaseRecoveryTests
         {
             Cleanup(root);
         }
+    }
+
+    [Fact]
+    public async Task Restore_RejectsOpenWindowsFileAndCanRetryAfterRelease()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = CreateTemporaryDirectory();
+        var path = Path.Combine(root, "projectbrain.db");
+        var backup = Path.Combine(root, "copy.bak");
+        try
+        {
+            await LocalDatabase.InitializeAsync(path);
+            var recovery = new LocalDatabaseRecoveryService(path);
+            await recovery.CreateBackupAsync(backup);
+            var factory = new ProjectBrainContextFactory(path);
+            var item = SoftwareProject.Create("Unbacked change", now: T0);
+            await new SqliteProjectRepository(factory).AddAsync(item);
+            await using (var other = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                var error = await Assert.ThrowsAsync<IOException>(() => recovery.RestoreAsync(backup));
+                Assert.Contains("close", error.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.NotNull(await new ProjectAggregateStore(factory).LoadAsync(item.Id));
+            }
+            await recovery.RestoreAsync(backup);
+            Assert.Null(await new ProjectAggregateStore(factory).LoadAsync(item.Id));
+        }
+        finally { Cleanup(root); }
     }
 
     private static string CreateTemporaryDirectory()

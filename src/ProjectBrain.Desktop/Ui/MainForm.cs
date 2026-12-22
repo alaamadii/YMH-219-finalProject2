@@ -31,7 +31,7 @@ public sealed partial class MainForm : XtraForm
     private readonly BarStaticItem privacyBadgeItem;
     private readonly Dictionary<string, XtraTabPage> pages = new();
     private readonly Dictionary<string, DevExpressNavButton> navigationButtons = new();
-    private readonly FlowLayoutPanel navBar = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoScroll = false, Padding = new Padding(14, 2, 14, 0) };
+    private readonly FlowLayoutPanel navBar = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(6, 0, 0, 0) };
     private readonly LabelControl breadcrumb = new() { AutoSizeMode = LabelAutoSizeMode.None };
     private readonly LabelControl pageHeading = new();
     private readonly LabelControl pageSubtitle = new();
@@ -39,7 +39,9 @@ public sealed partial class MainForm : XtraForm
     private readonly PanelControl navBarHost;
     private readonly PanelControl pageBanner;
     private readonly TableLayoutPanel explorerSidebar;
+    private readonly Panel explorerHeader;
     private readonly AccordionControl sidebarProjectsAccordion;
+    private readonly DevExpressButton topSidebarToggleButton;
     private readonly LabelControl sidebarProjectsCount;
     private readonly LabelControl sidebarObserverStatus;
     private readonly TableLayoutPanel bodyGrid;
@@ -68,10 +70,12 @@ public sealed partial class MainForm : XtraForm
     {
         this.services = services ?? throw new ArgumentNullException(nameof(services));
         UiTheme.InitializeDevExpress();
+        UiTheme.SetTheme(ReadTheme());
 
         Text = "Project Brain Lite";
         MinimumSize = new Size(980, 660);
-        Size = new Size(1440, 900);
+        var screen = Screen.FromControl(this).WorkingArea;
+        Size = new Size(Math.Min(1440, screen.Width), Math.Min(900, screen.Height));
         StartPosition = FormStartPosition.CenterScreen;
         Font = UiTheme.Body();
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -79,6 +83,7 @@ public sealed partial class MainForm : XtraForm
         BackColor = UiTheme.Canvas;
         Icon = UiTheme.AppIcon();
 
+        Shown += (_, _) => UiTheme.FitWindow(this);
         HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(this);
 
         // =====================================================================
@@ -186,10 +191,22 @@ public sealed partial class MainForm : XtraForm
 
         projectSelector = UiTheme.ComboBox("Current project", dropDownWidth: 240);
         projectSelector.AccessibleDescription = "Choose the project to show in the workspace";
-        projectSelector.Width = 176;
+        projectSelector.Width = 218;
+        projectSelector.ToolTip = "Switch active project (Ctrl+L)";
         projectSelector.Height = 34;
         projectSelector.Margin = new Padding(0, 1, 8, 0);
 
+        topSidebarToggleButton = UiTheme.Button("", ButtonVariant.Secondary, "Sidebar", compact: true);
+        topSidebarToggleButton.AutoSize = false;
+        topSidebarToggleButton.Padding = Padding.Empty;
+        topSidebarToggleButton.MinimumSize = new Size(34, 34);
+        topSidebarToggleButton.Size = new Size(34, 34);
+        topSidebarToggleButton.Margin = new Padding(0, 1, 8, 0);
+        topSidebarToggleButton.ToolTip = "Toggle navigation (Ctrl+B)";
+        topSidebarToggleButton.AccessibleName = "Show or hide projects sidebar";
+        topSidebarToggleButton.Click += (_, _) => ToggleExplorerSidebar();
+
+        leftCluster.Controls.Add(topSidebarToggleButton);
         leftCluster.Controls.Add(brandLogo);
         leftCluster.Controls.Add(brandTitleLabel);
         leftCluster.Controls.Add(projectSelector);
@@ -227,7 +244,7 @@ public sealed partial class MainForm : XtraForm
         quickNewTaskButton.MinimumSize = new Size(102, 34);
         quickNewTaskButton.Margin = new Padding(0, 1, 0, 0);
         quickNewTaskButton.AccessibleName = "Create or view tasks";
-        quickNewTaskButton.Click += (_, _) => SelectPage("Tasks & milestones");
+        quickNewTaskButton.Click += async (_, _) => await StartTaskAsync();
 
         themeToggleButton = UiTheme.Button("", ButtonVariant.Secondary, UiTheme.Mode == ThemeMode.Dark ? "Sun" : "Moon", compact: true);
         themeToggleButton.AutoSize = false;
@@ -253,15 +270,10 @@ public sealed partial class MainForm : XtraForm
         // 2. WORKSPACE NAV BAR (44px — DevExpress SimpleButton horizontal uppercase tabs)
         // =====================================================================
         navBarHost = CreateFlatPanel(UiTheme.Header, Padding.Empty);
-        navBarHost.Dock = DockStyle.Top;
-        navBarHost.Height = 44;
-        navBarHost.Paint += (_, e) =>
-        {
-            using var pen = new Pen(UiTheme.Border, 1f);
-            e.Graphics.DrawLine(pen, 0, navBarHost.Height - 1, navBarHost.Width, navBarHost.Height - 1);
-        };
-        navBar.BackColor = UiTheme.Header;
+        navBarHost.Dock = DockStyle.Fill;
+        navBarHost.Margin = Padding.Empty;
         navBarHost.Controls.Add(navBar);
+        navBar.Resize += (_, _) => SizeNavigation();
 
         // =====================================================================
         // 3. COLLAPSIBLE LEFT PROJECT EXPLORER SIDEBAR (236px — DevExpress AccordionControl)
@@ -282,29 +294,24 @@ public sealed partial class MainForm : XtraForm
         };
         explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+        explorerSidebar.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
 
-        var explorerHeader = new TableLayoutPanel
+        explorerHeader = new Panel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 1,
             BackColor = UiTheme.Rail,
             Padding = new Padding(12, 6, 6, 6),
             Margin = Padding.Empty
         };
-        explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        explorerHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
         explorerHeader.Paint += (_, e) =>
         {
             using var pen = new Pen(UiTheme.Border, 1f);
-            e.Graphics.DrawLine(pen, 10, explorerHeader.Height - 1, explorerHeader.Width - 10, explorerHeader.Height - 1);
+            e.Graphics.DrawLine(pen, 8, explorerHeader.Height - 1, explorerHeader.Width - 8, explorerHeader.Height - 1);
         };
 
         sidebarExplorerTitle = new LabelControl
         {
-            Text = "PROJECTS",
+            Text = "NAVIGATION",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
@@ -318,24 +325,33 @@ public sealed partial class MainForm : XtraForm
         sidebarProjectsCount = new LabelControl
         {
             Text = "0",
-            Padding = new Padding(0, 6, 6, 0)
+            Dock = DockStyle.Right,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Width = 28
         };
         sidebarProjectsCount.Appearance.ForeColor = UiTheme.TextMuted;
         sidebarProjectsCount.Appearance.Font = UiTheme.Mono(8f, FontStyle.Regular);
+        sidebarProjectsCount.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        sidebarProjectsCount.Appearance.TextOptions.VAlignment = VertAlignment.Center;
         sidebarProjectsCount.Appearance.Options.UseForeColor = true;
         sidebarProjectsCount.Appearance.Options.UseFont = true;
+        sidebarProjectsCount.Appearance.Options.UseTextOptions = true;
 
-        sidebarToggleButton = UiTheme.Button("«", ButtonVariant.Ghost, compact: true);
+        sidebarToggleButton = UiTheme.Button("", ButtonVariant.Ghost, "ChevronLeft", compact: true);
         sidebarToggleButton.AutoSize = false;
-        sidebarToggleButton.MinimumSize = new Size(26, 26);
-        sidebarToggleButton.Size = new Size(26, 26);
-        sidebarToggleButton.Margin = new Padding(0, 2, 0, 0);
+        sidebarToggleButton.Padding = Padding.Empty;
+        sidebarToggleButton.Dock = DockStyle.Right;
+        sidebarToggleButton.MinimumSize = new Size(30, 28);
+        sidebarToggleButton.Width = 34;
+        sidebarToggleButton.Margin = Padding.Empty;
+        sidebarToggleButton.ToolTip = "Collapse project explorer sidebar";
         sidebarToggleButton.AccessibleName = "Toggle project explorer sidebar";
         sidebarToggleButton.Click += (_, _) => ToggleExplorerSidebar();
 
-        explorerHeader.Controls.Add(sidebarExplorerTitle, 0, 0);
-        explorerHeader.Controls.Add(sidebarProjectsCount, 1, 0);
-        explorerHeader.Controls.Add(sidebarToggleButton, 2, 0);
+        // WinForms dock order: Fill first, then Right controls in reverse visual order
+        explorerHeader.Controls.Add(sidebarExplorerTitle);
+        explorerHeader.Controls.Add(sidebarProjectsCount);
+        explorerHeader.Controls.Add(sidebarToggleButton);
         explorerSidebar.Controls.Add(explorerHeader, 0, 0);
 
         sidebarProjectsAccordion = new AccordionControl
@@ -358,7 +374,7 @@ public sealed partial class MainForm : XtraForm
                 if (match is not null) projectSelector.SelectedItem = match;
             }
         };
-        explorerSidebar.Controls.Add(sidebarProjectsAccordion, 0, 1);
+        explorerSidebar.Controls.Add(navBarHost, 0, 1);
 
         var observerWrap = CreateFlatPanel(UiTheme.Rail, new Padding(10, 6, 10, 12));
         observerWrap.Dock = DockStyle.Fill;
@@ -483,15 +499,32 @@ public sealed partial class MainForm : XtraForm
             await RunAsync(RefreshCurrentPageAsync);
         };
 
+        // Keep the workspace as the startup tab while ordering the navigation independently.
         AddPage("Workspace");
-        AddPage("Prompt generator");
+        navBar.Controls.Clear();
+        Group("Overview");
         AddPage("Dashboard");
         AddPage("Projects");
+        navBar.Controls.Add(navigationButtons["Workspace"]);
+        Group("Planning");
         AddPage("Tasks & milestones");
+        PlanningLink("Kanban", "Board");
+        PlanningLink("Milestones", "Milestone");
+        Group("Knowledge");
         AddPage("Knowledge & decisions");
         AddPage("Evidence & timeline");
+        Group("Intelligence");
+        AddPage("Project Analyzer");
+        AddPage("AI Assistant");
+        AddPage("Prompt generator");
+        Group("System");
         AddPage("Onboarding");
         AddPage("Backup & settings");
+        Group("Projects");
+        sidebarProjectsAccordion.Dock = DockStyle.None;
+        sidebarProjectsAccordion.Height = 170;
+        navBar.Controls.Add(sidebarProjectsAccordion);
+        SizeNavigation();
         tabs.SelectedPageChanged += async (_, _) =>
         {
             UpdateChrome();
@@ -519,7 +552,6 @@ public sealed partial class MainForm : XtraForm
         bodyGrid.Controls.Add(workspace, 1, 0);
 
         Controls.Add(bodyGrid);
-        Controls.Add(navBarHost);
         Controls.Add(topBar);
 
         ApplyStatusBarTheme();
@@ -592,12 +624,34 @@ public sealed partial class MainForm : XtraForm
     private void ToggleExplorerSidebar()
     {
         sidebarCollapsed = !sidebarCollapsed;
-        bodyGrid.ColumnStyles[0].Width = sidebarCollapsed ? 46 : 236;
-        sidebarExplorerTitle.Visible = !sidebarCollapsed;
-        sidebarProjectsCount.Visible = !sidebarCollapsed;
-        sidebarProjectsAccordion.Visible = !sidebarCollapsed;
-        observerCard.Visible = !sidebarCollapsed;
-        sidebarToggleButton.Text = sidebarCollapsed ? "»" : "«";
+        bodyGrid.SuspendLayout();
+        explorerHeader.SuspendLayout();
+        try
+        {
+            bodyGrid.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(sidebarCollapsed ? 68 : 236));
+            explorerHeader.Padding = sidebarCollapsed ? new Padding(5, 6, 5, 6) : new Padding(12, 6, 6, 6);
+            sidebarExplorerTitle.Visible = !sidebarCollapsed;
+            sidebarProjectsCount.Visible = !sidebarCollapsed;
+            sidebarProjectsAccordion.Visible = !sidebarCollapsed;
+            foreach (var header in navBar.Controls.OfType<LabelControl>()) header.Visible = !sidebarCollapsed;
+            explorerSidebar.RowStyles[2].Height = sidebarCollapsed ? 0 : LogicalToDeviceUnits(82);
+            SizeNavigation();
+            observerCard.Visible = !sidebarCollapsed;
+
+            sidebarToggleButton.Dock = sidebarCollapsed ? DockStyle.Fill : DockStyle.Right;
+            if (!sidebarCollapsed) sidebarToggleButton.Width = 34;
+            sidebarToggleButton.IconName = sidebarCollapsed ? "ChevronRight" : "ChevronLeft";
+            sidebarToggleButton.Variant = sidebarCollapsed ? ButtonVariant.Secondary : ButtonVariant.Ghost;
+            sidebarToggleButton.ToolTip = sidebarCollapsed ? "Expand project explorer sidebar" : "Collapse project explorer sidebar";
+            sidebarToggleButton.RefreshTheme();
+            sidebarToggleButton.BringToFront();
+        }
+        finally
+        {
+            explorerHeader.ResumeLayout(true);
+            bodyGrid.ResumeLayout(true);
+            bodyGrid.PerformLayout();
+        }
     }
 
     private void RenderSidebarProjects()
@@ -656,10 +710,35 @@ public sealed partial class MainForm : XtraForm
         }
     }
 
+    private ThemeMode ReadTheme()
+    {
+        try
+        {
+            var file = Path.Combine(PreferencesDirectory, "theme");
+            if (File.Exists(file) && File.ReadAllText(file).Trim() == nameof(ThemeMode.Light))
+                return ThemeMode.Light;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A missing or unreadable preference must not block startup.
+        }
+        return ThemeMode.Dark;
+    }
+
     private async Task ToggleThemeAsync()
     {
-        UiTheme.ToggleTheme();
+        var mode = UiTheme.ToggleTheme();
         ApplyShellTheme();
+        try
+        {
+            Directory.CreateDirectory(PreferencesDirectory);
+            File.WriteAllText(Path.Combine(PreferencesDirectory, "theme"), mode.ToString());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            XtraMessageBox.Show(this, "Theme changed for this session. Check write access to the preferences folder.",
+                "Could not save theme", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
         await RefreshCurrentPageAsync();
     }
 
@@ -710,6 +789,8 @@ public sealed partial class MainForm : XtraForm
         navBarHost.Appearance.BackColor = p.Header;
         navBarHost.BackColor = p.Header;
         navBar.BackColor = p.Header;
+        foreach (var header in navBar.Controls.OfType<LabelControl>())
+            header.Appearance.ForeColor = p.TextSecondary;
 
         explorerSidebar.BackColor = p.Rail;
         foreach (Control c in explorerSidebar.Controls)
@@ -739,6 +820,7 @@ public sealed partial class MainForm : XtraForm
         DevExpressUiControlFactory.ApplyComboTheme(projectSelector, p);
         refreshButton.RefreshTheme();
         quickNewTaskButton.RefreshTheme();
+        topSidebarToggleButton.RefreshTheme();
         sidebarToggleButton.RefreshTheme();
         themeToggleButton.IconName = p.Mode == ThemeMode.Dark ? "Sun" : "Moon";
         themeToggleButton.RefreshTheme();
@@ -753,9 +835,64 @@ public sealed partial class MainForm : XtraForm
 
         RenderSidebarProjects();
         topBar.Invalidate(true);
+        SizeNavigation();
         navBarHost.Invalidate(true);
         explorerSidebar.Invalidate(true);
         UpdateChrome();
+    }
+
+    private bool milestoneFocus;
+
+    private void Group(string title)
+    {
+        var caption = new LabelControl
+        {
+            Text = title.ToUpperInvariant(),
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Height = LogicalToDeviceUnits(22),
+            Margin = new Padding(10, 3, 0, 0)
+        };
+        caption.Appearance.Font = UiTheme.Caption(8f, FontStyle.Bold);
+        caption.Appearance.ForeColor = UiTheme.Muted;
+        navBar.Controls.Add(caption);
+    }
+
+    private void SizeNavigation()
+    {
+        var width = Math.Max(30, navBar.Width - navBar.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 4);
+        foreach (Control child in navBar.Controls)
+        {
+            child.Width = Math.Max(24, width - child.Margin.Horizontal);
+            if (child is DevExpressNavButton button)
+                button.Height = LogicalToDeviceUnits(sidebarCollapsed ? 32 : 31);
+        }
+    }
+
+    private void PlanningLink(string title, string icon)
+    {
+        var button = UiTheme.Controls.CreateNavigationButton(title, icon, $"Show {title}");
+        button.ToolTip = title;
+        button.Click += async (_, _) => await OpenPlanningAsync(title);
+        navigationButtons.Add(title, button);
+        navBar.Controls.Add(button);
+    }
+
+    private async Task OpenPlanningAsync(string view)
+    {
+        planningList = view == "Tasks";
+        milestoneFocus = view == "Milestones";
+        if (tabs.SelectedTabPage != Page("Tasks & milestones")) SelectPage("Tasks & milestones");
+        else await RunAsync(ShowPlanningAsync);
+        UpdateChrome();
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == (Keys.Control | Keys.B)) ToggleExplorerSidebar();
+        else if (keyData == (Keys.Control | Keys.L)) { projectSelector.Focus(); projectSelector.ShowPopup(); }
+        else if (keyData == Keys.F5) refreshButton.PerformClick();
+        else return base.ProcessCmdKey(ref msg, keyData);
+        return true;
     }
 
     private void AddPage(string name)
@@ -773,18 +910,22 @@ public sealed partial class MainForm : XtraForm
 
         var label = name switch
         {
-            "Dashboard" => "Overview",
+            "Dashboard" => "Dashboard",
             "Workspace" => "Workspace",
-            "Tasks & milestones" => "Board",
-            "Knowledge & decisions" => "Memory",
+            "Tasks & milestones" => "Tasks",
+            "Onboarding" => "Reports",
+            "Project Analyzer" => "Analyzer",
+            "Knowledge & decisions" => "Memory Center",
             "Evidence & timeline" => "Timeline",
-            "Prompt generator" => "AI Prompts",
+            "Prompt generator" => "Prompt Generator",
             "Backup & settings" => "Settings",
             _ => name
         };
 
         var button = UiTheme.Controls.CreateNavigationButton(label, NavigationIcon(name), $"Open {label}");
-        button.Click += (_, _) => tabs.SelectedTabPage = page;
+        button.ToolTip = name == "Onboarding" ? "Reports, onboarding and export" : label;
+        if (name == "Tasks & milestones") button.Click += async (_, _) => await OpenPlanningAsync("Tasks");
+        else button.Click += (_, _) => tabs.SelectedTabPage = page;
         navigationButtons.Add(name, button);
         navBar.Controls.Add(button);
     }
@@ -793,10 +934,12 @@ public sealed partial class MainForm : XtraForm
     {
         "Workspace" => "Workspace",
         "Dashboard" => "Overview",
+        "Project Analyzer" => "Overview",
         "Projects" => "Projects",
         "Tasks & milestones" => "Tasks",
         "Knowledge & decisions" => "Knowledge",
         "Evidence & timeline" => "Evidence",
+        "AI Assistant" => "Ollama",
         "Prompt generator" => "Prompt",
         "Onboarding" => "Onboarding",
         "Backup & settings" => "Settings",
@@ -806,14 +949,16 @@ public sealed partial class MainForm : XtraForm
     private void UpdateChrome()
     {
         var name = tabs.SelectedTabPage?.Text ?? "Dashboard";
+        var active = name == "Tasks & milestones" ? milestoneFocus ? "Milestones" : planningList ? name : "Kanban" : name;
         var project = (projectSelector.SelectedItem as ProjectChoice)?.Name ?? "Workspace";
-        breadcrumb.Text = $"{project.ToUpperInvariant()}   /   {navigationButtons[name].Text.ToUpperInvariant()}";
+        breadcrumb.Text = $"{project.ToUpperInvariant()}   /   {navigationButtons[active].Text.ToUpperInvariant()}";
         pageHeading.Text = name switch
         {
             "Dashboard" => "Project Overview",
             "Workspace" => "Context Center",
-            "Tasks & milestones" => "Tasks & Milestones",
-            "Knowledge & decisions" => "Memory & Decisions",
+            "Tasks & milestones" => milestoneFocus ? "Milestones" : planningList ? "Task list" : "Kanban",
+            "Onboarding" => "Reports & onboarding",
+            "Knowledge & decisions" => "Memory Center",
             "Evidence & timeline" => "Evidence & Timeline",
             "Prompt generator" => "AI Prompt Workspace",
             "Backup & settings" => "Backup & Settings",
@@ -821,12 +966,14 @@ public sealed partial class MainForm : XtraForm
         };
         pageSubtitle.Text = name switch
         {
-            "Workspace" => "Open a folder, review the next task and pick up where you left off.",
-            "Dashboard" => selectedProjectId is null ? "Start a new project or import an existing workspace." : "Live read model of progress, blockers, focus queue and recent activity.",
+            "Workspace" => "Manage your project, review tasks and resume work.",
+            "Project Analyzer" => "Offline health, risks and next actions from saved project records.",
+            "Dashboard" => selectedProjectId is null ? "Start a new project or import an existing workspace." : "Progress, upcoming deadlines and next actions.",
             "Projects" => "Create, search and manage your local SQLite project workspaces.",
             "Tasks & milestones" => "Plan milestones, move tasks across columns and explicitly verify completed work.",
             "Knowledge & decisions" => "Keep architectural notes, saved conversations and technical decisions together.",
             "Evidence & timeline" => "Inspect linked references and the chronological project activity stream.",
+            "AI Assistant" => "Ask about saved project records. Review suggestions before saving.",
             "Prompt generator" => "Build a redacted local prompt draft and refine with Ollama or consented OpenAI.",
             "Onboarding" => "Generate a project brief, export context or safely import a workspace.",
             "Backup & settings" => "Protect local SQLite data and manage encrypted optional API credentials.",
@@ -834,7 +981,8 @@ public sealed partial class MainForm : XtraForm
         };
 
         foreach (var pair in navigationButtons)
-            pair.Value.Active = pair.Key == name;
+            pair.Value.Active = pair.Key == active;
+        if (navBar.Visible) navBar.ScrollControlIntoView(navigationButtons[active]);
     }
 
     private Guid RequireProject() => selectedProjectId ?? throw new InvalidOperationException("Select or create a project first.");
@@ -926,11 +1074,13 @@ public sealed partial class MainForm : XtraForm
         switch (tabs.SelectedTabPage.Text)
         {
             case "Workspace": await ShowWorkspaceAsync(); break;
+            case "Project Analyzer": await ShowAnalyzerAsync(); break;
             case "Dashboard": await ShowDashboardAsync(); break;
             case "Projects": await ShowProjectsAsync(); break;
             case "Tasks & milestones": await ShowPlanningAsync(); break;
             case "Knowledge & decisions": await ShowKnowledgeAsync(); break;
             case "Evidence & timeline": await ShowEvidenceAsync(); break;
+            case "AI Assistant": await ShowAssistantAsync(); break;
             case "Prompt generator": await ShowPromptsAsync(); break;
             case "Onboarding": await ShowOnboardingAsync(); break;
             case "Backup & settings": await ShowSettingsAsync(); break;
@@ -979,7 +1129,7 @@ public sealed partial class MainForm : XtraForm
         MinimumSize = new Size(0, 42),
         WrapContents = true,
         FlowDirection = FlowDirection.LeftToRight,
-        Padding = new Padding(0, 2, 0, 8),
+        Padding = new Padding(0, 2, 0, 3),
         BackColor = UiTheme.Canvas,
         AccessibleName = "Page actions and filters"
     };
@@ -989,6 +1139,7 @@ public sealed partial class MainForm : XtraForm
         var resolved = variant ?? UiTheme.InferVariant(text);
         var button = UiTheme.Button(text, resolved, icon);
         button.AccessibleName = text;
+        button.ToolTip = text;
         button.Click += async (_, _) => await handler();
         return button;
     }
@@ -1096,10 +1247,10 @@ public sealed partial class MainForm : XtraForm
 
         var titleLbl = new LabelControl
         {
-            Text = "Open your project folder",
+            Text = "Create your first project",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None,
-            AccessibleName = "Open your project folder"
+            AccessibleName = "Create your first project"
         };
         titleLbl.Appearance.ForeColor = p.TextPrimary;
         titleLbl.Appearance.Font = UiTheme.Heading(19);
@@ -1112,7 +1263,7 @@ public sealed partial class MainForm : XtraForm
 
         var subLbl = new LabelControl
         {
-            Text = "Choose a repository folder to scan docs, track milestones, and prepare local AI handoff prompts.",
+            Text = "Save projects and tasks locally. Link a folder or use AI when needed.",
             Dock = DockStyle.Fill,
             AutoSizeMode = LabelAutoSizeMode.None
         };
@@ -1148,26 +1299,32 @@ public sealed partial class MainForm : XtraForm
 
         var actions = new FlowLayoutPanel
         {
+            AutoScroll = true,
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
             BackColor = p.Surface
         };
-        var create = UiTheme.Button("Open project folder", ButtonVariant.Primary, "Open");
+        var create = UiTheme.Button("Create project", ButtonVariant.Primary, "Add");
         create.AutoSize = false;
-        create.Size = new Size(216, 42);
-        create.Click += async (_, _) => await RunAsync(OpenWorkspaceFolderAsync);
+        create.Size = new Size(164, 42);
+        create.Click += async (_, _) => await RunAsync(CreateProjectAsync);
+        var folder = UiTheme.Button("Open project folder", ButtonVariant.Secondary, "Open");
+        folder.AutoSize = false;
+        folder.Size = new Size(190, 42);
+        folder.Click += async (_, _) => await RunAsync(OpenWorkspaceFolderAsync);
 
         var import = UiTheme.Button("Import a project", ButtonVariant.Secondary, "Import");
         import.AutoSize = false;
-        import.Size = new Size(192, 42);
+        import.Size = new Size(164, 42);
         import.Click += (_, _) => tabs.SelectedTabPage = Page("Onboarding");
 
         actions.Controls.Add(create);
+        actions.Controls.Add(folder);
         actions.Controls.Add(import);
         actions.SizeChanged += (_, _) =>
         {
-            var groupWidth = create.Width + import.Width + create.Margin.Horizontal + import.Margin.Horizontal;
+            var groupWidth = create.Width + folder.Width + folder.Margin.Horizontal + import.Width + create.Margin.Horizontal + import.Margin.Horizontal;
             actions.Padding = new Padding(Math.Max(0, (actions.ClientSize.Width - groupWidth) / 2), 12, 0, 0);
         };
         content.Controls.Add(actions, 0, 4);

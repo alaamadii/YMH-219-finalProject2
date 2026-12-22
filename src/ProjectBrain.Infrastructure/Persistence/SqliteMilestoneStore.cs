@@ -106,7 +106,7 @@ public sealed class SqliteMilestoneStore(IDbContextFactory<ProjectBrainDbContext
             ActivityEntityType.Milestone,
             milestone.Id,
             ActivityOrigin.UserAction,
-            "Milestone updated.",
+            $"Milestone updated: {milestone.Status}, deadline {milestone.DueAtUtc?.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "unset"}.",
             milestone.UpdatedAtUtc));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

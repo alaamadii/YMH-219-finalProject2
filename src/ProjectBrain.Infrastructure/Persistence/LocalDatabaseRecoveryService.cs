@@ -107,7 +107,8 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
                 DeleteDatabaseSidecars(temporaryPath);
 
                 await CheckpointAndCloseAsync(databasePath, cancellationToken);
-                SqliteConnection.ClearAllPools();
+                ReleaseActivePool();
+                CheckExclusiveAccess();
                 DeleteExactFileIfPresent(databasePath + "-wal");
                 DeleteExactFileIfPresent(databasePath + "-shm");
                 Inject(DatabaseRecoveryFaultPoint.BeforeActiveReplace);
@@ -124,7 +125,7 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
                 {
                     try
                     {
-                        SqliteConnection.ClearAllPools();
+                        ReleaseActivePool();
                         TryDeleteExactFile(databasePath + "-wal");
                         TryDeleteExactFile(databasePath + "-shm");
                         File.Replace(rollbackPath, databasePath, destinationBackupFileName: null, ignoreMetadataErrors: true);
@@ -159,6 +160,26 @@ public sealed class LocalDatabaseRecoveryService : IDatabaseRecoveryService
 
         TryPruneAutomaticBackups();
         return new DatabaseRestoreResult(sourceBackupPath, safetyBackupPath, restoredAtUtc);
+    }
+
+    private void ReleaseActivePool()
+    {
+        using var context = new ProjectBrainDbContext(LocalDatabase.Options(databasePath));
+        SqliteConnection.ClearPool((SqliteConnection)context.Database.GetDbConnection());
+    }
+
+    private void CheckExclusiveAccess()
+    {
+        // Reject other Windows handles before touching the active WAL or rollback files.
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            using var probe = File.Open(databasePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+        {
+            throw new IOException("Database in use. Close other project windows and retry restore.", ex);
+        }
     }
 
     private async Task ValidateDatabaseAsync(

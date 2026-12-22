@@ -17,6 +17,12 @@ public static class NextActionPlanner
         ArgumentNullException.ThrowIfNull(dependencies);
         if (maximum is < 1 or > 50) throw new ArgumentOutOfRangeException(nameof(maximum));
 
+        return Eligible(projectId, tasks, dependencies).Take(maximum).ToArray();
+    }
+
+    internal static IEnumerable<NextAction> Eligible(Guid projectId, IEnumerable<TaskSnapshot> tasks,
+        IEnumerable<TaskDependency> dependencies)
+    {
         var snapshot = tasks.ToArray();
         if (snapshot.Any(task => task.ProjectId != projectId))
             throw new ArgumentException("Every task must belong to the selected project.", nameof(tasks));
@@ -44,9 +50,7 @@ public static class NextActionPlanner
             .ThenBy(action => action.DueAtUtc.HasValue ? 0 : 1)
             .ThenBy(action => action.DueAtUtc)
             .ThenBy(action => action.Title, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(action => action.TaskId)
-            .Take(maximum)
-            .ToArray();
+            .ThenBy(action => action.TaskId);
     }
 
     private static bool IsActionable(TaskSnapshot task, ProjectTaskGraph graph) => task.Status switch

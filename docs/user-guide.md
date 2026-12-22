@@ -1,6 +1,6 @@
 # Desktop user guide
 
-Start in **Workspace**. Open a project folder or select one you already use from the project selector. The [folder workflow in the README](../README.md#use-a-project-folder) covers scanning, Codex drafts, local AI and resuming a session.
+Start with **Projects → Create project**. Enter a name, review and save. Use **Ctrl+L** to switch projects. Linking a folder is optional. See the [README](../README.md) for local AI setup and the [demo](university-demo-script-tr.md) for a complete example.
 
 ## Other workspace actions
 

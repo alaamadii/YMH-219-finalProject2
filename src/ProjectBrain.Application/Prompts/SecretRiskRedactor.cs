@@ -27,7 +27,10 @@ public static partial class SecretRiskRedactor
         new("OpenAI-style API key", OpenAiKeyPattern()),
         new("GitHub token", GitHubTokenPattern()),
         new("AWS access key", AwsAccessKeyPattern()),
+        new("Private key block", PrivateBlockPattern()),
         new("Private key material", PrivateKeyPattern()),
+        new("Bearer credential", BearerPattern()),
+        new("Connection credential", UserInfoPattern()),
         new("Credential assignment", CredentialAssignmentPattern())
     ];
 
@@ -47,4 +50,13 @@ public static partial class SecretRiskRedactor
 
     [GeneratedRegex(@"(?i)\b(api[_-]?key|token|password|secret)\s*[:=]\s*[^\s,;]{6,}", RegexOptions.CultureInvariant)]
     private static partial Regex CredentialAssignmentPattern();
+
+    [GeneratedRegex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)", RegexOptions.CultureInvariant)]
+    private static partial Regex PrivateBlockPattern();
+
+    [GeneratedRegex(@"(?i)\bbearer\s+[^\s,;]+", RegexOptions.CultureInvariant)]
+    private static partial Regex BearerPattern();
+
+    [GeneratedRegex(@"://[^\s/:@]+:[^\s/@]+@", RegexOptions.CultureInvariant)]
+    private static partial Regex UserInfoPattern();
 }

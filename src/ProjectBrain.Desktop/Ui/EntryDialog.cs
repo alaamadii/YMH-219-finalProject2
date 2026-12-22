@@ -22,6 +22,7 @@ internal sealed class EntryDialog : XtraForm
         BackColor = p.Canvas;
         ForeColor = p.TextPrimary;
         Icon = UiTheme.AppIcon();
+        Shown += (_, _) => UiTheme.FitWindow(this);
         HandleCreated += (_, _) => UiTheme.ApplyWindowChrome(this);
 
         var header = new PanelControl

@@ -28,7 +28,7 @@ public sealed record TechnicalDecisionRecord(
 public sealed class KnowledgeItemNotFoundException(string message) : InvalidOperationException(message);
 
 /// <summary>UI-independent knowledge, decision, and user-entered evidence workflows.</summary>
-public sealed class KnowledgeWorkspaceService
+public sealed partial class KnowledgeWorkspaceService
 {
     private readonly IKnowledgeEntryStore knowledgeStore;
     private readonly ITechnicalDecisionStore decisionStore;

@@ -15,7 +15,10 @@ namespace ProjectBrain.Desktop.Ui;
 
 public sealed partial class MainForm
 {
+    private Guid? newMemoryProject;
     private int librarySection;
+    private Guid? memoryProject;
+    private bool unresolvedOnly;
     private string knowledgeQuery = "";
 
     private async Task ShowKnowledgeAsync()
@@ -23,6 +26,13 @@ public sealed partial class MainForm
         var page = Page("Knowledge & decisions");
         if (selectedProjectId is null) { Render(page, Empty("Select a project to manage knowledge.")); return; }
         var projectId = RequireProject();
+        if (memoryProject != projectId)
+        {
+            memoryProject = projectId;
+            knowledgeQuery = "";
+            librarySection = 0;
+            unresolvedOnly = false;
+        }
         var tagSearch = knowledgeQuery.StartsWith("tag:", StringComparison.OrdinalIgnoreCase);
         var tag = tagSearch ? knowledgeQuery[4..].Trim() : string.Empty;
         var entries = tagSearch && tag.Length > 0
@@ -31,6 +41,10 @@ public sealed partial class MainForm
         var decisions = tagSearch
             ? []
             : await ReadPagesAsync(offset => services.Knowledge.SearchDecisionsAsync(projectId, knowledgeQuery, 100, offset));
+        var memories = await services.Knowledge.MemoriesAsync(projectId);
+        var tasks = await ReadPagesAsync(offset => services.Planning.ListTasksAsync(projectId, 100, offset));
+        var milestones = await ReadPagesAsync(offset => services.Planning.ListMilestonesAsync(projectId, 100, offset));
+        var scan = await GetFolderAnalysisAsync(projectId);
         if (!IsCurrent(page, projectId)) return;
 
         var p = UiTheme.Current;
@@ -42,9 +56,40 @@ public sealed partial class MainForm
                 container.SplitterPosition = Math.Clamp((int)(available * 0.45), 240, available - 240);
         };
 
-        var notes = entries.Where(item => !item.Title.StartsWith("Conversation / ", StringComparison.Ordinal)).ToArray();
+        var filter = new MemoryFilter(tagSearch ? "" : knowledgeQuery, Tag: tag, UnresolvedOnly: unresolvedOnly);
+        var notes = memories.Where(filter.Matches).ToArray();
+        var taskNames = tasks.ToDictionary(t => t.Id, t => t.Title);
+        var milestoneNames = milestones.ToDictionary(m => m.Id, m => m.Title);
+        static string LinkName(Dictionary<Guid, string> names, Guid? id) =>
+            id.HasValue ? names.GetValueOrDefault(id.Value, "Archived") : "";
         var chats = entries.Where(item => item.Title.StartsWith("Conversation / ", StringComparison.Ordinal)).ToArray();
-        var noteGrid = EntryGrid(notes, "Notes");
+        var noteGrid = Grid();
+        noteGrid.AccessibleName = "Memory Center";
+        noteGrid.BindingContext = new BindingContext();
+        noteGrid.DataSource = notes.Select(m => new
+        {
+            m.Id,
+            m.Value.Title,
+            m.Value.Metadata.Pinned,
+            m.Value.Metadata.Category,
+            m.Value.Metadata.Importance,
+            m.Value.Metadata.Tags,
+            Task = LinkName(taskNames, m.Value.Metadata.TaskId),
+            Milestone = LinkName(milestoneNames, m.Value.Metadata.MilestoneId),
+            m.Unresolved,
+            Created = m.CreatedAtUtc.LocalDateTime,
+            Modified = m.UpdatedAtUtc.LocalDateTime
+        }).ToList();
+        noteGrid.ForceInitialize();
+        var memoryView = (GridView)noteGrid.MainView;
+        memoryView.PopulateColumns();
+        memoryView.Columns["Id"].Visible = false;
+        memoryView.OptionsView.ShowAutoFilterRow = true;
+        memoryView.OptionsView.ColumnAutoWidth = false;
+        memoryView.Columns["Title"].Width = 220;
+        memoryView.Columns["Task"].Width = 160;
+        memoryView.Columns["Importance"].Width = 105;
+        memoryView.Columns["Category"].Width = 150;
         var chatGrid = EntryGrid(chats, "Conversations");
 
         static GridControl EntryGrid(KnowledgeEntryRecord[] records, string accessibleName)
@@ -85,7 +130,7 @@ public sealed partial class MainForm
 
         var subTabs = UiTheme.SubTabs();
         subTabs.Dock = DockStyle.Fill;
-        var knowledgeTab = subTabs.AddTab($"Notes ({notes.Length})", noteGrid, new Padding(0));
+        var knowledgeTab = subTabs.AddTab($"All memory ({notes.Length})", noteGrid, new Padding(0));
         var conversationTab = subTabs.AddTab($"Conversations ({chats.Length})", chatGrid, new Padding(0));
         var decisionTab = subTabs.AddTab($"Decisions ({decisions.Count})", decisionGrid, new Padding(0));
         var library = subTabs.InnerTabs;
@@ -125,6 +170,53 @@ public sealed partial class MainForm
         detailPanel.Controls.Add(detailHeader);
         container.Panel2.Controls.Add(detailPanel);
 
+        string BuildLiveFolderMemoryFallback(bool forDecisions)
+        {
+            if (scan is null || !Directory.Exists(scan.Root))
+                return forDecisions
+                    ? "Select a decision on the left to inspect its full rationale and trade-offs."
+                    : "Select a note or conversation on the left to inspect it.";
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("LIVE REPOSITORY INTELLIGENCE (click 'Quick Sync from Folder' to save to SQLite)");
+            sb.AppendLine();
+            if (forDecisions)
+            {
+                if (scan.Decisions.Count > 0)
+                {
+                    sb.AppendLine("DETECTED DECISIONS FROM DOCS:");
+                    foreach (var d in scan.Decisions.Take(10))
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"• {d.Text} ({d.Source})");
+                }
+                else if (scan.TechStack.Count > 0)
+                {
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"ADOPTED TECH STACK: {string.Join(", ", scan.TechStack)}");
+                }
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(scan.DetectedPurpose))
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"PURPOSE: {scan.DetectedPurpose}\n");
+                if (scan.TechStack.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"TECH STACK: {string.Join(", ", scan.TechStack)}");
+                if (scan.Modules.Count > 0)
+                {
+                    sb.AppendLine("\nARCHITECTURE MODULES:");
+                    foreach (var m in scan.Modules.Take(8))
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"• {m.Name} ({m.RootPath}, {m.FileCount} files)");
+                }
+                if (scan.DataEntities.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nDATA ENTITIES ({scan.DataEntities.Count}): {string.Join(", ", scan.DataEntities.Take(18))}");
+                if (scan.ApiEndpoints.Count > 0)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nAPI ENDPOINTS ({scan.ApiEndpoints.Count}): {string.Join(", ", scan.ApiEndpoints.Take(14))}");
+                if (!string.IsNullOrWhiteSpace(scan.SetupHint))
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nSETUP COMMANDS:\n{scan.SetupHint}");
+                if (scan.DocumentationHealth.NeedsAttention)
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"\nDOCUMENTATION WARNING ({scan.DocumentationHealth.Score}%):\n{scan.DocumentationHealth.SummaryWarning}");
+            }
+            return sb.ToString().TrimEnd();
+        }
+
         async Task UpdateDetailAsync()
         {
             if (!IsCurrent(page, projectId) || detail.IsDisposed) return;
@@ -132,16 +224,40 @@ public sealed partial class MainForm
             {
                 var selectedId = TrySelectedId(decisionGrid);
                 var selected = decisions.FirstOrDefault(item => item.Id == selectedId);
-                detail.Text = selected is null ? "Select a decision on the left to inspect its full rationale and trade-offs." :
+                detail.Text = selected is null ? BuildLiveFolderMemoryFallback(forDecisions: true) :
                     $"{selected.Title}\r\n\r\nStatus: {selected.Status}\r\n\r\nCONTEXT\r\n{selected.Context}\r\n\r\n" +
                     $"RATIONALE\r\n{selected.Rationale}\r\n\r\nALTERNATIVES\r\n{selected.Alternatives}\r\n\r\nCONSEQUENCES\r\n{selected.Consequences}";
                 return;
             }
+            if (library.SelectedTabPage == knowledgeTab)
+            {
+                var memory = notes.FirstOrDefault(m => m.Id == TrySelectedId(noteGrid));
+                if (memory == null)
+                {
+                    detail.Text = notes.Length == 0 && knowledgeQuery.Length == 0 && !unresolvedOnly
+                        ? BuildLiveFolderMemoryFallback(false) : "No matching memory.";
+                    return;
+                }
+                var value = memory.Value;
+                var meta = value.Metadata;
+                var solution = memories.FirstOrDefault(m => m.Id == meta.SolutionId);
+                detail.Text = string.Join(Environment.NewLine, new[]
+                {
+                    value.Title, $"{meta.Category} · {meta.Importance}{(meta.Pinned ? " · Pinned" : "")}",
+                    $"Created {UiTheme.FormatTimestamp(memory.CreatedAtUtc)} · Updated {UiTheme.FormatTimestamp(memory.UpdatedAtUtc)}",
+                    $"Tags: {meta.Tags}", $"Task: {LinkName(taskNames, meta.TaskId)}",
+                    $"Milestone: {LinkName(milestoneNames, meta.MilestoneId)}", "", value.Content,
+                    meta.Category == MemoryCategory.Problem ? $"Problem: {(memory.Unresolved ? "Open" : "Resolved")}" : null,
+                    meta.SolutionId.HasValue ? $"Solution: {solution?.Value.Title ?? "Archived"}\r\n{solution?.Value.Content}" : null,
+                    memory.DecisionStatus.HasValue ? $"Decision: {memory.DecisionStatus}\r\nRationale: {value.Rationale}\r\nAlternatives: {value.Alternatives}\r\nConsequences: {value.Consequences}" : null
+                }.Where(line => line != null));
+                return;
+            }
             var entryId = TrySelectedId(ActiveEntryGrid());
             var entry = entries.FirstOrDefault(item => item.Id == entryId);
-            if (entry is null) { detail.Text = "Select a note or conversation on the left to inspect it."; return; }
+            if (entry is null) { detail.Text = BuildLiveFolderMemoryFallback(forDecisions: false); return; }
             var tags = await services.Knowledge.GetKnowledgeTagsAsync(projectId, entry.Id);
-            if (!IsCurrent(page, projectId) || detail.IsDisposed || library.SelectedTabPage == decisionTab || TrySelectedId(ActiveEntryGrid()) != entry.Id) return;
+            if (!IsCurrent(page, projectId) || detail.IsDisposed || library.SelectedTabPage != conversationTab || TrySelectedId(ActiveEntryGrid()) != entry.Id) return;
             detail.Text = $"{entry.Title}\r\n\r\nTags: {(tags.Count == 0 ? "None" : string.Join(", ", tags.Select(t => t.Name)))}\r\n\r\n" + entry.Content;
         }
 
@@ -150,7 +266,7 @@ public sealed partial class MainForm
         decisionView.FocusedRowChanged += async (_, _) => await RunAsync(UpdateDetailAsync);
 
         var toolbar = Toolbar();
-        var search = UiTheme.TextInput(knowledgeQuery, "Search notes or tag:name...", leadingIcon: "Search");
+        var search = UiTheme.TextInput(knowledgeQuery, "Search memory or tag:name...", leadingIcon: "Search");
         search.Width = 250;
         search.AccessibleName = "Search knowledge and decisions";
         search.KeyDown += async (_, args) =>
@@ -161,6 +277,42 @@ public sealed partial class MainForm
             await RunAsync(ShowKnowledgeAsync);
         };
         toolbar.Controls.Add(search);
+        ProjectMemory SelectedMemory() => notes.First(m => m.Id == SelectedId(noteGrid));
+        async Task SaveMemory(ProjectMemory? current)
+        {
+            using var editor = new MemoryDialog(current, memories, tasks, milestones);
+            while (editor.ShowDialog(this) == DialogResult.OK)
+            {
+                try
+                {
+                    await services.Knowledge.SaveMemoryAsync(projectId, editor.Draft, current);
+                    knowledgeQuery = "";
+                    unresolvedOnly = false;
+                    librarySection = 0;
+                    await Reload();
+                    return;
+                }
+                catch (ArgumentException ex)
+                {
+                    XtraMessageBox.Show(this, ex.Message, "Review memory", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+        toolbar.Controls.Add(Action("Quick Add Memory", () => RunAsync(() => SaveMemory(null)), ButtonVariant.Primary, "Add"));
+        toolbar.Controls.Add(Action("Edit memory", () => RunAsync(() => SaveMemory(SelectedMemory())), ButtonVariant.Secondary, "Edit"));
+        toolbar.Controls.Add(Action("Archive memory", () => RunAsync(async () =>
+        {
+            var current = SelectedMemory();
+            if (!Confirm($"Archive '{current.Value.Title}'?")) return;
+            await services.Archive.ArchiveAsync(projectId, current.DecisionStatus.HasValue ?
+                ProjectContentType.Decision : ProjectContentType.Knowledge, current.Id);
+            await Reload();
+        }), ButtonVariant.Secondary, "Archive"));
+        toolbar.Controls.Add(Action(unresolvedOnly ? "All problems and memories" : "Unresolved problems", () => RunAsync(async () =>
+        {
+            unresolvedOnly = !unresolvedOnly;
+            await Reload();
+        }), ButtonVariant.Secondary, "Filter"));
 
         toolbar.Controls.Add(Action("Add note", () => RunAsync(NewKnowledgeAsync), ButtonVariant.Primary, "Add"));
         toolbar.Controls.Add(Action("Save conversation", () => RunAsync(() => CaptureMemoryAsync(projectId, true)), ButtonVariant.Primary, "Conversation"));
@@ -172,6 +324,8 @@ public sealed partial class MainForm
         toolbar.Controls.Add(Action("Archive knowledge", () => RunAsync(ArchiveKnowledgeAsync), ButtonVariant.Secondary, "Archive"));
         toolbar.Controls.Add(Action("Archive decision", () => RunAsync(ArchiveDecisionAsync), ButtonVariant.Secondary, "Archive"));
         toolbar.Controls.Add(Action("Restore archived", () => RunAsync(RestoreKnowledgeAsync), ButtonVariant.Secondary, "Restore"));
+        if (scan is not null && Directory.Exists(scan.Root))
+            toolbar.Controls.Add(Action("Quick Sync from Folder", () => RunAsync(() => QuickSyncFromFolderAsync(projectId, scan, page)), ButtonVariant.Success, "Check"));
 
         void SetLibraryActions()
         {
@@ -183,13 +337,19 @@ public sealed partial class MainForm
                     "New decision" or "Edit decision" or "Decision status" or "Archive decision" => decision,
                     "Save conversation" => library.SelectedTabPage == conversationTab,
                     "Add note" => library.SelectedTabPage == knowledgeTab,
-                    "Edit knowledge" or "Archive knowledge" or "Tags" => !decision,
+                    "Edit knowledge" or "Archive knowledge" or "Tags" => library.SelectedTabPage == conversationTab,
+                    "Edit memory" or "Archive memory" or "Unresolved problems" or "All problems and memories" => library.SelectedTabPage == knowledgeTab,
                     _ => true
                 };
         }
         library.SelectedPageChanged += async (_, _) => { SetLibraryActions(); await RunAsync(UpdateDetailAsync); };
         SetLibraryActions();
         Render(page, container, toolbar);
+        if (newMemoryProject == projectId && IsCurrent(page, projectId))
+        {
+            newMemoryProject = null;
+            await SaveMemory(null);
+        }
         await UpdateDetailAsync();
 
         KnowledgeEntryRecord SelectedEntry() => entries.First(item => item.Id == SelectedId(ActiveEntryGrid()));

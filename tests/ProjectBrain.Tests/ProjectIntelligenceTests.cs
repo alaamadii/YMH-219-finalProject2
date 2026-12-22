@@ -126,6 +126,9 @@ public sealed class ProjectIntelligenceTests
             Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Current && t.Title == "Wire DevExpress grid filters");
             Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Blocked && t.Title == "Resolve WAL lock timeout");
             Assert.Contains(report.Decisions, d => d.Title == "Use local SQLite store");
+            Assert.Contains("ProjectPdfReportExporter", nextTask.ImplementationHint ?? "", StringComparison.Ordinal);
+            Assert.Contains(report.KnowledgeNotes, n => n.Title == "Reporting Architecture Overview");
+            Assert.NotNull(report.TokenBudget);
         }
         finally
         {
@@ -222,6 +225,178 @@ public sealed class ProjectIntelligenceTests
         }
     }
 
+    [Fact]
+    public void DocumentationHealthAuditor_FlagsMissingAndIncompleteDocsWithActionablePrompt()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-docgaps-");
+        try
+        {
+            var docsDir = root.CreateSubdirectory("docs");
+            File.WriteAllText(Path.Combine(docsDir.FullName, "architecture.md"), "# Architecture\nTBD");
+            File.WriteAllText(Path.Combine(docsDir.FullName, "notes.md"), "# Notes\nTODO: write later");
+            var srcDir = root.CreateSubdirectory("src");
+            File.WriteAllText(Path.Combine(srcDir.FullName, "Program.cs"), "public class Program { public static void Main() {} }");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var report = OllamaProjectAnalyst.BuildDeterministicReport("IncompleteApp", scan, []);
+
+            Assert.True(scan.DocumentationHealth.NeedsAttention);
+            Assert.Equal(UnderstandingConfidence.Low, scan.DocumentationHealth.Confidence);
+            Assert.Contains("README.md", scan.DocumentationHealth.SummaryWarning, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(scan.DocumentationHealth.Gaps, g => g.FilePath == "README.md" && g.Severity == "Critical");
+            Assert.Contains(scan.DocumentationHealth.Gaps, g => g.FilePath == "docs/architecture.md");
+            Assert.Contains(scan.DocumentationHealth.Gaps, g => g.FilePath == "docs/notes.md");
+            Assert.Contains("docs/architecture.md", scan.DocumentationHealth.DocCompletionPrompt, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(report.Tasks, t => t.Category == IntelligenceTaskCategory.Next && t.Title.Contains("Complete project documentation", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(report.KnowledgeNotes, k => k.Title.Contains("Documentation Audit", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void DocumentationHealthAuditor_ReportsHighConfidenceForWellDocumentedRepo()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-gooddocs-");
+        try
+        {
+            var docsDir = root.CreateSubdirectory("docs");
+            File.WriteAllText(Path.Combine(root.FullName, "README.md"),
+                "# Billing Service\nA complete billing and invoicing platform for small businesses with automated tax calculations, recurring invoices, and ledger exports.\n\n## Setup\nRun `dotnet build` and `dotnet test` locally to start the service.");
+            File.WriteAllText(Path.Combine(docsDir.FullName, "architecture.md"),
+                "# Architecture\nThe service follows a clean layered design with Domain entities, Application services, EF Core SQLite persistence, and a DevExpress desktop client.");
+            File.WriteAllText(Path.Combine(docsDir.FullName, "TASKS.md"),
+                "# Tasks\n- [x] Setup domain entities and migrations\n- [~] Add PDF invoice export\n- [ ] Wire automated payment reconciliation");
+            File.WriteAllText(Path.Combine(docsDir.FullName, "DECISIONS.md"),
+                "# Technical Decisions\n- Decision: Use SQLite with EF Core for reliable zero-setup offline persistence and transactional integrity.");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+
+            Assert.Equal(UnderstandingConfidence.High, scan.DocumentationHealth.Confidence);
+            Assert.True(scan.DocumentationHealth.Score >= 85);
+            Assert.False(scan.DocumentationHealth.NeedsAttention);
+            Assert.Empty(scan.DocumentationHealth.SummaryWarning);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void ScannerAndTokenBudgetBuilder_ExtractsEntitiesRoutesAndEnforcesStrictTokenBudget()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-tokens-");
+        try
+        {
+            var prismaDir = root.CreateSubdirectory("prisma");
+            var apiDir = root.CreateSubdirectory(Path.Combine("src", "app", "api", "invoices"));
+            var docsDir = root.CreateSubdirectory("docs");
+
+            File.WriteAllText(Path.Combine(root.FullName, "Dockerfile"), "FROM node:22");
+            File.WriteAllText(Path.Combine(prismaDir.FullName, "schema.prisma"),
+                "model Customer { id String @id }\nmodel Invoice { id String @id }\nmodel Payment { id String @id }");
+            File.WriteAllText(Path.Combine(apiDir.FullName, "route.ts"),
+                "export async function GET() { return new Response('ok'); }");
+
+            // Create many oversized doc files to verify strict token-budget compression
+            for (var i = 0; i < 12; i++)
+            {
+                File.WriteAllText(Path.Combine(docsDir.FullName, $"guide-{i}.md"),
+                    $"# Guide {i}\n" + new string('A', 2400) + "\n- [ ] Implement Invoice sync check " + i);
+            }
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var (dossier, stats) = TokenBudgetDossierBuilder.Build("InvoiceSaaS", scan, [], [], maxPromptTokens: 1200);
+            var report = OllamaProjectAnalyst.BuildDeterministicReport("InvoiceSaaS", scan, []);
+
+            Assert.Contains("Customer", scan.DataEntities);
+            Assert.Contains("Invoice", scan.DataEntities);
+            Assert.Contains("/api/invoices", scan.ApiEndpoints);
+            Assert.Contains("Dockerfile", scan.EntryPoints);
+            Assert.True(stats.EstimatedPromptTokens <= 1250, $"Expected compressed dossier within budget, got {stats.EstimatedPromptTokens} tokens.");
+            Assert.Contains("DATABASE SCHEMA MODELS", dossier, StringComparison.Ordinal);
+            Assert.Contains("/api/invoices", dossier, StringComparison.Ordinal);
+            Assert.Contains(report.KnowledgeNotes, n => n.Title.Contains("Data Model & APIs", StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(report.TokenBudget);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task LocalRepoSearchIndex_AndDeepExtractor_FindExactCodeChunksRealMilestonesAndCodeGaps()
+    {
+        var root = Directory.CreateTempSubdirectory("brain-intel-fts5-");
+        var indexDir = Directory.CreateTempSubdirectory("brain-intel-fts5-idx-");
+        try
+        {
+            var docsDir = root.CreateSubdirectory("docs");
+            var prismaDir = root.CreateSubdirectory("prisma");
+            var pageDir = root.CreateSubdirectory(Path.Combine("src", "app", "invoices"));
+            var apiDir = root.CreateSubdirectory(Path.Combine("src", "app", "api", "invoices"));
+
+            File.WriteAllText(Path.Combine(docsDir.FullName, "TASKS.md"),
+                "# Tasks\n## Phase 2: Billing & iyzico\n- [ ] Add iyzico subscription payment adapter\n- [x] Build invoice tax calculator\n");
+            File.WriteAllText(Path.Combine(prismaDir.FullName, "schema.prisma"),
+                "model Invoice {\n  id String @id\n  totalAmount Decimal\n  taxRate Float\n}\nmodel Subscription {\n  id String @id\n  planCode String\n}\n");
+            File.WriteAllText(Path.Combine(pageDir.FullName, "page.tsx"),
+                "export default function InvoicesPage() { return <div>Invoices</div>; }");
+            File.WriteAllText(Path.Combine(apiDir.FullName, "route.ts"),
+                "export async function POST() {\n  // calculateInvoiceTax helper\n  const secret = 'sk-proj-1234567890abcdef1234567890abcdef';\n  return new Response('ok');\n}");
+
+            var scan = ProjectFolderScanner.Scan(root.FullName);
+            var report = OllamaProjectAnalyst.BuildDeterministicReport("HesapDemo", scan, []);
+
+            // Real UI screens, Schema fields, Code Gaps, and real Markdown Milestones
+            Assert.Contains("/invoices", scan.UiScreens);
+            var invModel = Assert.Single(scan.SchemaModels, m => m.Name == "Invoice");
+            Assert.Contains(invModel.Fields, f => f.Contains("totalAmount", StringComparison.Ordinal));
+            Assert.Contains(scan.CodeGaps, g => g.Contains("Subscription", StringComparison.Ordinal));
+            Assert.Contains(report.Milestones, m => m.Title == "Phase 2: Billing & iyzico");
+            var billingTask = Assert.Single(report.Tasks, t => t.Title.Contains("iyzico", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("Phase 2: Billing & iyzico", billingTask.MilestoneTitle);
+
+            // SQLite FTS5 indexing & BM25 search + secret redaction + offline RAG assistant
+            var index = new ProjectBrain.Infrastructure.Search.LocalRepoSearchIndex(indexDir.FullName);
+            var stats1 = await index.EnsureIndexedAsync(scan);
+            Assert.True(stats1.IndexedFiles >= 4);
+            Assert.True(stats1.TotalChunks >= 4);
+
+            // Second run should be incremental (0 updated files)
+            var stats2 = await index.EnsureIndexedAsync(scan);
+            Assert.Equal(0, stats2.UpdatedFiles);
+
+            var hits = await index.SearchAsync(scan.Root, "calculateInvoiceTax invoice", topK: 4);
+            Assert.NotEmpty(hits);
+            Assert.Contains(hits, h => h.RelativePath.Contains("route.ts", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(hits, h => h.Snippet.Contains("sk-proj-1234567890abcdef", StringComparison.Ordinal));
+
+            // Surgical prompt includes real retrieved code chunks
+            var prompt = ProjectBrain.Application.Prompts.CodexTaskPrompt.Generate(
+                "HesapDemo", ProjectBrain.Application.Prompts.PromptType.Feature, "Update calculateInvoiceTax", "", scan, [], null, hits);
+            Assert.Contains("Retrieved relevant code & schema excerpts", prompt.Content, StringComparison.Ordinal);
+            Assert.Contains("calculateInvoiceTax", prompt.Content, StringComparison.Ordinal);
+
+            using var offlineClient = new HttpClient(new OfflineHandler());
+            var assistant = new OllamaRepoAssistant(offlineClient, index);
+            var answer = await assistant.AskAsync("HesapDemo", scan, "وين كود calculateInvoiceTax؟", useLocalAi: false);
+            Assert.Equal("Offline FTS5 Code Search", answer.Provider);
+            Assert.NotEmpty(answer.Citations);
+            Assert.Contains("route.ts", answer.Answer, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            root.Delete(true);
+            indexDir.Delete(true);
+        }
+    }
+
     private sealed class FakeOllamaHandler : HttpMessageHandler
     {
         public string LastChatRequestBody { get; private set; } = string.Empty;
@@ -267,10 +442,13 @@ public sealed class ProjectIntelligenceTests
                     { "title": "Resolve WAL lock timeout", "reason": "Concurrent backup test failing", "source": "README.md:4", "milestone": "Core Reporting" }
                   ],
                   "next": [
-                    { "title": "Add PDF report exporter", "priority": "High", "rationale": "Needed for university demo", "source": "README.md:4", "milestone": "Core Reporting" }
+                    { "title": "Add PDF report exporter", "priority": "High", "rationale": "Needed for university demo", "source": "README.md:4", "milestone": "Core Reporting", "implementationHint": "Add ProjectPdfReportExporter using DevExpress XtraPrinting." }
                   ],
                   "decisions": [
                     { "title": "Use local SQLite store", "context": "Single-user desktop", "rationale": "Zero setup and reliable backups", "source": "README.md:1" }
+                  ],
+                  "knowledgeNotes": [
+                    { "title": "Reporting Architecture Overview", "content": "Demo App exports structured status summaries from local SQLite tables.", "source": "README.md" }
                   ]
                 }
                 """;

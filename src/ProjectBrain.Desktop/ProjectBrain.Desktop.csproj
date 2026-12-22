@@ -13,6 +13,9 @@
     <PackageReference Include="DevExpress.Win.Dialogs" Version="26.1.7" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ProjectBrain.Desktop.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../ProjectBrain.Application/ProjectBrain.Application.csproj" />
     <ProjectReference Include="../ProjectBrain.Infrastructure/ProjectBrain.Infrastructure.csproj" />
   </ItemGroup>

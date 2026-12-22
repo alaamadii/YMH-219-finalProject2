@@ -7,6 +7,7 @@ public sealed class ProjectRow
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
+    public string? SetupJson { get; set; }
     public int Lifecycle { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
@@ -42,6 +43,7 @@ public sealed class MilestoneRow
 
 public sealed class TaskRow
 {
+    public string? PlanJson { get; set; }
     public Guid Id { get; set; }
     public Guid ProjectId { get; set; }
     public Guid? MilestoneId { get; set; }
@@ -68,6 +70,7 @@ public sealed class TaskDependencyRow
 
 public sealed class KnowledgeRow
 {
+    public string? MemoryJson { get; set; }
     public Guid Id { get; set; }
     public Guid ProjectId { get; set; }
     public string Title { get; set; } = "";
@@ -89,6 +92,7 @@ public sealed class KnowledgeTagRow
 
 public sealed class DecisionRow
 {
+    public string? MemoryJson { get; set; }
     public Guid Id { get; set; }
     public Guid ProjectId { get; set; }
     public string Title { get; set; } = "";

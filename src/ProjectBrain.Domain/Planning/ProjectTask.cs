@@ -3,6 +3,7 @@ namespace ProjectBrain.Domain.Planning;
 /// <summary>One project-owned work item. Dependency graph is managed by ProjectTaskGraph.</summary>
 public sealed class ProjectTask
 {
+    public TaskPlan Plan { get; private set; } = new();
     public Guid Id { get; private set; }
     public Guid ProjectId { get; }
     public Guid? MilestoneId { get; private set; }
@@ -31,7 +32,7 @@ public sealed class ProjectTask
     public static ProjectTask Rehydrate(
         Guid id, Guid projectId, Guid? milestoneId, string title, string? description,
         TaskStatus status, TaskPriority priority, string? blockReason, DateTimeOffset? dueAtUtc,
-        DateTimeOffset createdAtUtc, DateTimeOffset updatedAtUtc)
+        DateTimeOffset createdAtUtc, DateTimeOffset updatedAtUtc, TaskPlan? plan = null)
     {
         if (id == Guid.Empty) throw new ArgumentException("Task ID is required.", nameof(id));
         PlanningValidation.ProjectId(projectId);
@@ -49,6 +50,7 @@ public sealed class ProjectTask
             throw new ArgumentException("Non-blocked tasks cannot have a block reason.", nameof(blockReason));
         var task = new ProjectTask(projectId, title, description ?? string.Empty, priority, createdAtUtc)
         {
+            Plan = plan ?? new(),
             Id = id,
             MilestoneId = milestoneId,
             Status = status,
@@ -62,12 +64,17 @@ public sealed class ProjectTask
     public static ProjectTask Create(Guid projectId, string title, string? description = null, TaskPriority priority = TaskPriority.Medium, DateTimeOffset? now = null)
         => new(projectId, title, description ?? string.Empty, priority, now ?? DateTimeOffset.UtcNow);
 
-    public void UpdateDetails(string title, string? description, TaskPriority priority, DateTimeOffset? dueAtUtc, DateTimeOffset? now = null)
+    public void UpdateDetails(string title, string? description, TaskPriority priority, DateTimeOffset? dueAtUtc, DateTimeOffset? now = null, TaskPlan? plan = null)
     {
         var validTitle = PlanningValidation.Required(title, nameof(title), 160);
         var validDescription = PlanningValidation.Optional(description, nameof(description), 4000);
         PlanningValidation.EnumValue(priority);
         var timestamp = PlanningValidation.Utc(now ?? DateTimeOffset.UtcNow, UpdatedAtUtc);
+        var updated = plan ?? Plan;
+        updated.Validate(dueAtUtc);
+        if (updated.Backlog && Status != TaskStatus.Planned)
+            throw new InvalidOperationException("Only planned tasks can be in Backlog.");
+        Plan = updated;
         Title = validTitle;
         Description = validDescription;
         Priority = priority;
@@ -101,9 +108,29 @@ public sealed class ProjectTask
         if (!IsAllowedTransition(Status, next))
             throw new InvalidOperationException($"Task status cannot change from {Status} to {next}.");
         var timestamp = PlanningValidation.Utc(now ?? DateTimeOffset.UtcNow, UpdatedAtUtc);
+        Plan = Plan with { Backlog = false };
         Status = next;
         BlockReason = next == TaskStatus.Blocked ? reason : null;
         UpdatedAtUtc = timestamp;
+    }
+
+    public void Move(BoardColumn target, string? reason, DateTimeOffset now)
+    {
+        if (Plan.Column(Status) == target) return;
+        if (target is BoardColumn.Backlog or BoardColumn.ToDo)
+        {
+            if (Status != TaskStatus.Planned) throw new InvalidOperationException("Only planned tasks can move between Backlog and To Do.");
+            UpdatedAtUtc = PlanningValidation.Utc(now, UpdatedAtUtc);
+            Plan = Plan with { Backlog = target == BoardColumn.Backlog };
+            return;
+        }
+        ChangeStatus(target switch
+        {
+            BoardColumn.InProgress => TaskStatus.InProgress,
+            BoardColumn.Blocked => TaskStatus.Blocked,
+            BoardColumn.Done => TaskStatus.Completed,
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        }, reason, now);
     }
 
     private static bool IsAllowedTransition(TaskStatus current, TaskStatus next) => (current, next) switch

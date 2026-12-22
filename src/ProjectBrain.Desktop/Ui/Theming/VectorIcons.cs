@@ -123,6 +123,14 @@ internal static class VectorIcons
     {
         switch (name)
         {
+            case "board":
+                g.DrawRectangle(pen, 3, 4, 18, 16);
+                g.DrawLine(pen, 9, 4, 9, 20);
+                g.DrawLine(pen, 15, 4, 15, 20);
+                g.FillRectangle(brush, 5, 7, 2, 6);
+                g.FillRectangle(brush, 11, 7, 2, 9);
+                g.FillRectangle(brush, 17, 7, 2, 4);
+                break;
             case "brain":
                 // Stylized symmetric neural brain icon (24x24)
                 g.DrawArc(pen, 5, 4, 7, 6.5f, 110, 175);
@@ -378,6 +386,15 @@ internal static class VectorIcons
 
             case "chevronright":
                 g.DrawLines(pen, new[] { new PointF(9.5f, 6.5f), new PointF(15, 12), new PointF(9.5f, 17.5f) });
+                break;
+
+            case "chevronleft":
+                g.DrawLines(pen, new[] { new PointF(14.5f, 6.5f), new PointF(9, 12), new PointF(14.5f, 17.5f) });
+                break;
+
+            case "sidebar":
+                g.DrawRectangle(pen, 3.5f, 4.5f, 17, 15);
+                g.DrawLine(pen, 9.5f, 4.5f, 9.5f, 19.5f);
                 break;
 
             default:
