@@ -2,7 +2,18 @@
 
 ProjectBrain Lite, Windows üzerinde bir yazılım projesinin görevlerini, kararlarını ve açık sorunlarını aynı yerde izlemeyi sağlar. Bir sonraki çalışma oturumuna başlarken **Analyzer** ile engelleri inceleyebilir, **Memory Center** üzerinden karar gerekçesini okuyabilir ve **Prompt Generator** ile seçili göreve ait bir devir metni oluşturabilirsiniz.
 
-[Üniversite raporu (PDF)](docs/NTP-Rapor%20Dosyas%C4%B1.pdf) · [Word belgesi](docs/NTP-Rapor%20Dosyas%C4%B1.docx) · [Türkçe rapor ve görseller](docs/university-report-tr.md) · [Geliştirme ve doğrulama notları](PROJECT.md)
+## YMH219 proje raporu ve teslim dosyaları
+
+**[Teslim raporunu aç (PDF, 21 sayfa)](docs/NTP-Rapor%20Dosyas%C4%B1.pdf)**
+
+Depo kökünden dosya yolu `docs/NTP-Rapor Dosyası.pdf`.
+
+- [Word belgesi](docs/NTP-Rapor%20Dosyas%C4%B1.docx) · `docs/NTP-Rapor Dosyası.docx`
+- [Rapor metni ve görseller](docs/university-report-tr.md)
+- [Sunum](docs/university-presentation-tr.md) · [Canlı demo](docs/university-demo-script-tr.md)
+- [Belgeler](docs/README.md) · [Teknik doğrulama](PROJECT.md)
+
+## Uygulama görünümü
 
 ![Kampüs Kütüphanesi örneğinde genel görünüm](docs/report-assets/dashboard.png)
 

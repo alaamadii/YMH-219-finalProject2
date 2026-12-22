@@ -2,7 +2,7 @@
 
 ## Current supported workflow
 
-The repository currently builds and tests the backend on Windows. .NET 10 WinForms CLI build support and DevExpress WinForms 26.1.7 compatibility are verified. The development machine has DevExpress components and a local NuGet feed installed, but the available Universal Trial does not authorize creating this application under its EULA. DevExpress support confirmed on 2026-12-11 that it does not offer a free student licence. An authorized full licence or separate written authorization is therefore required, and the repository does not yet produce a runnable desktop executable.
+The C# desktop app uses DevExpress WinForms. For a prebuilt copy, install the .NET 10 Windows Desktop Runtime and run `ProjectBrain.Desktop.exe` from the complete win-x64 publish folder. For a source build follow the steps below.
 
 Prerequisites:
 
@@ -22,6 +22,12 @@ dotnet build ProjectBrainLite.slnx --configuration Release --no-restore
 dotnet test ProjectBrainLite.slnx --configuration Release --no-build
 ```
 
-Run the formatting, migration, and package checks from [README.md](../README.md) before contributing. Production database initialization will eventually use `%LOCALAPPDATA%\ProjectBrainLite\projectbrain.db`; tests use isolated temporary databases.
+Start the application from the repository root.
 
-Do not place API keys in source files, JSON, SQLite, command history, or chat. The implemented Windows credential adapter uses the `ProjectBrainLite/OpenAI` target in the current user's Credential Manager vault, but the settings UI is still pending.
+```powershell
+dotnet run --project src/ProjectBrain.Desktop/ProjectBrain.Desktop.csproj -c Release --no-build
+```
+
+On first launch the app initializes SQLite at `%LOCALAPPDATA%\ProjectBrainLite\projectbrain.db`. See the [user guide](user-guide.md) and [README](../README.md) for the demo profile, local Ollama setup and verification commands.
+
+Use **Settings → Manage API key** for optional OpenAI access. Keep credentials out of project data and source control.

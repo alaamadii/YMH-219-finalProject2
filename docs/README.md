@@ -1,6 +1,12 @@
 # Documentation index
 
-Documentation is a maintained part of the product, not a release-time afterthought.
+## YMH219 submission
+
+- [Final PDF](NTP-Rapor%20Dosyas%C4%B1.pdf) · [Word](NTP-Rapor%20Dosyas%C4%B1.docx) · [Illustrated text](university-report-tr.md)
+- [Presentation](university-presentation-tr.md) · [Live demo](university-demo-script-tr.md)
+- [Current setup and features](../README.md) · [Rubric evidence](../PROJECT.md)
+
+Roadmaps, audits and agent handoffs describe earlier milestones.
 
 ## Product
 - [Complete MVP delivery master plan](mvp-delivery-plan.md)
@@ -44,13 +50,8 @@ Documentation is a maintained part of the product, not a release-time afterthoug
 - [Onboarding JSON format v1](onboarding/format-v1.md)
 - [Onboarding JSON format v2](onboarding/format-v2.md)
 - [Current onboarding JSON format v3](onboarding/format-v3.md)
-- [University presentation](university-presentation-tr.md) and [backend demo script](university-demo-script-tr.md)
 - [Draft release notes](release/release-notes-draft.md)
 - [Release-readiness checklist](release/readiness-checklist.md)
-- [Turkish university report draft](university-report-tr.md)
-
-## Planned, not yet implemented
-DevExpress WinForms UI, activity timeline presentation, prompt editor/context assembly and consent UI, onboarding preview/import UI, backup/restore UI, and final Turkish university report screenshots. Add these with the corresponding implementation PRs. Never document unimplemented functionality as shipped.
 
 ## Source of truth
 Product scope states **requirements**. Implementation documentation must cite actual code paths, tests and observed behavior. If requirements and implementation differ, record the gap explicitly rather than silently changing either.
